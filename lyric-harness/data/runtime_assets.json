@@ -363,8 +363,8 @@
         },
         {
           "path": "data/structure_canon.tsv",
-          "bytes": 184554,
-          "sha256": "9c75e019d5904203d52cb7fd000df6d1f69afb77ae424ee473a4803b8a40d818"
+          "bytes": 186144,
+          "sha256": "f25cfdc9f0392f2b8ac69b50ff06497cbf91ec5beb6bf652cac5c4f353417f1c"
         }
       ]
     },

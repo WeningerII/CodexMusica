@@ -4,6 +4,7 @@
   "file": "corpus/song/eng_british_adelaide_anne_procter.txt",
   "previous_receipt": "docs/procter-source-references.json",
   "scope": "Complete the five unmatched bodies left by the initial 136-reference batch; the earlier receipt retains its historical coordinates and results.",
+  "line_text": "Not stored since 2026-12-11 (the owner's ruling: quoted source text in notes becomes a pointer). A title is the '--- TITLE:' row of `file` at its entry's current_title_line (previous_title_line before this receipt's edit); body_sha256 checks the body under it. A numeral heading is line `line` of its assignment's source_file, which `sources` pins by sha256. Under apparatus_coordinate_remeasurement, previous_record names lines of `file` as its after_sha256 holds it, each the line `migrations` maps to its current line (a line not listed kept its number); before the annotation each was the same line without its leading '# APPARATUS: '. Its superseded_2026-09-15 block names the same ten lines, in the same order, of the file its own after_sha256 names. The record with its text stands in lyric-harness/data/english_nonlyric_apparatus.json at baseline_commit.",
   "matching_coordinate": "Complete NFC-normalized casefolded Unicode words, punctuation/underscore emphasis/layout removed. For each full source passage, exclude ONLY the exact standalone, blank-separated Roman-numeral lines recorded below. Every remaining word equals the complete corpus body in order. All three pinned sources were checked; each new assignment has exactly one matching witness. No fuzzy substitutions, lyric deletions, new edition admission or printed-song eligibility decision.",
   "sources": [
     {
@@ -47,7 +48,6 @@
   },
   "edition_coordinate_migrations": [
     {
-      "title": "Verse: Sent To Heaven",
       "previous_title_line": 5218,
       "current_title_line": 5221,
       "body_sha256": "9e7d95f2f26aee53f23a92dcb86e72491f8aa3724cbe12010febffe56610afb9",
@@ -57,7 +57,6 @@
   "runtime_asset_rebindings": ["data/sources.tsv"],
   "assignments": [
     {
-      "title": "Verse: Life In Death And Death In Life",
       "previous_title_line": 3006,
       "source": "PG2303",
       "source_file": "2303.txt",
@@ -70,14 +69,12 @@
       "source_numeral_headings": [
         {
           "line": 5531,
-          "text": "II.",
           "after_body_word": 347
         }
       ],
       "current_title_line": 3006
     },
     {
-      "title": "Verse: A Chant",
       "previous_title_line": 4816,
       "source": "PG2304",
       "source_file": "2304.txt",
@@ -90,24 +87,20 @@
       "source_numeral_headings": [
         {
           "line": 1626,
-          "text": "II.",
           "after_body_word": 83
         },
         {
           "line": 1644,
-          "text": "III.",
           "after_body_word": 165
         },
         {
           "line": 1662,
-          "text": "IV.",
           "after_body_word": 250
         }
       ],
       "current_title_line": 4817
     },
     {
-      "title": "Verse: My Picture Gallery",
       "previous_title_line": 5141,
       "source": "PG2304",
       "source_file": "2304.txt",
@@ -120,79 +113,64 @@
       "source_numeral_headings": [
         {
           "line": 1961,
-          "text": "II.",
           "after_body_word": 37
         },
         {
           "line": 1968,
-          "text": "III.",
           "after_body_word": 73
         },
         {
           "line": 1975,
-          "text": "IV.",
           "after_body_word": 107
         },
         {
           "line": 1982,
-          "text": "V.",
           "after_body_word": 141
         },
         {
           "line": 1989,
-          "text": "VI.",
           "after_body_word": 174
         },
         {
           "line": 1996,
-          "text": "VII.",
           "after_body_word": 208
         },
         {
           "line": 2003,
-          "text": "VIII.",
           "after_body_word": 243
         },
         {
           "line": 2010,
-          "text": "IX.",
           "after_body_word": 277
         },
         {
           "line": 2017,
-          "text": "X.",
           "after_body_word": 309
         },
         {
           "line": 2024,
-          "text": "XI.",
           "after_body_word": 342
         },
         {
           "line": 2031,
-          "text": "XII.",
           "after_body_word": 375
         },
         {
           "line": 2038,
-          "text": "XIII.",
           "after_body_word": 406
         },
         {
           "line": 2045,
-          "text": "XIV.",
           "after_body_word": 440
         },
         {
           "line": 2052,
-          "text": "XV.",
           "after_body_word": 475
         }
       ],
       "current_title_line": 5143
     },
     {
-      "title": "Verse: A Comforter",
       "previous_title_line": 5929,
       "source": "PG2304",
       "source_file": "2304.txt",
@@ -205,89 +183,72 @@
       "source_numeral_headings": [
         {
           "line": 3059,
-          "text": "II.",
           "after_body_word": 30
         },
         {
           "line": 3066,
-          "text": "III.",
           "after_body_word": 57
         },
         {
           "line": 3073,
-          "text": "IV.",
           "after_body_word": 84
         },
         {
           "line": 3080,
-          "text": "V.",
           "after_body_word": 114
         },
         {
           "line": 3087,
-          "text": "VI.",
           "after_body_word": 143
         },
         {
           "line": 3094,
-          "text": "VII.",
           "after_body_word": 170
         },
         {
           "line": 3101,
-          "text": "VIII.",
           "after_body_word": 198
         },
         {
           "line": 3108,
-          "text": "IX.",
           "after_body_word": 229
         },
         {
           "line": 3115,
-          "text": "X.",
           "after_body_word": 258
         },
         {
           "line": 3122,
-          "text": "XI.",
           "after_body_word": 285
         },
         {
           "line": 3129,
-          "text": "XII.",
           "after_body_word": 314
         },
         {
           "line": 3141,
-          "text": "XIV.",
           "after_body_word": 367
         },
         {
           "line": 3148,
-          "text": "XV.",
           "after_body_word": 395
         },
         {
           "line": 3155,
-          "text": "XVI.",
           "after_body_word": 419
         },
         {
           "line": 3162,
-          "text": "XVII.",
           "after_body_word": 448
         },
         {
           "line": 3169,
-          "text": "XVIII.",
           "after_body_word": 475
         }
       ],
       "current_title_line": 5932
     },
     {
-      "title": "Verse: Hearts",
       "previous_title_line": 6826,
       "source": "PG2304",
       "source_file": "2304.txt",
@@ -300,12 +261,10 @@
       "source_numeral_headings": [
         {
           "line": 4599,
-          "text": "II.",
           "after_body_word": 144
         },
         {
           "line": 4629,
-          "text": "III.",
           "after_body_word": 274
         }
       ],
@@ -314,12 +273,10 @@
   ],
   "remaining": [
     {
-      "title": "Sent To Heaven",
       "reason": "Complete body still matches both PG2304 and PG26715; exact source not assigned.",
       "current_title_line": 32
     },
     {
-      "title": "Verse: Sent To Heaven",
       "reason": "Complete body still matches both PG2304 and PG26715; exact source not assigned.",
       "current_title_line": 5221
     }
@@ -332,53 +289,33 @@
       "after_sha256": "0f5a8385b046c1367c961bc1cedef945bcf1ce1d29dfc48dc7107468a017d20e",
       "replacements": {
         "1084": {
-          "before": "[VERSE 9]",
-          "after": "# APPARATUS: [VERSE 9]",
           "reason": "stanza-label-attached-only-to-apparatus"
         },
         "1085": {
-          "before": "* * *",
-          "after": "# APPARATUS: * * *",
           "reason": "printed-separator-or-omission-mark"
         },
         "2509": {
-          "before": "[VERSE 8]",
-          "after": "# APPARATUS: [VERSE 8]",
           "reason": "stanza-label-attached-only-to-apparatus"
         },
         "2510": {
-          "before": "* * *",
-          "after": "# APPARATUS: * * *",
           "reason": "printed-separator-or-omission-mark"
         },
         "6410": {
-          "before": "[CHORUS]",
-          "after": "# APPARATUS: [CHORUS]",
           "reason": "stanza-label-attached-only-to-apparatus"
         },
         "6411": {
-          "before": "* * *",
-          "after": "# APPARATUS: * * *",
           "reason": "printed-separator-or-omission-mark"
         },
         "6433": {
-          "before": "[CHORUS]",
-          "after": "# APPARATUS: [CHORUS]",
           "reason": "stanza-label-attached-only-to-apparatus"
         },
         "6434": {
-          "before": "* * *",
-          "after": "# APPARATUS: * * *",
           "reason": "printed-separator-or-omission-mark"
         },
         "6442": {
-          "before": "[CHORUS]",
-          "after": "# APPARATUS: [CHORUS]",
           "reason": "stanza-label-attached-only-to-apparatus"
         },
         "6443": {
-          "before": "* * *",
-          "after": "# APPARATUS: * * *",
           "reason": "printed-separator-or-omission-mark"
         }
       },
@@ -388,53 +325,33 @@
         "why": "PR #285 inserted 136 verified per-item source references into this file, purely as new lines: every one of main's 6926 lines maps into the merged file unchanged, so no lyric text, apparatus marker or item boundary was rewritten -- only their physical coordinates moved. The receipt below was measured against the file BEFORE those insertions (baseline 40a28ddcd72b); the values above are the same operation re-measured against the merged file, with each of the ten markers relocated by diff alignment and then VERIFIED to sit at its new line. The header-tolerant before_body_sha256 could not absorb this because the insertions are in the BODY, not the header.",
         "replacements": {
           "1061": {
-            "before": "[VERSE 9]",
-            "after": "# APPARATUS: [VERSE 9]",
             "reason": "stanza-label-attached-only-to-apparatus"
           },
           "1062": {
-            "before": "* * *",
-            "after": "# APPARATUS: * * *",
             "reason": "printed-separator-or-omission-mark"
           },
           "2447": {
-            "before": "[VERSE 8]",
-            "after": "# APPARATUS: [VERSE 8]",
             "reason": "stanza-label-attached-only-to-apparatus"
           },
           "2448": {
-            "before": "* * *",
-            "after": "# APPARATUS: * * *",
             "reason": "printed-separator-or-omission-mark"
           },
           "6284": {
-            "before": "[CHORUS]",
-            "after": "# APPARATUS: [CHORUS]",
             "reason": "stanza-label-attached-only-to-apparatus"
           },
           "6285": {
-            "before": "* * *",
-            "after": "# APPARATUS: * * *",
             "reason": "printed-separator-or-omission-mark"
           },
           "6307": {
-            "before": "[CHORUS]",
-            "after": "# APPARATUS: [CHORUS]",
             "reason": "stanza-label-attached-only-to-apparatus"
           },
           "6308": {
-            "before": "* * *",
-            "after": "# APPARATUS: * * *",
             "reason": "printed-separator-or-omission-mark"
           },
           "6316": {
-            "before": "[CHORUS]",
-            "after": "# APPARATUS: [CHORUS]",
             "reason": "stanza-label-attached-only-to-apparatus"
           },
           "6317": {
-            "before": "* * *",
-            "after": "# APPARATUS: * * *",
             "reason": "printed-separator-or-omission-mark"
           }
         },

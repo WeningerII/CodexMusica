@@ -3,7 +3,7 @@
   "date": "2026-10-04",
   "baseline_commit": "62b4fb87bc5c1a609a0eec30a4ff33d06b61c638",
   "operation": "MISSING.md M-25(a): prefix the one-line [VERSE] blocks two blind readers (or a judge on their disagreement) read as printed apparatus with the existing # APPARATUS: convention; preserve original text and physical lines.",
-  "line_text": "Not stored since 2026-12-10. Each line number names a line of corpus/song/<file>: after the edit it is that line, and before the edit it is that line without its leading '# APPARATUS: '. Kept lines and titles are read at their line number the same way; the file hashes recorded here check every line read.",
+  "line_text": "Not stored since 2026-12-10. Each line number names a line of corpus/song/<file>: after the edit it is that line, and before the edit it is that line without its leading '# APPARATUS: '. Kept lines and titles are read at their line number the same way; the file hashes recorded here check every line read. Since 2026-12-11 no reason quotes its file either: where one quoted three or more consecutive words of it, or named a poem by the title its file prints, it names the line instead, as 'line N of corpus/song/<file> (sha256 D)' ('lines A-B' with one digest per line for a quote over several lines), D being the first ten hex digits of the sha256 of the line as the file holds it, the form quality/corpus_lines.py cite() reads.",
   "population": {
     "one_line_verse_blocks": 1889,
     "files": 103,
@@ -10756,7 +10756,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "This is a line of the drama's dialogue (the text proper, which MERRY answers with 'Make room for the Marshal'), not printed apparatus."
+      "reason": "This is a line of the drama's dialogue (the text proper, which MERRY answers with the text at line 1085 of corpus/song/eng_american_henry_wadsworth_longfellow.txt (sha256 3eac0f77fb)), not printed apparatus."
     },
     {
       "file": "eng_american_henry_wadsworth_longfellow.txt",
@@ -10772,7 +10772,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "This is COLE's line of dialogue, which answers 'What holds he in his hand?'."
+      "reason": "This is COLE's line of dialogue, which answers the text at line 1092 of corpus/song/eng_american_henry_wadsworth_longfellow.txt (sha256 349370e6fe)."
     },
     {
       "file": "eng_american_henry_wadsworth_longfellow.txt",
@@ -10876,7 +10876,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Martha's dialogue half-line \"I know not.\" is text of the verse drama, not apparatus."
+      "reason": "Martha's dialogue half-line the text at line 1379 of corpus/song/eng_american_henry_wadsworth_longfellow.txt (sha256 edeb3be22b) is text of the verse drama, not apparatus."
     },
     {
       "file": "eng_american_henry_wadsworth_longfellow.txt",
@@ -10908,7 +10908,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Martha's dialogue half-line \"I have denied it.\" is text proper."
+      "reason": "Martha's dialogue half-line the text at line 1453 of corpus/song/eng_american_henry_wadsworth_longfellow.txt (sha256 e7468a7980) is text proper."
     },
     {
       "file": "eng_american_henry_wadsworth_longfellow.txt",
@@ -10972,7 +10972,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Martha's dialogue half-line \"I see no shape.\" is text proper."
+      "reason": "Martha's dialogue half-line the text at line 1504 of corpus/song/eng_american_henry_wadsworth_longfellow.txt (sha256 5f0179838f) is text proper."
     },
     {
       "file": "eng_american_henry_wadsworth_longfellow.txt",
@@ -10988,7 +10988,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Martha's dialogue half-line \"I heard nothing.\" is text proper."
+      "reason": "Martha's dialogue half-line the text at line 1512 of corpus/song/eng_american_henry_wadsworth_longfellow.txt (sha256 dec6affb57) is text proper."
     },
     {
       "file": "eng_american_henry_wadsworth_longfellow.txt",
@@ -11148,7 +11148,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Corey's verse reply 'It is most true.', poem text."
+      "reason": "Corey's verse reply the text at line 1735 of corpus/song/eng_american_henry_wadsworth_longfellow.txt (sha256 a5b39491c2), poem text."
     },
     {
       "file": "eng_american_henry_wadsworth_longfellow.txt",
@@ -11188,7 +11188,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Gloyd's verse reply 'Here am I.', poem text."
+      "reason": "Gloyd's verse reply the text at line 1821 of corpus/song/eng_american_henry_wadsworth_longfellow.txt (sha256 4c43cfd223), poem text."
     },
     {
       "file": "eng_american_henry_wadsworth_longfellow.txt",
@@ -11212,7 +11212,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "A dactylic hexameter line of Evangeline ('Thus to the Gaspereau's mouth...') that the printing split off from its verse paragraph."
+      "reason": "A dactylic hexameter line of Evangeline (the text at line 2000 of corpus/song/eng_american_henry_wadsworth_longfellow.txt (sha256 4162d02068)) that the printing split off from its verse paragraph."
     },
     {
       "file": "eng_american_j_s_thovington.txt",
@@ -11236,7 +11236,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "\"Fare thee well!\" is the Soldier's sung farewell line."
+      "reason": "The text at line 44 of corpus/song/eng_american_j_s_thovington.txt (sha256 10bed90247) is the Soldier's sung farewell line."
     },
     {
       "file": "eng_american_j_s_thovington.txt",
@@ -11244,7 +11244,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "\"Fare thee well!\" is the Lady's sung farewell line, the duet's closing line."
+      "reason": "The text at line 48 of corpus/song/eng_american_j_s_thovington.txt (sha256 10bed90247) is the Lady's sung farewell line, the duet's closing line."
     },
     {
       "file": "eng_american_william_b_bradbury.txt",
@@ -11300,7 +11300,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "This is a line of the text itself, Dipsychus's line 'So it went on, too lengthy to repeat—', which runs into the burden 'Christ is not risen'; only its speaker prefix is apparatus."
+      "reason": "This is a line of the text itself, Dipsychus's line the text at line 544 of corpus/song/eng_british_arthur_hugh_clough.txt (sha256 5033958b84), which runs into the burden the text at line 546 of corpus/song/eng_british_arthur_hugh_clough.txt (sha256 ee15ee7a6d); only its speaker prefix is apparatus."
     },
     {
       "file": "eng_british_charles_kingsley.txt",
@@ -11324,7 +11324,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "The first line of the stanza, split off by the [BURDEN] mark; the stanza goes on with 'A dark and evil field!'."
+      "reason": "The first line of the stanza, split off by the [BURDEN] mark; the stanza goes on with the text at line 1391 of corpus/song/eng_british_felicia_hemans.txt (sha256 0db07f45ed)."
     },
     {
       "file": "eng_british_felicia_hemans.txt",
@@ -11356,7 +11356,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "A narrative stanza line split from its burden 'And the bended bow and the voice pass'd on.'"
+      "reason": "A narrative stanza line split from its burden the text at line 2740 of corpus/song/eng_british_felicia_hemans.txt (sha256 84b837f6f0)"
     },
     {
       "file": "eng_british_felicia_hemans.txt",
@@ -11396,7 +11396,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "A broken verse half-line of dialogue ('Ay, but his daughter--'), completed by the next speaker."
+      "reason": "A broken verse half-line of dialogue (the text at line 1798 of corpus/song/eng_british_jean_ingelow.txt (sha256 f9a18a76be)), completed by the next speaker."
     },
     {
       "file": "eng_british_jean_ingelow.txt",
@@ -11420,7 +11420,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "A line of verse dialogue ('Be quiet now for manners.') with a speaker and aside prefix."
+      "reason": "A line of verse dialogue (the text at line 1814 of corpus/song/eng_british_jean_ingelow.txt (sha256 c700432a75)) with a speaker and aside prefix."
     },
     {
       "file": "eng_british_jean_ingelow.txt",
@@ -11436,7 +11436,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "A verse half-line of dialogue, completed by Mrs T.'s 'So 't is mine.'"
+      "reason": "A verse half-line of dialogue, completed by Mrs T.'s text at line 1951 of corpus/song/eng_british_jean_ingelow.txt (sha256 6c6bf46a92)"
     },
     {
       "file": "eng_british_jean_ingelow.txt",
@@ -11444,7 +11444,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "A verse half-line ('Truly, that we would.') that completes 'We'd have it shut, sir.'"
+      "reason": "A verse half-line (the text at line 1964 of corpus/song/eng_british_jean_ingelow.txt (sha256 647936a14d)) that completes the text at line 1962 of corpus/song/eng_british_jean_ingelow.txt (sha256 1a802db423)"
     },
     {
       "file": "eng_british_jean_ingelow.txt",
@@ -11468,7 +11468,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "A half-line of verse dialogue ('That he did.') that completes the metrical line before it."
+      "reason": "A half-line of verse dialogue (the text at line 297 of corpus/song/eng_british_jean_ingelow.txt (sha256 8e57c25036)) that completes the metrical line before it."
     },
     {
       "file": "eng_british_jean_ingelow.txt",
@@ -11500,7 +11500,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "A half-line of verse dialogue ('To think of that!'), completed by the next speaker."
+      "reason": "A half-line of verse dialogue (the text at line 311 of corpus/song/eng_british_jean_ingelow.txt (sha256 e8b9d7dfc3)), completed by the next speaker."
     },
     {
       "file": "eng_british_jean_ingelow.txt",
@@ -11524,7 +11524,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "This is the fourth line of the 'In summer, on the headlands' refrain, split off from the three refrain lines just above it."
+      "reason": "This is the fourth line of the text at line 1313 of corpus/song/eng_british_matthew_arnold.txt (sha256 514bab62ed) refrain, split off from the three refrain lines just above it."
     },
     {
       "file": "eng_british_matthew_arnold.txt",
@@ -11564,7 +11564,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "'By no means.--' is the Cyclops's spoken reply in the dialogue, and his speech continues after it."
+      "reason": "The text at line 224 of corpus/song/eng_british_percy_bysshe_shelley.txt (sha256 b83ea5a718) is the Cyclops's spoken reply in the dialogue, and his speech continues after it."
     },
     {
       "file": "eng_british_percy_bysshe_shelley.txt",
@@ -11612,7 +11612,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "The Daemon's line in the exchange with Justina, who answers 'Tis dread captivity.'"
+      "reason": "The Daemon's line in the exchange with Justina, who answers the text at line 668 of corpus/song/eng_british_percy_bysshe_shelley.txt (sha256 c3eae732a3)"
     },
     {
       "file": "eng_british_percy_bysshe_shelley.txt",
@@ -11644,7 +11644,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "'Again the Cousin's whistle! Go, my love.' is the closing verse line of 'Andrea del Sarto', split off as its own block."
+      "reason": "The text at line 1918 of corpus/song/eng_british_robert_browning.txt (sha256 03bbb8650b) is the closing verse line of the poem titled at line 1647 of corpus/song/eng_british_robert_browning.txt (sha256 4ecb65c956), split off as its own block."
     },
     {
       "file": "eng_british_robert_browning.txt",
@@ -11652,7 +11652,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "'Marching along, fifty-score strong,' is the first line of the sung chorus, and the burden line follows it; only the 'CHORUS.--' prefix is a label."
+      "reason": "The text at line 205 of corpus/song/eng_british_robert_browning.txt (sha256 47c4839d25) is the first line of the sung chorus, and the burden line follows it; only the 'CHORUS.--' prefix is a label."
     },
     {
       "file": "eng_british_robert_browning.txt",
@@ -11668,7 +11668,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "'March we along, fifty-score strong,' is the varied first line of the final chorus, sung before the burden line."
+      "reason": "The text at line 223 of corpus/song/eng_british_robert_browning.txt (sha256 7347b77f97) is the varied first line of the final chorus, sung before the burden line."
     },
     {
       "file": "eng_british_robert_browning.txt",
@@ -11676,7 +11676,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "'Boot, saddle, to horse, and away!' is the song's sung refrain line; only the 'CHO.--' prefix is apparatus."
+      "reason": "The text at line 79 of corpus/song/eng_british_robert_browning.txt (sha256 4ff88c9e17) is the song's sung refrain line; only the 'CHO.--' prefix is apparatus."
     },
     {
       "file": "eng_british_robert_herrick.txt",
@@ -11692,7 +11692,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Lacon's short reply 'Alack, for grief!' is a line of the dialogue poem, and it rhymes with Thyrsis's 'But I'll be brief'."
+      "reason": "Lacon's short reply the text at line 7527 of corpus/song/eng_british_robert_herrick.txt (sha256 f5612b9339) is a line of the dialogue poem, and it rhymes with Thyrsis's text at line 7529 of corpus/song/eng_british_robert_herrick.txt (sha256 735085f12b)."
     },
     {
       "file": "eng_british_robert_louis_stevenson.txt",
@@ -11700,7 +11700,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "This is the first sung line of \"Foreign Children\". The [BURDEN] mark cut it off from the rest of its stanza (\"Little frosty Eskimo...\")."
+      "reason": "This is the first sung line of \"Foreign Children\". The [BURDEN] mark cut it off from the rest of its stanza (the text at line 607 of corpus/song/eng_british_robert_louis_stevenson.txt (sha256 1e2472af60))."
     },
     {
       "file": "eng_british_samuel_taylor_coleridge.txt",
@@ -11724,7 +11724,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "'Agape they heard me call:' is a verse line of the Ancient Mariner, split from its stanza by the staging; only the sidenotes after it are apparatus."
+      "reason": "The text at line 99 of corpus/song/eng_british_samuel_taylor_coleridge.txt (sha256 6dba4982e7) is a verse line of the Ancient Mariner, split from its stanza by the staging; only the sidenotes after it are apparatus."
     },
     {
       "file": "eng_british_walter_savage_landor.txt",
@@ -11764,7 +11764,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "'Alas! and not play too?' is the poem's closing verse line, spoken by Leucippe; it rhymes with 'do'."
+      "reason": "The text at line 378 of corpus/song/eng_british_walter_savage_landor.txt (sha256 6f04a56644) is the poem's closing verse line, spoken by Leucippe; it rhymes with 'do'."
     },
     {
       "file": "eng_british_william_blake.txt",
@@ -11780,7 +11780,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "'Dare frame thy fearful symmetry?' is the closing line of The Tyger's last stanza, split off by the staging."
+      "reason": "The text at line 1351 of corpus/song/eng_british_william_blake.txt (sha256 b3e7311f32) is the closing line of The Tyger's last stanza, split off by the staging."
     },
     {
       "file": "eng_british_william_blake.txt",
@@ -11788,7 +11788,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "'Could frame thy fearful symmetry?' is the fourth line of The Tiger's opening stanza, split from its first three lines by the [REFRAIN] mark."
+      "reason": "The text at line 884 of corpus/song/eng_british_william_blake.txt (sha256 d637fcb8c3) is the fourth line of The Tiger's opening stanza, split from its first three lines by the [REFRAIN] mark."
     },
     {
       "file": "eng_british_william_blake.txt",
@@ -11796,7 +11796,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "'Dare frame thy fearful symmetry?' is the last line of The Tiger's closing stanza, split off by the staging."
+      "reason": "The text at line 910 of corpus/song/eng_british_william_blake.txt (sha256 b3e7311f32) is the last line of The Tiger's closing stanza, split off by the staging."
     },
     {
       "file": "eng_celtic_james_clarence_mangan.txt",
@@ -11804,7 +11804,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "This is a verse line in the poem's 'I found in...' pattern; the printing cut it off from its stanza at the illegible-manuscript note."
+      "reason": "This is a verse line in the poem's text at line 541 of corpus/song/eng_celtic_james_clarence_mangan.txt (sha256 0027a9a261) pattern; the printing cut it off from its stanza at the illegible-manuscript note."
     },
     {
       "file": "eng_celtic_msm_john_skinner.txt",
@@ -11828,7 +11828,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "The recurring burden 'So, Mary, link thi arm i' mine.' after a stanza."
+      "reason": "The recurring burden the text at line 207 of corpus/song/eng_hall_edwin_waugh.txt (sha256 cab1e2aa11) after a stanza."
     },
     {
       "file": "eng_hall_edwin_waugh.txt",
@@ -11836,7 +11836,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "The recurring burden 'So, Mary, link thi arm i' mine.' after a stanza."
+      "reason": "The recurring burden the text at line 218 of corpus/song/eng_hall_edwin_waugh.txt (sha256 cab1e2aa11) after a stanza."
     },
     {
       "file": "eng_hall_edwin_waugh.txt",
@@ -11844,7 +11844,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "The recurring burden 'So, Mary, link thi arm i' mine.' after a stanza."
+      "reason": "The recurring burden the text at line 229 of corpus/song/eng_hall_edwin_waugh.txt (sha256 cab1e2aa11) after a stanza."
     },
     {
       "file": "eng_hall_edwin_waugh.txt",
@@ -11852,7 +11852,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "The recurring burden 'So, Mary, link thi arm i' mine.' after a stanza."
+      "reason": "The recurring burden the text at line 240 of corpus/song/eng_hall_edwin_waugh.txt (sha256 cab1e2aa11) after a stanza."
     },
     {
       "file": "eng_hall_edwin_waugh.txt",
@@ -11860,7 +11860,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "The recurring burden 'So, Mary, link thi arm i' mine.' after a stanza."
+      "reason": "The recurring burden the text at line 251 of corpus/song/eng_hall_edwin_waugh.txt (sha256 cab1e2aa11) after a stanza."
     },
     {
       "file": "eng_hall_edwin_waugh.txt",
@@ -11868,7 +11868,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "The recurring burden 'So, Mary, link thi arm i' mine.' after a stanza."
+      "reason": "The recurring burden the text at line 262 of corpus/song/eng_hall_edwin_waugh.txt (sha256 cab1e2aa11) after a stanza."
     },
     {
       "file": "eng_hall_edwin_waugh.txt",
@@ -11876,7 +11876,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "The final repetition of the burden 'So, Mary, link thi arm i' mine.' that closes the song."
+      "reason": "The final repetition of the burden the text at line 273 of corpus/song/eng_hall_edwin_waugh.txt (sha256 cab1e2aa11) that closes the song."
     },
     {
       "file": "eng_hall_john_gay.txt",
@@ -11892,7 +11892,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Line of the alternating Macheath/Polly close of Air XVI ('Over the Hills and far away'), sung dialogue."
+      "reason": "Line of the alternating Macheath/Polly close of Air XVI (the text at line 202 of corpus/song/eng_hall_john_gay.txt (sha256 b3b442c08d)), sung dialogue."
     },
     {
       "file": "eng_hall_john_gay.txt",
@@ -11916,7 +11916,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "Polly's sung final line 'Over the Hills and far away', the tune's own burden."
+      "reason": "Polly's sung final line the text at line 202 of corpus/song/eng_hall_john_gay.txt (sha256 b3b442c08d), the tune's own burden."
     },
     {
       "file": "eng_hall_john_gay.txt",
@@ -11988,7 +11988,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Polly's sung half-line in the Air LI duet, completed by Lucy's '--'Tis Lucy speaks'."
+      "reason": "Polly's sung half-line in the Air LI duet, completed by Lucy's text at line 611 of corpus/song/eng_hall_john_gay.txt (sha256 835376a8e3)."
     },
     {
       "file": "eng_hall_john_gay.txt",
@@ -12012,7 +12012,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Lucy's sung half-line in Air LI, completed by Polly's '--Mine too breaks'."
+      "reason": "Lucy's sung half-line in Air LI, completed by Polly's text at line 617 of corpus/song/eng_hall_john_gay.txt (sha256 7430aef159)."
     },
     {
       "file": "eng_hall_john_gay.txt",
@@ -12028,7 +12028,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Lucy's sung fragment 'Must I', completed by Polly's '--Must I be slighted?' in Air LI."
+      "reason": "Lucy's sung fragment 'Must I', completed by Polly's text at line 621 of corpus/song/eng_hall_john_gay.txt (sha256 119cd4aef1) in Air LI."
     },
     {
       "file": "eng_hall_john_gay.txt",
@@ -12044,7 +12044,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Macheath's sung line of Air LIX ('Britons strike home'). The following '[Rises.' is the stage direction, not this line."
+      "reason": "Macheath's sung line of Air LIX (the poem titled at line 689 of corpus/song/eng_hall_john_gay.txt (sha256 c7a6569542)). The following '[Rises.' is the stage direction, not this line."
     },
     {
       "file": "eng_hall_john_gay.txt",
@@ -12084,7 +12084,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Polly's sung line in Air LXVII, answered by Macheath's repeated '--See, my Courage is out'."
+      "reason": "Polly's sung line in Air LXVII, answered by Macheath's repeated the text at line 757 of corpus/song/eng_hall_john_gay.txt (sha256 aaf0fe79a2)."
     },
     {
       "file": "eng_hall_john_gay.txt",
@@ -12092,7 +12092,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Macheath's sung repeat of his earlier line in Air LXVII. The '[Turns up the empty Pot.' after it is the stage direction."
+      "reason": "Macheath's sung repeat of his earlier line in Air LXVII. The text at line 759 of corpus/song/eng_hall_john_gay.txt (sha256 e0ccae4955) after it is the stage direction."
     },
     {
       "file": "eng_hall_john_gay.txt",
@@ -12100,7 +12100,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Lucy's sung echo of Polly's 'No Token of Love?' in Air LXVII."
+      "reason": "Lucy's sung echo of Polly's text at line 761 of corpus/song/eng_hall_john_gay.txt (sha256 4550310e5f) in Air LXVII."
     },
     {
       "file": "eng_hall_john_gay.txt",
@@ -12132,7 +12132,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "An abbreviated cue for the sung chorus 'Room for good Noses...', which everyone sings."
+      "reason": "An abbreviated cue for the sung chorus the text at line 10772 of corpus/song/eng_hall_thomas_durfey.txt (sha256 8920acf78d), which everyone sings."
     },
     {
       "file": "eng_hall_thomas_durfey.txt",
@@ -12140,7 +12140,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "An abbreviated cue for the sung chorus 'Room for good Noses'."
+      "reason": "An abbreviated cue for the sung chorus the text at line 10844 of corpus/song/eng_hall_thomas_durfey.txt (sha256 8920acf78d)."
     },
     {
       "file": "eng_hall_thomas_durfey.txt",
@@ -12148,7 +12148,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "Follows the '_All Sing._' cue and abbreviates the sung chorus 'Room for good Noses the best in our Town' printed in full earlier."
+      "reason": "Follows the '_All Sing._' cue and abbreviates the sung chorus the text at line 10889 of corpus/song/eng_hall_thomas_durfey.txt (sha256 8920acf78d) printed in full earlier."
     },
     {
       "file": "eng_hall_thomas_durfey.txt",
@@ -12156,7 +12156,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "First line of the Toping Song's sung refrain, followed by the burden 'And a Toping we will go.'"
+      "reason": "First line of the Toping Song's sung refrain, followed by the burden the text at line 12479 of corpus/song/eng_hall_thomas_durfey.txt (sha256 393f153ed9)"
     },
     {
       "file": "eng_hall_thomas_durfey.txt",
@@ -12164,7 +12164,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "The opening sung line of the Bath Teazers, which alternates with the burden 'There's rare doings at Bath'."
+      "reason": "The opening sung line of the poem titled at line 14899 of corpus/song/eng_hall_thomas_durfey.txt (sha256 f5713d4c3c), which alternates with the burden the text at line 14903 of corpus/song/eng_hall_thomas_durfey.txt (sha256 9c19efe46f)."
     },
     {
       "file": "eng_hall_thomas_durfey.txt",
@@ -12172,7 +12172,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "The sung refrain 'Sing, Stow the Fryer', which leads into the burden line and recurs later as 'Sing, Stow the Fryer, &c.'"
+      "reason": "The sung refrain the text at line 1784 of corpus/song/eng_hall_thomas_durfey.txt (sha256 5d2bde5945), which leads into the burden line and recurs later as the text at line 1793 of corpus/song/eng_hall_thomas_durfey.txt (sha256 d6c8b34293)"
     },
     {
       "file": "eng_hall_thomas_durfey.txt",
@@ -12268,7 +12268,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "Joe's half-line of verse dialogue, completed by John's 'No, thanks to you.'"
+      "reason": "Joe's half-line of verse dialogue, completed by John's text at line 12854 of corpus/song/eng_hall_william_barnes.txt (sha256 c05ae4949d)"
     },
     {
       "file": "eng_hall_william_barnes.txt",
@@ -12676,7 +12676,7 @@
       "verdict": "SUNG",
       "kind": "sung-line",
       "by": "agreed",
-      "reason": "The poem's closing narrative verse line (\"Thus sang a king and queen in Babylon\"). It is part of the text, not apparatus."
+      "reason": "The poem's closing narrative verse line (the text at line 34 of corpus/song/eng_oxford_t_sturge_moore.txt (sha256 19688ce135)). It is part of the text, not apparatus."
     },
     {
       "file": "eng_oxford_theodore_watts_dunton.txt",
@@ -12684,7 +12684,7 @@
       "verdict": "SUNG",
       "kind": "sung-refrain-or-burden",
       "by": "agreed",
-      "reason": "Abbreviated cue for the sung chorus ('Christmas knows a merry, merry place, &c.') that repeats the opening stanza after each speaker's verse."
+      "reason": "Abbreviated cue for the sung chorus (the text at line 33 of corpus/song/eng_oxford_theodore_watts_dunton.txt (sha256 7f72462112)) that repeats the opening stanza after each speaker's verse."
     },
     {
       "file": "eng_oxford_theodore_watts_dunton.txt",
