@@ -5996,7 +5996,9 @@ def test_the_field_says_which_door_it_was_read_at():
             return admits_decl(best_score(anc_c, anc_w, rv.decl, lab_c,
                                           lab_w), rv.decl)
         schema_only = [w for w in fa if not coarse(A, w)]
-        unschema += [(call, w) for w in schema_only[:20]
+        # Every schema-only partner, not the first twenty the written check
+        # read: the field already asked each of them, so this is memo reads.
+        unschema += [(call, w) for w in schema_only
                      if not A._end_pair_schemas(call, w)]
         fb = B._field_one(call)
         uncoarse += [(call, w) for w in fb if not coarse(B, w)]
