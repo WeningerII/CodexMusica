@@ -2267,7 +2267,7 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
         # (`_sung_stress_pairs`), through the real `plan` and `song`
         # verbs on the plan's group 2,3, with no named relation and asked as
         # a perfect rhyme. Before the rule the second exits 3 on
-        # SCHEME_VIOLATION for the owner's two pairs.
+        # SCHEME_VIOLATION for such a pair.
         import subprocess
         import tempfile
         harness = Path(LH.__file__).resolve()
