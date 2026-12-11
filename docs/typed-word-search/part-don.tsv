@@ -1,0 +1,1929 @@
+file	line	source	string
+scripts/test_song_form_browser.js	27	pass1	Offline request captured.
+scripts/test_song_form_browser.js	78	pass3-low-identshaped	song-fade-in
+scripts/test_song_form_browser.js	130	pass1-identshaped	lyrics-song-forms-
+scripts/test_song_form_browser.js	160	pass3-low	This form has a catalog entry but no structure yet.
+scripts/test_song_form_browser.js	165	pass3-low	This pattern is available for study only.
+scripts/test_song_form_browser.js	174	pass3-low	This pattern is available for study only.
+scripts/test_song_form_browser.js	186	pass1-identshaped	lyrics-writer-
+scripts/test_song_form_browser.js	226	pass1	Create a song.
+scripts/test_song_form_browser.js	241	pass1	Untitled draft
+scripts/test_song_form_browser.js	246	pass3-low	Could not load Song Forms.
+scripts/test_worker_measurement_capture.py	33	pass1	output event
+scripts/test_worker_measurement_capture.py	34	pass1	result event
+scripts/test_worker_measurement_capture.py	54	pass1	later ordinary diagnostics
+scripts/test_worker_measurement_capture.py	68	pass1	wrong nonce
+scripts/test_worker_measurement_capture.py	87	pass1	wrong nonce
+scripts/test_worker_page_object.py	15	pass1-identshaped	evidence-a
+tests/song-form-creation.test.mjs	3	pass1-identshaped	node:test
+tests/song-form-creation.test.mjs	78	pass3-low-identshaped	native-line-limit
+tests/song-form-creation.test.mjs	179	pass3-low-identshaped	alliterative-long-line
+tests/song-form-creation.test.mjs	183	pass3-low-identshaped	alliterative-long-line
+tests/song-form-creation.test.mjs	259	pass3-low-identshaped	regular-anapestic-feet
+tests/song-form-creation.test.mjs	276	pass3-low-identshaped	single-phrase-lines
+tests/song-form-creation.test.mjs	279	pass3-low-identshaped	alliterative-long-line
+tests/song-form-creation.test.mjs	310	pass1	import json, sys
+tests/song-form-creation.test.mjs	311	pass1	from quality import plan
+tests/song-form-creation.test.mjs	416	pass3-low-identshaped	inconsistent-recurring-section-length
+tests/song-form-creation.test.mjs	507	pass3-low-identshaped	unmeasured-subject-matter
+tests/song-form-creation.test.mjs	508	pass3-low-identshaped	unmeasured-imagistic-cut
+tests/song-form-creation.test.mjs	509	pass3-low-identshaped	unmeasured-mora-count
+tests/song-form-creation.test.mjs	510	pass3-low-identshaped	unmeasured-mora-count
+tests/song-form-creation.test.mjs	511	pass3-low-identshaped	irish-syllabic-quatrains
+tests/song-form-creation.test.mjs	511	pass3-low-identshaped	unmeasured-bardic-correspondences
+tests/song-form-creation.test.mjs	512	pass3-low-identshaped	irish-syllabic-quatrains
+tests/song-form-creation.test.mjs	512	pass3-low-identshaped	unmeasured-bardic-closure
+tests/song-form-creation.test.mjs	524	pass3-low-identshaped	source-song-identity-required
+tests/song-form-creation.test.mjs	525	pass3-low-identshaped	independent-movement-form-required
+tests/song-form-creation.test.mjs	525	pass3-low-identshaped	multi-part-suite
+tests/song-form-creation.test.mjs	545	pass1	one two three four five six ten eight nine
+tests/song-form-creation.test.mjs	546	pass1	one two three four five six twelve eight nine
+tests/song-form-creation.test.mjs	554	pass3-low-identshaped	echo-of-previous-close
+tests/song-form-divisions.test.mjs	1	pass1-identshaped	node:test
+tests/song-form-divisions.test.mjs	18	pass3-low-identshaped	call-and-response
+tests/song-form-divisions.test.mjs	23	pass3-low-identshaped	hammer-song-chain-gang-song
+tests/song-form-divisions.test.mjs	24	pass3-low-identshaped	duet-dialogue-song
+tests/song-form-divisions.test.mjs	24	pass3-low-identshaped	versicles-and-responses
+tests/song-form-divisions.test.mjs	124	pass1	claimed identical
+tests/song-form-divisions.test.mjs	140	pass3-low-identshaped	short-drag-shanty
+tests/song-form-divisions.test.mjs	176	pass3-low-identshaped	gathered-end-words
+tests/song-form-divisions.test.mjs	193	pass3-low-identshaped	score-roster-membership
+tests/song-form-divisions.test.mjs	297	pass3-low-identshaped	english-epode-contrast
+tests/song-form-divisions.test.mjs	333	pass3-low-identshaped	calling-on-song
+tests/song-form-divisions.test.mjs	335	pass3-low-identshaped	nonsense-refrain-song
+tests/song-form-divisions.test.mjs	373	pass3-low-identshaped	declared-textual-function
+tests/song-form-divisions.test.mjs	376	pass1	test reader
+tests/song-form-divisions.test.mjs	393	pass3-low-identshaped	nonsense-refrain-song
+tests/song-form-grade.test.mjs	2	pass1-identshaped	node:test
+tests/song-form-grade.test.mjs	156	pass1-identshaped	letter-count
+tests/song-form-grade.test.mjs	216	pass3-low-identshaped	independent-song-required
+tests/song-form-grade.test.mjs	225	pass3-low-identshaped	camp-meeting-song
+tests/song-form-grade.test.mjs	241	pass3-low-identshaped	camp-meeting-song
+tests/song-form-grade.test.mjs	319	pass3-low-identshaped	native-free-word-reserve
+tests/song-form-grade.test.mjs	431	pass1-identshaped	unused-a
+tests/song-form-grade.test.mjs	432	pass1-identshaped	unused-b
+tests/song-form-grade.test.mjs	434	pass1-identshaped	unused-a
+tests/song-form-relationships.test.mjs	1	pass1-identshaped	node:test
+tests/song-form-relationships.test.mjs	8	pass3-low-identshaped	song-form-relationships.json
+tests/song-form-relationships.test.mjs	44	pass3-low	Shares a feature with
+tests/song-form-relationships.test.mjs	45	pass3-low	Documented link from
+tests/song-form-relationships.test.mjs	45	pass3-low	Documented link to
+tests/song-form-relationships.test.mjs	53	pass3-low	Catalog evidence only
+tests/song-form-relationships.test.mjs	54	pass3-low	Reference recorded, passage unverified
+tests/song-form-relationships.test.mjs	55	pass3-low	Source passage checked
+tests/song-form-section-arrangement.test.mjs	1	pass1-identshaped	node:test
+tests/song-form-section-arrangement.test.mjs	59	pass3-low-identshaped	section-text-return
+tests/song-form-section-arrangement.test.mjs	80	pass3-low-identshaped	verse-chorus-bridge
+tests/song-form-section-arrangement.test.mjs	87	pass3-low-identshaped	call-and-response
+tests/song-form-section-arrangement.test.mjs	154	pass3-low-identshaped	epode-meter-contrast
+tests/song-form-section-arrangement.test.mjs	194	pass3-low-identshaped	byr-a-thoddaid
+tests/song-forms-catalog.test.mjs	3	pass1-identshaped	node:test
+tests/song-forms-catalog.test.mjs	122	pass3-low-identshaped	printed-row-count
+tests/song-forms-catalog.test.mjs	223	pass3-low-identshaped	da-capo-aria
+tests/song-forms-catalog.test.mjs	237	pass3-low-identshaped	verse-chorus-bridge
+tests/song-forms-catalog.test.mjs	265	pass3-low-identshaped	section-score-order
+tests/song-forms-catalog.test.mjs	266	pass3-low-identshaped	section-score-order
+tests/song-forms-catalog.test.mjs	267	pass3-low-identshaped	section-score-order
+tests/song-forms-catalog.test.mjs	268	pass3-low-identshaped	section-score-order
+tests/song-forms-catalog.test.mjs	269	pass3-low-identshaped	lyric-slot-in-section
+tests/song-forms.test.mjs	1	pass1-identshaped	node:test
+tests/song_forms_cli.test.mjs	1	pass1-identshaped	node:test
+tests/song_forms_cli.test.mjs	91	pass1-identshaped	no-such-form
+tests/tools/test_generated_prepush.py	33	pass1-identshaped	generated-prepush-
+tests/tools/test_generated_prepush.py	66	pass1	fixture gate: counters
+tests/tools/test_generated_prepush.py	67	pass1	fixture gate: map
+tests/tools/test_generated_prepush.py	71	pass1	Counters can take several minutes
+tests/tools/test_generated_prepush.py	72	pass1	fixture gate: counters
+tests/tools/test_generated_prepush.py	75	pass1-identshaped	counters.source
+tests/tools/test_generated_prepush.py	93	pass1-identshaped	map.source
+tests/tools/test_generated_prepush.py	122	pass1	new file.py
+tests/tools/test_generated_prepush.py	137	pass1	local staged data
+tests/tools/test_generated_prepush.py	141	pass1	tracked file.py
+lyric-harness/imports/gutenberg-next-ten/13646/test_adapter.py	21	pass1-identshaped	Fiddle-de-dee
+lyric-harness/imports/gutenberg-next-ten/27195/test_data.py	36	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-next-ten/40048/test_adapter.py	23	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-next-ten/40048/test_adapter.py	24	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-next-ten/50878/test_adapter.py	22	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-next-ten/50878/test_adapter.py	25	pass1-identshaped	contents.json
+lyric-harness/imports/gutenberg-next-ten/51226/test_adapter.py	22	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-next-ten/51226/test_adapter.py	25	pass1-identshaped	contents.json
+lyric-harness/imports/gutenberg-next-ten/51226/test_adapter.py	43	pass1-identshaped	contents.json
+lyric-harness/imports/gutenberg-next-ten/58414/test_adapter.py	21	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-next-ten/58414/test_adapter.py	40	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-next-ten/58414/test_adapter.py	43	pass1-identshaped	contents.json
+lyric-harness/imports/gutenberg-next-ten/934/test_adapter.py	79	pass3-low-identshaped	source.txt.gz
+lyric-harness/imports/gutenberg-ten/21300/test_data.py	15	pass1-identshaped	Whoo-a-whoo-a-whoo-a-whoo.
+lyric-harness/imports/gutenberg-ten/22223/test_adapter.py	29	pass1-identshaped	gutenberg-reader-
+lyric-harness/imports/gutenberg-ten/76941/test_adapter.py	15	pass3-low-identshaped	source.txt.gz
+lyric-harness/imports/gutenberg-ten/76941/test_adapter.py	63	pass1-identshaped	gutenberg-reader-
+lyric-harness/imports/gutenberg-third-ten/1030/test_data.py	11	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-third-ten/1030/test_data.py	19	pass1-identshaped	a.citation
+lyric-harness/imports/gutenberg-third-ten/17884/test_adapter.py	25	pass3-low-identshaped	source.txt.gz
+lyric-harness/imports/gutenberg-third-ten/21723/test_data.py	25	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-third-ten/48494/test_adapter.py	23	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-third-ten/48494/test_adapter.py	46	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-third-ten/48494/test_adapter.py	49	pass1-identshaped	contents.json
+lyric-harness/imports/gutenberg-third-ten/49629/test_adapter.py	22	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-third-ten/49629/test_adapter.py	25	pass1-identshaped	contents.json
+lyric-harness/imports/gutenberg-third-ten/50041/test_adapter.py	18	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-third-ten/50041/test_adapter.py	32	pass3-low-identshaped	source.html.gz
+lyric-harness/imports/gutenberg-third-ten/50041/test_adapter.py	35	pass1-identshaped	contents.json
+lyric-harness/library/test_analysis.py	32	pass1-identshaped	caller-owned-fixture:
+lyric-harness/library/test_analysis.py	212	pass1	no line ends in
+lyric-harness/library/test_analysis.py	378	pass1	Assembly declined the supplied frame.
+lyric-harness/library/test_analysis.py	535	pass3-low	a pair's words
+lyric-harness/library/test_analysis.py	536	pass3-low	a line's words
+lyric-harness/library/test_analysis.py	655	pass1	assonance (crossed)
+lyric-harness/library/test_analysis.py	659	pass1	assonance (inverted)
+lyric-harness/library/test_analysis.py	916	pass1	caller-owned alternate reading
+lyric-harness/library/test_analysis.py	1062	pass1-identshaped	fas.relations
+lyric-harness/library/test_analysis.py	1095	pass1	caller-owned empty map
+lyric-harness/library/test_analysis.py	1113	pass1-identshaped	source-row
+lyric-harness/library/test_analysis.py	1248	pass1-identshaped	schema:not-real
+lyric-harness/library/test_analysis.py	1267	pass1	private user A prose
+lyric-harness/library/test_analysis.py	1268	pass1	private user B prose
+lyric-harness/library/test_analysis.py	1304	pass1	caller-owned test
+lyric-harness/library/test_analysis.py	1305	pass3-low	offbeat internal rhyme
+lyric-harness/library/test_analysis.py	1311	pass3-low	offbeat internal rhyme
+lyric-harness/library/test_analysis.py	1329	pass1-identshaped	large-figure
+lyric-harness/library/test_analysis.py	1623	pass3-low	chain rhyme (rap)
+lyric-harness/library/test_analysis.py	1651	pass1	caller-owned empty map
+lyric-harness/library/test_analysis.py	1916	pass1	caller-owned alternate reading
+lyric-harness/library/test_analysis.py	2265	pass1	caller-owned empty map
+lyric-harness/library/test_catalog.py	25	pass1-identshaped	without-labels
+lyric-harness/library/test_catalog.py	29	pass1-identshaped	with-labels
+lyric-harness/library/test_catalog.py	76	pass1-identshaped	gzip-default
+lyric-harness/library/test_catalog.py	80	pass1-identshaped	gzip-explicit
+lyric-harness/library/test_catalog.py	166	pass1-identshaped	apparatus-stripped-body
+lyric-harness/library/test_catalog.py	171	pass1-identshaped	apparatus-stripped-body
+lyric-harness/library/test_catalog.py	183	pass3-low-identshaped	speaker-or-stage-direction
+lyric-harness/library/test_catalog.py	232	pass1-identshaped	reviewed-group
+lyric-harness/library/test_catalog.py	247	pass1	scope unknown
+lyric-harness/library/test_catalog.py	248	pass1	reviewed registry declaration
+lyric-harness/library/test_catalog.py	348	pass1-identshaped	fixture-pinned-commit
+lyric-harness/library/test_catalog.py	376	pass3-low-identshaped	x.json.gz
+lyric-harness/library/test_catalog.py	378	pass3-low-identshaped	x.json.gz
+lyric-harness/library/test_catalog.py	406	pass1-identshaped	stray.txt
+lyric-harness/library/test_catalog.py	408	pass1-identshaped	no-export
+lyric-harness/library/test_catalog_downloads.py	46	pass1	Fixture evidence
+lyric-harness/library/test_catalog_downloads.py	60	pass1-identshaped	fixture-pinned-commit
+lyric-harness/library/test_catalog_downloads.py	162	pass3-low-identshaped	package-manifest.json
+lyric-harness/library/test_catalog_static_export.py	21	pass1-identshaped	fixture-registry
+lyric-harness/library/test_catalog_static_export.py	51	pass1-identshaped	reviewed-group
+lyric-harness/library/test_catalog_static_export.py	106	pass3-low-identshaped	reader-result.schema.json
+lyric-harness/library/test_catalog_static_export.py	130	pass3-low-identshaped	reader-result.schema.json
+lyric-harness/library/test_catalog_static_export.py	153	pass3-low-identshaped	head.json.gz
+lyric-harness/library/test_catalog_static_export.py	171	pass3-low-identshaped	speaker-or-stage-direction
+lyric-harness/library/test_catalog_static_export.py	181	pass1	new projection
+lyric-harness/library/test_catalog_static_export.py	208	pass3-low-identshaped	speaker-or-stage-direction
+lyric-harness/library/test_catalog_static_export.py	216	pass3-low-identshaped	head.json.gz
+lyric-harness/library/test_catalog_static_export.py	269	pass1	Terms of use, first printing.
+lyric-harness/library/test_catalog_static_export.py	270	pass1	Terms of use, revised.
+lyric-harness/library/test_catalog_static_export.py	271	pass1	Fixture Author II
+lyric-harness/library/test_catalog_static_export.py	308	pass1	Terms of use, first printing.
+lyric-harness/library/test_catalog_static_export.py	309	pass1	Terms of use, revised.
+lyric-harness/library/test_catalog_static_export.py	324	pass1	Terms of use, first printing.
+lyric-harness/library/test_catalog_static_export.py	344	pass1	Terms of use, first printing.
+lyric-harness/library/test_catalog_static_export.py	345	pass1	Terms of use, revised.
+lyric-harness/library/test_catalog_static_export.py	346	pass1	Fixture Author II
+lyric-harness/library/test_connection_acceptance.py	97	pass1-identshaped	another-reading
+lyric-harness/library/test_connection_acceptance.py	99	pass1-identshaped	another-source-map
+lyric-harness/library/test_connection_acceptance.py	105	pass1	authored fixture
+lyric-harness/library/test_connection_acceptance.py	186	pass1	authored fixture
+lyric-harness/library/test_connection_acceptance.py	345	pass1	cat cat
+lyric-harness/library/test_connection_acceptance.py	429	pass1	cat bat hat
+lyric-harness/library/test_connection_acceptance.py	441	pass1	authored fixture
+lyric-harness/library/test_form.py	313	pass1	reader interpretation
+lyric-harness/library/test_form.py	512	pass1	dictionary unavailable
+lyric-harness/library/test_form.py	513	pass1-identshaped	quality.sentencehood.report
+lyric-harness/library/test_form.py	617	pass1	answering singer
+lyric-harness/library/test_form.py	705	pass1-identshaped	source-row
+lyric-harness/library/test_form.py	716	pass1	native table is not staged
+lyric-harness/library/test_form.py	773	pass1	test: end-word binding
+lyric-harness/library/test_unit_manifest.py	77	pass3-low	index.json does not match
+lyric-harness/library/test_unit_manifest.py	82	pass3-low	not a registered artifact
+lyric-harness/library/test_unit_manifest.py	88	pass3-low	does not match its artifact entry
+lyric-harness/library/test_unit_manifest.py	99	pass3-low	readable without an admitting verdict
+lyric-harness/library/test_unit_manifest.py	146	pass3-low	no artifacts table
+lyric-harness/library/test_unit_manifest.py	149	pass3-low	differ from the manifest's
+lyric-harness/library/test_unit_manifest.py	152	pass3-low	no readings list
+lyric-harness/library/test_unit_manifest.py	155	pass3-low	not an object
+lyric-harness/library/test_unit_manifest.py	183	pass3-low	has no revision
+lyric-harness/quality/fixtures/capture_reader_v1_oracle.py	143	pass1	U--h, Lawdy -- gaudy
+lyric-harness/quality/fixtures/drawn_blueprints.py	489	pass1	drawn rhyming pair(s)
+lyric-harness/quality/fixtures/drawn_blueprints.py	520	pass1	candidate rejected by the caller's own premise
+lyric-harness/quality/fixtures/drawn_blueprints.py	695	pass1-identshaped	declared-cliches
+lyric-harness/quality/fixtures/drawn_blueprints.py	710	pass1-identshaped	declared-return
+lyric-harness/quality/fixtures/drawn_blueprints.py	794	pass1	missing two shorter alternate readings
+lyric-harness/quality/fixtures/seeded_lines.py	120	pass1	a written-out return, then one that points back
+lyric-harness/quality/test_audit_regressions.py	190	pass1	a violated assonance pair and a repair of it
+lyric-harness/quality/test_audit_regressions.py	268	pass1	last rejection: nothing was fixed
+lyric-harness/quality/test_audit_regressions.py	283	pass1	two crossed assonance pairs
+lyric-harness/quality/test_audit_regressions.py	392	pass1	a rhyme group with one line spelled like another
+lyric-harness/quality/test_audit_regressions.py	400	pass1	schema:subtractive rhyme
+lyric-harness/quality/test_audit_regressions.py	414	pass1	a plain rhyme and an unrelated pair
+lyric-harness/quality/test_audit_regressions.py	444	pass1	schema:subtractive rhyme
+lyric-harness/quality/test_audit_regressions.py	480	pass1	schema:perfect rhyme
+lyric-harness/quality/test_audit_regressions.py	516	pass1	a rhyme that holds only with a promoted last syllable
+lyric-harness/quality/test_audit_regressions.py	702	pass1	two crossed rhyme pairs
+lyric-harness/quality/test_audit_regressions.py	782	pass1	remaining pairs
+lyric-harness/quality/test_audit_regressions.py	844	pass1	two hooks to swap
+lyric-harness/quality/test_audit_regressions.py	876	pass1	a rhyme the engine judges
+lyric-harness/quality/test_audit_regressions.py	913	pass1	a line that rhymes with neither of two unrelated lines
+lyric-harness/quality/test_audit_regressions.py	933	pass1-identshaped	declared-test-profile
+lyric-harness/quality/test_audit_regressions.py	935	pass1-identshaped	declared-test-profile
+lyric-harness/quality/test_audit_regressions.py	966	pass1-identshaped	other-config
+lyric-harness/quality/test_audit_regressions.py	1145	pass1	a rhyme pair to quote
+lyric-harness/quality/test_audit_regressions.py	1210	pass3-low	nothing was fixed
+lyric-harness/quality/test_audit_regressions.py	1229	pass1	no rules
+lyric-harness/quality/test_audit_regressions.py	1269	pass3-low	nothing was fixed
+lyric-harness/quality/test_audit_regressions.py	1291	pass1	no rules
+lyric-harness/quality/test_audit_regressions.py	1388	pass3-low	nothing was fixed
+lyric-harness/quality/test_audit_regressions.py	1409	pass1	no rules
+lyric-harness/quality/test_audit_regressions.py	1522	pass1	no limit stated
+lyric-harness/quality/test_audit_regressions.py	1580	pass1	group question, reworded
+lyric-harness/quality/test_audit_regressions.py	1581	pass1	only the wording
+lyric-harness/quality/test_audit_regressions.py	1620	pass1	controlled interruption after accepted edit
+lyric-harness/quality/test_audit_regressions.py	1760	pass1	the reply was two lines
+lyric-harness/quality/test_audit_regressions.py	1847	pass3-low	nothing was fixed
+lyric-harness/quality/test_audit_regressions.py	1859	pass3-low	nothing was fixed
+lyric-harness/quality/test_audit_regressions.py	2006	pass3-low	REPAIR THE DECLARED REQUIREMENTS
+lyric-harness/quality/test_audit_regressions.py	2038	pass3-low	This is ATTEMPT
+lyric-harness/quality/test_audit_regressions.py	2065	pass3-low	the answer was more than one line
+lyric-harness/quality/test_audit_regressions.py	2066	pass3-low	the answer was not text
+lyric-harness/quality/test_audit_regressions.py	2067	pass3-low	the answer was empty
+lyric-harness/quality/test_audit_regressions.py	2096	pass3-low	the answer was not a list of lines, one for each line asked for
+lyric-harness/quality/test_audit_regressions.py	2120	pass3-low	REPAIR THE DECLARED REQUIREMENTS
+lyric-harness/quality/test_audit_regressions.py	2251	pass1	the build before
+lyric-harness/quality/test_audit_regressions.py	2469	pass1	the build before
+lyric-harness/quality/test_audit_regressions.py	2596	pass1	old text one
+lyric-harness/quality/test_audit_regressions.py	2600	pass1	old text one
+lyric-harness/quality/test_audit_regressions.py	2603	pass1	old text two
+lyric-harness/quality/test_audit_regressions.py	2605	pass1	old text one
+lyric-harness/quality/test_audit_regressions.py	2614	pass1	its old text
+lyric-harness/quality/test_audit_regressions.py	2617	pass1	its old text
+lyric-harness/quality/test_audit_regressions.py	2668	pass3-low	the answer was empty
+lyric-harness/quality/test_audit_regressions.py	2673	pass3-low	nothing was fixed
+lyric-harness/quality/test_audit_regressions.py	2674	pass3-low	the answer was empty
+lyric-harness/quality/test_audit_regressions.py	2709	pass3-low	REPAIR THE DECLARED REQUIREMENTS
+lyric-harness/quality/test_audit_regressions.py	2749	pass1	two rhymes that satisfy the declared structures
+lyric-harness/quality/test_audit_regressions.py	2766	pass1	schema:subtractive rhyme
+lyric-harness/quality/test_audit_regressions.py	2779	pass1	no such schema
+lyric-harness/quality/test_audit_regressions.py	2794	pass1	two rhyme pairs with nothing between them
+lyric-harness/quality/test_audit_regressions.py	2838	pass1	the consonant sound(s) after the vowel at the stressed syllable is present in P and absent in Q
+lyric-harness/quality/test_audit_regressions.py	2860	pass1	schema:subtractive rhyme
+lyric-harness/quality/test_audit_regressions.py	2868	pass3-low	LINES THAT MUST NOT CHANGE
+lyric-harness/quality/test_audit_regressions.py	2930	pass1	schema:subtractive rhyme
+lyric-harness/quality/test_audit_regressions.py	2963	pass1	schema:subtractive rhyme
+lyric-harness/quality/test_audit_regressions.py	3029	pass1	RULE of group A (vowel match),
+lyric-harness/quality/test_audit_regressions.py	3060	pass1	schema:subtractive rhyme
+lyric-harness/quality/test_audit_regressions.py	3103	pass1	schema:perfect rhyme
+lyric-harness/quality/test_audit_regressions.py	3117	pass1	RULE of group A (perfect rhyme),
+lyric-harness/quality/test_audit_regressions.py	3119	pass3-low	or at its last syllable alone, counted as stressed, when that syllable is unstressed and follows a stressed one
+lyric-harness/quality/test_audit_regressions.py	3158	pass1	schema:subtractive rhyme
+lyric-harness/quality/test_audit_regressions.py	3267	pass1-identshaped	replay.json
+lyric-harness/quality/test_audit_regressions.py	3279	pass3-low	more than one line
+lyric-harness/quality/test_audit_regressions.py	3280	pass3-low	more than one line
+lyric-harness/quality/test_audit_regressions.py	3303	pass3-low	the answer was not a list of lines, one for each line asked for
+lyric-harness/quality/test_audit_regressions.py	3325	pass1-identshaped	replay.json
+lyric-harness/quality/test_audit_regressions.py	3351	pass1	return call
+lyric-harness/quality/test_audit_regressions.py	3374	pass1-identshaped	auditwriter.calls
+lyric-harness/quality/test_audit_regressions.py	3377	pass1-identshaped	another-run
+lyric-harness/quality/test_audit_regressions.py	3387	pass1-identshaped	auditwriter.calls
+lyric-harness/quality/test_audit_regressions.py	3394	pass1-identshaped	audit-storage-test
+lyric-harness/quality/test_battery_rounds.py	32	pass1-identshaped	model-vibes
+lyric-harness/quality/test_battery_rounds.py	35	pass1-identshaped	model-vibes
+lyric-harness/quality/test_bias_census.py	399	pass1-identshaped	short.txt
+lyric-harness/quality/test_brief_provenance.py	94	pass1-identshaped	right.json
+lyric-harness/quality/test_brief_provenance.py	101	pass1-identshaped	stale.json
+lyric-harness/quality/test_brief_provenance.py	125	pass1	pending batch
+lyric-harness/quality/test_brief_provenance.py	128	pass1-identshaped	native.json
+lyric-harness/quality/test_brief_provenance.py	206	pass1-identshaped	stale.json
+lyric-harness/quality/test_capabilities.py	353	pass3-low	refrain by reference
+lyric-harness/quality/test_capabilities.py	358	pass3-low	refrain by reference
+lyric-harness/quality/test_capabilities.py	359	pass3-low	refrain by reference
+lyric-harness/quality/test_capabilities.py	372	pass3-low	refrain by reference
+lyric-harness/quality/test_capabilities.py	373	pass3-low	refrain by reference
+lyric-harness/quality/test_capabilities.py	466	pass3-low	a span, not a line
+lyric-harness/quality/test_capabilities.py	467	pass3-low	a span containing itself
+lyric-harness/quality/test_capabilities.py	468	pass3-low	outside the stream
+lyric-harness/quality/test_capabilities.py	656	pass3-low	alliterative long line
+lyric-harness/quality/test_capabilities.py	663	pass3-low	alliterative long line
+lyric-harness/quality/test_capabilities.py	665	pass3-low	fourth lift must not alliterate
+lyric-harness/quality/test_capabilities.py	684	pass3-low	offbeat internal rhyme
+lyric-harness/quality/test_capabilities.py	685	pass3-low	offbeat internal rhyme
+lyric-harness/quality/test_capabilities.py	692	pass3-low	offbeat internal rhyme
+lyric-harness/quality/test_capabilities.py	693	pass3-low	offbeat internal rhyme
+lyric-harness/quality/test_capabilities.py	698	pass3-low	offbeat internal rhyme
+lyric-harness/quality/test_capabilities.py	700	pass3-low	offbeat internal rhyme
+lyric-harness/quality/test_capabilities.py	967	pass3-low	refrain by reference
+lyric-harness/quality/test_capabilities.py	985	pass3-low	qafiya (before the radif)
+lyric-harness/quality/test_capabilities.py	1048	pass3-low	REFUSED, not derived
+lyric-harness/quality/test_capabilities.py	1054	pass3-low	not a sourced form
+lyric-harness/quality/test_capacity.py	97	pass1-identshaped	old-judge
+lyric-harness/quality/test_capacity.py	98	pass1-identshaped	OW-N.tsv
+lyric-harness/quality/test_capacity.py	103	pass1-identshaped	changed-judge
+lyric-harness/quality/test_capacity.py	143	pass1	bone sown
+lyric-harness/quality/test_capacity.py	145	pass1-identshaped	table.tsv
+lyric-harness/quality/test_capacity.py	244	pass1	Capacity regression: explicit monosyllabic performance reading
+lyric-harness/quality/test_capacity.py	336	pass1	banned pair(s),
+lyric-harness/quality/test_capacity_receipt.py	28	pass1	bone sown
+lyric-harness/quality/test_capacity_receipt.py	57	pass1-identshaped	table.tsv
+lyric-harness/quality/test_capacity_receipt.py	89	pass1	another Python build
+lyric-harness/quality/test_capacity_receipt.py	104	pass1	bone bin
+lyric-harness/quality/test_capacity_receipt.py	104	pass1	wind find
+lyric-harness/quality/test_capacity_receipt.py	124	pass1-identshaped	missing.json
+lyric-harness/quality/test_catalog_line_fit.py	76	pass1	schema:apocopated rhyme
+lyric-harness/quality/test_catalog_plan.py	42	pass3-low-identshaped	vamp-riff-form
+lyric-harness/quality/test_catalog_plan.py	125	pass3-low	rows for each line
+lyric-harness/quality/test_catalog_plan.py	172	pass3-low	each line: as in the
+lyric-harness/quality/test_catalog_plan.py	405	pass1-identshaped	wordless-sections
+lyric-harness/quality/test_catalog_plan.py	429	pass1-identshaped	wordless-sections
+lyric-harness/quality/test_catalog_plan.py	439	pass1-identshaped	bad-placement
+lyric-harness/quality/test_catalog_plan.py	550	pass1	schema:perfect rhyme
+lyric-harness/quality/test_catalog_plan.py	632	pass1	schema:internal rhyme
+lyric-harness/quality/test_catalog_plan.py	645	pass1-identshaped	schema:homoioteleuton
+lyric-harness/quality/test_catalog_plan.py	651	pass1	schema:interlaced rhyme
+lyric-harness/quality/test_catalog_plan.py	652	pass1	schema:internal rhyme
+lyric-harness/quality/test_catalog_plan.py	654	pass1	schema:internal rhyme
+lyric-harness/quality/test_catalog_plan.py	662	pass1-identshaped	schema:anaphora
+lyric-harness/quality/test_catalog_plan.py	674	pass1	schema:perfect rhyme
+lyric-harness/quality/test_catalog_plan.py	695	pass1	schema:perfect rhyme
+lyric-harness/quality/test_catalog_plan.py	710	pass1	schema:perfect rhyme
+lyric-harness/quality/test_catalog_plan.py	766	pass1	zero eight
+lyric-harness/quality/test_catalog_plan.py	768	pass3-low-identshaped	positioned-ending-identity
+lyric-harness/quality/test_catalog_plan.py	782	pass1	zero nine
+lyric-harness/quality/test_catalog_plan.py	783	pass3-low-identshaped	gathered-end-words
+lyric-harness/quality/test_catalog_plan.py	1045	pass1	working plans
+lyric-harness/quality/test_catalog_plan.py	1110	pass3-low-identshaped	hookless-rap-track
+lyric-harness/quality/test_catalog_section_arrangements.py	45	pass3-low-identshaped	section-text-return
+lyric-harness/quality/test_chance_rate.py	83	pass1	whole historical line
+lyric-harness/quality/test_coda.py	235	pass1	one syllable each, one vowel, codas L and R
+lyric-harness/quality/test_coda.py	356	pass1	one syllable each, one vowel, no R, codas
+lyric-harness/quality/test_coda.py	378	pass1	any two drawn words
+lyric-harness/quality/test_coda.py	408	pass1	one syllable each, one vowel, no R, codas S and Z
+lyric-harness/quality/test_coda.py	439	pass1	both words end on a vowel (no consonant after it, and not ER)
+lyric-harness/quality/test_coda.py	450	pass1	one syllable each, one vowel, no R, codas differ
+lyric-harness/quality/test_coda.py	461	pass1	one syllable each, one vowel, no R, codas D and T
+lyric-harness/quality/test_coda.py	481	pass1	two syllables each: stress on the first vowel and not the second; the same two vowels; one consonant between them, so the first syllable is open in both; codas N and L; no R
+lyric-harness/quality/test_connection_schemas.py	687	pass3-low	read from last to first
+lyric-harness/quality/test_connection_schemas.py	1234	pass1	tokens or refusals differ from the draw
+lyric-harness/quality/test_connection_schemas.py	1238	pass1	its neighbours are not adjacent
+lyric-harness/quality/test_connection_schemas.py	1277	pass1-identshaped	span-alternate
+lyric-harness/quality/test_connection_schemas.py	1294	pass1-identshaped	span-negative
+lyric-harness/quality/test_connection_schemas.py	1321	pass1-identshaped	span-unreadable
+lyric-harness/quality/test_connection_schemas.py	1348	pass3-low	Kalevala alliteration (strong)
+lyric-harness/quality/test_connection_schemas.py	1351	pass1-identshaped	alternate-failure
+lyric-harness/quality/test_connection_schemas.py	1352	pass1-identshaped	alternate-control
+lyric-harness/quality/test_connection_schemas.py	1388	pass1-identshaped	mutable-reader
+lyric-harness/quality/test_controls.py	48	pass1	deliberate sensitivity analysis; direction argued in the pre-registration before the run
+lyric-harness/quality/test_corpus_audit.py	297	pass1-identshaped	c.csv
+lyric-harness/quality/test_corpus_audit.py	297	pass1-identshaped	notes.md
+lyric-harness/quality/test_corpus_audit.py	756	pass1	A's two titles read unlike each other and every body line
+lyric-harness/quality/test_corpus_audit.py	759	pass1	every line of B differs from A's in its bytes
+lyric-harness/quality/test_corpus_audit.py	762	pass1	B's ten reprinted lines read as A's, its two swapped lines as none
+lyric-harness/quality/test_corpus_audit.py	770	pass1	the run-on's twelve lines and two titles all read unlike each other
+lyric-harness/quality/test_corpus_audit.py	773	pass1	the run-on's swallowed title reads as the second title, which is at least twelve characters
+lyric-harness/quality/test_corpus_audit.py	827	pass1	PLANTED FIXTURE A
+lyric-harness/quality/test_corpus_audit.py	831	pass3-low	byte-identical across
+lyric-harness/quality/test_corpus_audit.py	1134	pass3-low	licence sidecar retained
+lyric-harness/quality/test_corpus_audit.py	1167	pass1-identshaped	absent.tsv
+lyric-harness/quality/test_corpus_audit.py	1177	pass3-low	header declares a source
+lyric-harness/quality/test_corpus_audit.py	1181	pass1	licence fixture
+lyric-harness/quality/test_corpus_audit.py	1248	pass1	B. TAYLOR.
+lyric-harness/quality/test_corpus_audit.py	1249	pass1	B. TAYLOR.
+lyric-harness/quality/test_corpus_audit.py	1794	pass1-identshaped	pair-check
+lyric-harness/quality/test_corpus_audit.py	1859	pass1-identshaped	spread-check
+lyric-harness/quality/test_corpus_audit.py	1900	pass1	pairs of lines all ending on one word
+lyric-harness/quality/test_corpus_audit.py	1901	pass1-identshaped	narrow-pairs
+lyric-harness/quality/test_corpus_audit.py	1904	pass1	two different words from a pool of one word
+lyric-harness/quality/test_corpus_audit.py	1905	pass1-identshaped	narrow-words
+lyric-harness/quality/test_corpus_audit.py	1969	pass1-identshaped	word-pair-check
+lyric-harness/quality/test_corpus_audit.py	1993	pass1-identshaped	word-pair-check
+lyric-harness/quality/test_corpus_audit.py	1995	pass1-identshaped	word-pair-check
+lyric-harness/quality/test_corpus_audit.py	2008	pass1-identshaped	syll-check
+lyric-harness/quality/test_corpus_audit.py	2067	pass1-identshaped	late-check
+lyric-harness/quality/test_corpus_audit.py	2070	pass1-identshaped	late-check
+lyric-harness/quality/test_corpus_audit.py	2097	pass1-identshaped	nokey-check
+lyric-harness/quality/test_corpus_audit.py	2106	pass1-identshaped	nokey-check
+lyric-harness/quality/test_corpus_audit.py	2109	pass1-identshaped	nokey-check
+lyric-harness/quality/test_corpus_audit.py	2240	pass1-identshaped	like-check
+lyric-harness/quality/test_corpus_audit.py	2243	pass1-identshaped	like-check
+lyric-harness/quality/test_corpus_audit.py	2273	pass1-identshaped	allit-check
+lyric-harness/quality/test_corpus_audit.py	2704	pass3-low	no file holds a run
+lyric-harness/quality/test_corpus_audit.py	2819	pass1	gives every line the same key
+lyric-harness/quality/test_corpus_audit.py	2820	pass1	gives every line a key of its own
+lyric-harness/quality/test_corpus_audit.py	2821	pass3-low	gives no line a key
+lyric-harness/quality/test_corpus_audit.py	2902	pass1	raises PoolTooSmall
+lyric-harness/quality/test_corpus_audit.py	2903	pass1	raises PoolTooSmall
+lyric-harness/quality/test_corpus_audit.py	2927	pass1-identshaped	whole.json
+lyric-harness/quality/test_corpus_audit.py	2939	pass1-identshaped	fewer.json
+lyric-harness/quality/test_corpus_audit.py	2945	pass1-identshaped	moved.json
+lyric-harness/quality/test_corpus_audit.py	2952	pass1-identshaped	refused.json
+lyric-harness/quality/test_corpus_audit.py	2957	pass1-identshaped	seeds.json
+lyric-harness/quality/test_corpus_audit.py	2962	pass1-identshaped	nothing.json
+lyric-harness/quality/test_corpus_audit.py	3027	pass1	nothing: the draw did not return within the time limit
+lyric-harness/quality/test_corpus_taxonomy.py	161	pass1	CONTESTED, therefore blank -- see the note below
+lyric-harness/quality/test_corpus_taxonomy.py	194	pass3-low	is not a declaration
+lyric-harness/quality/test_corpus_taxonomy.py	210	pass3-low	not in the table
+lyric-harness/quality/test_corpus_taxonomy.py	214	pass3-low	is not a declaration
+lyric-harness/quality/test_corpus_taxonomy.py	480	pass1	a module that declares neither
+lyric-harness/quality/test_corpus_taxonomy.py	481	pass1	a module that does not exist
+lyric-harness/quality/test_coverage_queue.py	207	pass1-identshaped	attested.txt
+lyric-harness/quality/test_coverage_split.py	83	pass1	a long and distinctive sung line number
+lyric-harness/quality/test_coverage_split.py	87	pass1	a fresh closing line of the song
+lyric-harness/quality/test_coverage_split.py	88	pass1	nothing here is shared with anyone at all
+lyric-harness/quality/test_coverage_split.py	89	pass1	the catalog says this is one work with u
+lyric-harness/quality/test_coverage_split.py	90	pass1	a wholly different text that shares nothing
+lyric-harness/quality/test_coverage_split.py	110	pass1-identshaped	q.txt
+lyric-harness/quality/test_coverage_split.py	111	pass1	nothing in common with the others at all
+lyric-harness/quality/test_coverage_split.py	145	pass1-identshaped	bad.tsv
+lyric-harness/quality/test_coverage_split.py	162	pass1	a changed corpus digest
+lyric-harness/quality/test_coverage_split.py	163	pass1	an assignment missing a current unit
+lyric-harness/quality/test_coverage_split.py	165	pass1	an assignment naming a unit that no longer exists
+lyric-harness/quality/test_coverage_split.py	256	pass1-identshaped	split.tsv
+lyric-harness/quality/test_cross_song.py	156	pass1-identshaped	planted.txt
+lyric-harness/quality/test_cross_song.py	359	pass1	False False
+lyric-harness/quality/test_crosslinguistic.py	161	pass1	Persian script
+lyric-harness/quality/test_data_row_claims.py	85	pass1-identshaped	bare.tsv
+lyric-harness/quality/test_data_row_claims.py	91	pass1-identshaped	commented.tsv
+lyric-harness/quality/test_declared_inputs.py	122	pass1	WRONG EXCEPTION
+lyric-harness/quality/test_declared_inputs.py	231	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	298	pass1	channel unreadable
+lyric-harness/quality/test_declared_inputs.py	522	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	697	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	708	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	717	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	824	pass1-identshaped	OED-shaped
+lyric-harness/quality/test_declared_inputs.py	825	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	837	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	838	pass1	STRUCTURE DEMO, not an annotation set
+lyric-harness/quality/test_declared_inputs.py	846	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	847	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	898	pass3-low	Cockney rhyming slang
+lyric-harness/quality/test_declared_inputs.py	899	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	908	pass3-low	Cockney rhyming slang
+lyric-harness/quality/test_declared_inputs.py	921	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	977	pass1	STRUCTURE DEMO onset analysis
+lyric-harness/quality/test_declared_inputs.py	984	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	1020	pass1-identshaped	CONTOUR-A
+lyric-harness/quality/test_declared_inputs.py	1020	pass1-identshaped	CONTOUR-B
+lyric-harness/quality/test_declared_inputs.py	1021	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	1067	pass1	WRONG EXCEPTION
+lyric-harness/quality/test_declared_inputs.py	1084	pass1-identshaped	demo-nc
+lyric-harness/quality/test_declared_inputs.py	1092	pass1-identshaped	demo-nc
+lyric-harness/quality/test_declared_inputs.py	1106	pass1-identshaped	demo-zh
+lyric-harness/quality/test_declared_inputs.py	1109	pass1-identshaped	demo-zh
+lyric-harness/quality/test_declared_inputs.py	1115	pass1-identshaped	demo-song
+lyric-harness/quality/test_declared_inputs.py	1119	pass1	STRUCTURE DEMO
+lyric-harness/quality/test_declared_inputs.py	1124	pass1-identshaped	demo-song
+lyric-harness/quality/test_declared_inputs.py	1141	pass1-identshaped	demo-neg
+lyric-harness/quality/test_declared_inputs.py	1146	pass1-identshaped	demo-neg
+lyric-harness/quality/test_door_census.py	124	pass1-identshaped	planted.py
+lyric-harness/quality/test_e5_coda_adoption.py	69	pass1-identshaped	CR.measure
+lyric-harness/quality/test_e5_coda_adoption.py	70	pass1-identshaped	L.Declaration
+lyric-harness/quality/test_e5_coda_adoption.py	70	pass1-identshaped	L.Lexicon
+lyric-harness/quality/test_e5_coda_adoption.py	72	pass1-identshaped	L.score
+lyric-harness/quality/test_e5_coda_adoption.py	116	pass3-low	empty-coda gift remains
+lyric-harness/quality/test_e5_coda_adoption.py	217	pass1-identshaped	concurrent.futures.ProcessPoolExecutor
+lyric-harness/quality/test_e5_coda_adoption.py	236	pass1-identshaped	one-based-bearing
+lyric-harness/quality/test_e5_coda_adoption.py	243	pass1	unread corpus replacement
+lyric-harness/quality/test_e5_coda_adoption.py	250	pass1-identshaped	one-based-bearing
+lyric-harness/quality/test_e5_coda_adoption.py	266	pass1-identshaped	concurrent.futures.ProcessPoolExecutor
+lyric-harness/quality/test_field_store.py	228	pass1-identshaped	declaration.sqlite
+lyric-harness/quality/test_field_store.py	445	pass1-identshaped	a-directory-not-a-database
+lyric-harness/quality/test_field_store.py	459	pass1-identshaped	no-such-dictionary
+lyric-harness/quality/test_field_store.py	482	pass3-low	FIELD STORE: off
+lyric-harness/quality/test_field_store.py	556	pass1	BEGIN EXCLUSIVE
+lyric-harness/quality/test_figure_exhibits.py	46	pass3-low	Kalevala alliteration (strong)
+lyric-harness/quality/test_figure_exhibits.py	46	pass3-low	Kalevala alliteration (weak)
+lyric-harness/quality/test_figure_exhibits.py	47	pass3-low	alliterative long line
+lyric-harness/quality/test_figure_exhibits.py	49	pass3-low	cynghanedd sain drosgl
+lyric-harness/quality/test_figure_exhibits.py	49	pass3-low	cynghanedd sain gadwynog
+lyric-harness/quality/test_figure_exhibits.py	155	pass3-low	cynghanedd sain drosgl
+lyric-harness/quality/test_figure_exhibits.py	196	pass1	hand-typed route
+lyric-harness/quality/test_figure_exhibits.py	227	pass1	planted by the mutation
+lyric-harness/quality/test_fit.py	194	pass1-identshaped	count-open
+lyric-harness/quality/test_fit.py	198	pass1-identshaped	stress-open
+lyric-harness/quality/test_fit.py	359	pass3-low	must be a quality.meter.Cycle
+lyric-harness/quality/test_fit.py	377	pass3-low	not a verdict
+lyric-harness/quality/test_fit.py	437	pass3-low	smuggle in a norm nobody declared
+lyric-harness/quality/test_fit.py	501	pass3-low	has no source
+lyric-harness/quality/test_fit.py	550	pass1	prominent syllables can reach a head
+lyric-harness/quality/test_fit.py	568	pass3-low	has no source
+lyric-harness/quality/test_fit.py	598	pass3-low	not a verdict
+lyric-harness/quality/test_fit.py	605	pass3-low	impossibility wearing a date
+lyric-harness/quality/test_fit.py	1302	pass1	constructed for this check
+lyric-harness/quality/test_fit.py	1336	pass1-identshaped	stress-open
+lyric-harness/quality/test_fit.py	1337	pass1-identshaped	stress-open
+lyric-harness/quality/test_fit.py	1376	pass1-identshaped	count-open
+lyric-harness/quality/test_fit.py	1376	pass1-identshaped	stress-open
+lyric-harness/quality/test_fit.py	1387	pass1-identshaped	count-open
+lyric-harness/quality/test_fit.py	1769	pass3-low	declares no time signature
+lyric-harness/quality/test_fit.py	1776	pass3-low	declares no time signature
+lyric-harness/quality/test_fit.py	1780	pass3-low	has no source
+lyric-harness/quality/test_fit.py	2068	pass3-low	no unique section
+lyric-harness/quality/test_fit.py	2069	pass3-low	no unique section
+lyric-harness/quality/test_floor.py	247	pass1	a predictable quatrain in the lyric profile
+lyric-harness/quality/test_floor.py	294	pass1	a second line closing on the word with another penultimate
+lyric-harness/quality/test_floor.py	298	pass1	a rhyme pair not on the repeated word
+lyric-harness/quality/test_floor.py	455	pass1	a rhyme pair whose ending is the whole of its rhyme
+lyric-harness/quality/test_floor.py	464	pass1	a rhyme pair on a plural whose rhyme survives the ending
+lyric-harness/quality/test_floor.py	701	pass1	a draft inside a measured cliche rate's range
+lyric-harness/quality/test_floor.py	1063	pass1	no generated class; held-out FPR
+lyric-harness/quality/test_floor.py	1229	pass1	the drawn anaphoric sheet
+lyric-harness/quality/test_floor.py	1579	pass3-low	no AUC and no separation claim
+lyric-harness/quality/test_floor.py	1582	pass3-low	HELD-OUT human song
+lyric-harness/quality/test_floor.py	1587	pass3-low	not whether it catches a machine
+lyric-harness/quality/test_function_disclosure.py	67	pass1-identshaped	sonata::bridge
+lyric-harness/quality/test_function_disclosure.py	93	pass1-identshaped	sonata::bridge
+lyric-harness/quality/test_function_disclosure.py	146	pass3-low	syllables in the whole line
+lyric-harness/quality/test_function_disclosure.py	195	pass3-low	The request allowed these functions
+lyric-harness/quality/test_function_disclosure.py	199	pass1	ignored blank
+lyric-harness/quality/test_function_disclosure.py	203	pass1-identshaped	sonata::bridge
+lyric-harness/quality/test_function_disclosure.py	288	pass3-low	The request allowed these functions
+lyric-harness/quality/test_function_disclosure.py	384	pass3-low	the catalog form's section lengths; any it leaves open are split with equal odds
+lyric-harness/quality/test_function_disclosure.py	401	pass1-identshaped	wordless-phrase-receipt
+lyric-harness/quality/test_function_disclosure.py	411	pass3-low	the catalog section's bars
+lyric-harness/quality/test_function_disclosure.py	462	pass3-low	carried from an earlier group
+lyric-harness/quality/test_function_disclosure.py	567	pass1	still asked of this section.
+lyric-harness/quality/test_function_disclosure.py	666	pass3-low	whether the arrangement thins
+lyric-harness/quality/test_function_disclosure.py	667	pass3-low	whether tension rises
+lyric-harness/quality/test_function_disclosure.py	668	pass3-low	whether it lands as an arrival
+lyric-harness/quality/test_function_disclosure.py	670	pass3-low	whether a musical figure repeats under it
+lyric-harness/quality/test_fwer.py	305	pass1	tail (shipped, licensed nucleus)
+lyric-harness/quality/test_fwer.py	307	pass1	tail (declared scalar nucleus)
+lyric-harness/quality/test_fwer.py	373	pass1	the step-up calculation is resolvable
+lyric-harness/quality/test_g2p.py	571	pass1	absent from cmudict.dict
+lyric-harness/quality/test_g2p.py	911	pass1	derived archaic form
+lyric-harness/quality/test_g2p.py	911	pass1	poetic elision
+lyric-harness/quality/test_g2p.py	912	pass1	British spelling
+lyric-harness/quality/test_g2p.py	913	pass3-low	dropped final consonant
+lyric-harness/quality/test_g2p.py	961	pass1-identshaped	g-dropping
+lyric-harness/quality/test_g2p.py	983	pass1	silent gh
+lyric-harness/quality/test_grid.py	339	pass1-identshaped	test-grid-drawn-
+lyric-harness/quality/test_grid.py	610	pass1-identshaped	verse-ish
+lyric-harness/quality/test_grid.py	1585	pass1	interior cut
+lyric-harness/quality/test_grid.py	1585	pass1	tail cut
+lyric-harness/quality/test_grid.py	1586	pass1	bar added
+lyric-harness/quality/test_grid.py	1923	pass1	the melodic line (Carnatic sangati)
+lyric-harness/quality/test_grid.py	1945	pass1	is UNREPORTABLE: its own fixture came back
+lyric-harness/quality/test_grid.py	2063	pass1	both sides empty
+lyric-harness/quality/test_grid.py	2064	pass1	empty return of a real block
+lyric-harness/quality/test_grid.py	2065	pass1	real return of an empty block
+lyric-harness/quality/test_grid.py	2409	pass3-low	return comparison(s)
+lyric-harness/quality/test_grid.py	3090	pass1-identshaped	vibes-section
+lyric-harness/quality/test_grid.py	3163	pass1-identshaped	ladder.txt
+lyric-harness/quality/test_grid.py	3183	pass1-identshaped	flat.txt
+lyric-harness/quality/test_grid.py	3421	pass1	the melodic line (Carnatic sangati)
+lyric-harness/quality/test_grid.py	4202	pass1-identshaped	plain.txt
+lyric-harness/quality/test_grid.py	4397	pass1-identshaped	sonata::bridge
+lyric-harness/quality/test_grid.py	4398	pass1-identshaped	sonata::exposition
+lyric-harness/quality/test_grid.py	4399	pass1-identshaped	fugue::exposition
+lyric-harness/quality/test_grid.py	4400	pass1-identshaped	fugue::stretto
+lyric-harness/quality/test_grid.py	4401	pass1-identshaped	opera::stretta
+lyric-harness/quality/test_grid.py	4452	pass1-identshaped	sonata::bridge
+lyric-harness/quality/test_grid.py	4480	pass1-identshaped	qualified.json
+lyric-harness/quality/test_grid.py	4495	pass1-identshaped	sonata::bridge
+lyric-harness/quality/test_grid.py	4535	pass1-identshaped	asked-comparisons-one-place
+lyric-harness/quality/test_gutenberg_next_import.py	21	pass3-low-identshaped	gutenberg-next-ten
+lyric-harness/quality/test_gutenberg_next_import.py	108	pass1-identshaped	title-c
+lyric-harness/quality/test_gutenberg_next_import.py	115	pass1-identshaped	title-d
+lyric-harness/quality/test_gutenberg_next_import.py	216	pass1-identshaped	coverage.json
+lyric-harness/quality/test_gutenberg_next_import.py	233	pass1-identshaped	caller-owned-fixture:eng
+lyric-harness/quality/test_gutenberg_third_import.py	20	pass3-low-identshaped	gutenberg-third-ten
+lyric-harness/quality/test_high_report.py	82	pass1-identshaped	not-a-relation
+lyric-harness/quality/test_homeoteleuton.py	581	pass1	an unknown relation refuses AT DECLARATION time
+lyric-harness/quality/test_homograph.py	447	pass1	generated fuzz (no corpus)
+lyric-harness/quality/test_homograph.py	554	pass1	explicit historical first reading
+lyric-harness/quality/test_interlocking_chain.py	14	pass3-low	chain rhyme (interlocking scheme)
+lyric-harness/quality/test_letter_sound.py	280	pass1-identshaped	silent-e-ly
+lyric-harness/quality/test_letter_sound.py	282	pass1-identshaped	silent-e-ment
+lyric-harness/quality/test_letter_sound.py	284	pass1-identshaped	one-group-two-sounds
+lyric-harness/quality/test_letter_sound.py	288	pass1-identshaped	u-after-q
+lyric-harness/quality/test_letter_sound.py	290	pass1	a y that begins the word is a consonant: the ending starts after it; the count kept the y, so gave the whole word
+lyric-harness/quality/test_letter_sound.py	290	pass1-identshaped	first-y
+lyric-harness/quality/test_letter_sound.py	293	pass1-identshaped	silent-u
+lyric-harness/quality/test_letter_sound.py	295	pass1-identshaped	final-ee
+lyric-harness/quality/test_letter_sound.py	297	pass1-identshaped	final-ue
+lyric-harness/quality/test_letter_sound.py	402	pass1	so this pair is no longer one spelled ending
+lyric-harness/quality/test_letter_sound.py	407	pass1	control: its rhyme partner
+lyric-harness/quality/test_letter_sound.py	409	pass1	the last e is silent, so the count ran one over
+lyric-harness/quality/test_letter_sound.py	410	pass1	control: its rhyme partner
+lyric-harness/quality/test_letter_sound.py	412	pass1	the judge anchors on the latest stress
+lyric-harness/quality/test_letter_sound.py	413	pass1	control: its rhyme partner
+lyric-harness/quality/test_letter_sound.py	419	pass1	control: no silent e, already right
+lyric-harness/quality/test_letter_sound.py	420	pass1	control: already right
+lyric-harness/quality/test_letter_sound.py	455	pass1	one word spells one vowel sound with these letters and the other spells two, so both are cut right
+lyric-harness/quality/test_letter_sound.py	463	pass1	a word that does not line up, so its key is the old form's
+lyric-harness/quality/test_letter_sound.py	466	pass1	the join falls inside letters that spell one sound together, so the rule's premise does not hold and the cut at their first letter stands
+lyric-harness/quality/test_letter_sound.py	569	pass1	the dictionary gives the plural the singular's sounds, so two letters are silent and the tables pick the wrong two
+lyric-harness/quality/test_letter_sound.py	572	pass1	the dictionary's singular has no final t sound, so its last vowel lands on the last letter
+lyric-harness/quality/test_letter_sound.py	641	pass1	the e marks the g
+lyric-harness/quality/test_letter_sound.py	643	pass1	the e marks the s
+lyric-harness/quality/test_letter_sound.py	644	pass1	the e is the silent e of the first word
+lyric-harness/quality/test_letter_sound.py	690	pass1	the i is said as the y sound and the e is the vowel, so the two letters spell two sounds and the rule's premise does not hold
+lyric-harness/quality/test_letter_sound.py	721	pass1-nearmark	the letter before its u is a vowel letter
+lyric-harness/quality/test_letter_sound.py	724	pass1-nearmark	louella
+lyric-harness/quality/test_letter_sound.py	725	pass1-nearmark	inoue
+lyric-harness/quality/test_letter_sound.py	725	pass1-nearmark	kauai
+lyric-harness/quality/test_letter_sound.py	790	pass1-identshaped	one-group-two-sounds
+lyric-harness/quality/test_letter_sound.py	1000	pass1	declared and no longer found:
+lyric-harness/quality/test_letter_sound.py	1041	pass3-low	a silent u
+lyric-harness/quality/test_letter_sound.py	1042	pass1	declared ones and the
+lyric-harness/quality/test_letter_sound.py	1042	pass1	the rows that break the rule are the
+lyric-harness/quality/test_letter_sound.py	1071	pass1	its u is not a silent one
+lyric-harness/quality/test_letter_sound.py	1143	pass1	at the start: the rows broken at a stressed vowel are the
+lyric-harness/quality/test_letter_sound.py	1144	pass1	declared ones (found
+lyric-harness/quality/test_letter_sound.py	1146	pass1	at the end: the rows broken at a stressed vowel are the
+lyric-harness/quality/test_letter_sound.py	1147	pass1	declared ones (found
+lyric-harness/quality/test_letter_sound.py	1450	pass1-identshaped	final-ee
+lyric-harness/quality/test_letter_sound.py	1461	pass1	read as an ordinary word first and as its letters later
+lyric-harness/quality/test_letter_sound.py	1463	pass1-identshaped	a-letter-name
+lyric-harness/quality/test_letter_sound.py	1515	pass1	the names in Mc that do not line up are the
+lyric-harness/quality/test_letter_sound.py	1516	pass1	declared (found
+lyric-harness/quality/test_letter_sound.py	1554	pass1	the pairs that start their vowel at the second letter are the
+lyric-harness/quality/test_letter_sound.py	1555	pass1	declared ones (found
+lyric-harness/quality/test_letter_sound.py	1574	pass1	a silent u keeps two words apart
+lyric-harness/quality/test_letter_sound.py	1574	pass1-identshaped	silent-u
+lyric-harness/quality/test_letter_sound.py	1575	pass1-identshaped	silent-u
+lyric-harness/quality/test_letter_sound.py	1575	pass1	two words with a silent u share it
+lyric-harness/quality/test_letter_sound.py	1576	pass1	control: a u that is said does not
+lyric-harness/quality/test_letter_sound.py	1576	pass1-identshaped	u-after-q
+lyric-harness/quality/test_lexicon_supplement.py	94	pass3-low-identshaped	rule:number-compound
+lyric-harness/quality/test_lexicon_supplement.py	142	pass3-low-identshaped	rule:number-compound
+lyric-harness/quality/test_lexicon_supplement.py	164	pass1	an unreviewed candidate (it belongs in the queue)
+lyric-harness/quality/test_lexicon_supplement.py	165	pass3-low	an undeclared source
+lyric-harness/quality/test_lexicon_supplement.py	166	pass1	a phone outside CMUdict's set
+lyric-harness/quality/test_lexicon_supplement.py	167	pass1	a vowel without its stress digit
+lyric-harness/quality/test_lexicon_supplement.py	168	pass1	a reading with no primary stress
+lyric-harness/quality/test_lexicon_supplement.py	171	pass1	a word with a space
+lyric-harness/quality/test_lexicon_supplement.py	172	pass1	an empty basis
+lyric-harness/quality/test_lexicon_supplement.py	194	pass3-low	repeats a CMUdict reading
+lyric-harness/quality/test_lexicon_supplement.py	237	pass1	planted by this suite
+lyric-harness/quality/test_lexicon_supplement.py	237	pass1-identshaped	test:fixture
+lyric-harness/quality/test_lexicon_supplement.py	241	pass1-identshaped	test:fixture
+lyric-harness/quality/test_lexicon_supplement.py	416	pass1	planted by this suite
+lyric-harness/quality/test_lexicon_supplement.py	416	pass1-identshaped	test:fixture
+lyric-harness/quality/test_lexicon_supplement.py	420	pass1-identshaped	test:fixture
+lyric-harness/quality/test_lexicon_supplement.py	452	pass1	planted by this suite
+lyric-harness/quality/test_lexicon_supplement.py	452	pass1-identshaped	test:fixture
+lyric-harness/quality/test_lexicon_supplement.py	456	pass1-identshaped	test:fixture
+lyric-harness/quality/test_lexicon_supplement.py	591	pass1	test: an inherited CMUdict reading
+lyric-harness/quality/test_lexicon_supplement.py	592	pass1	planted by this suite
+lyric-harness/quality/test_lexicon_supplement.py	592	pass1-identshaped	test:fixture
+lyric-harness/quality/test_lexicon_supplement.py	596	pass1-identshaped	test:fixture
+lyric-harness/quality/test_lexicon_supplement.py	626	pass1-nearmark	I turned thirty-one
+lyric-harness/quality/test_lexicon_supplement.py	627	pass1-nearmark	I turned thirty-one
+lyric-harness/quality/test_lexicon_supplement.py	923	pass1	schema:perfect rhyme
+lyric-harness/quality/test_lexicon_supplement.py	1004	pass3-low	as two line-final words
+lyric-harness/quality/test_loop.py	940	pass3-low	WERE searched jointly
+lyric-harness/quality/test_loop.py	1340	pass3-low	nothing was fixed
+lyric-harness/quality/test_loop.py	1703	pass1	constructed for this regression
+lyric-harness/quality/test_loop.py	1864	pass1	constructed for this regression
+lyric-harness/quality/test_loop.py	2722	pass1-identshaped	keyed.json
+lyric-harness/quality/test_loop.py	2723	pass1-identshaped	legacy.json
+lyric-harness/quality/test_loop.py	3029	pass1	stub accepts
+lyric-harness/quality/test_loop.py	3375	pass1-identshaped	call:t
+lyric-harness/quality/test_loop.py	3375	pass1-identshaped	test-config
+lyric-harness/quality/test_loop.py	3454	pass1-identshaped	test-config
+lyric-harness/quality/test_loop.py	3455	pass1-identshaped	call:t
+lyric-harness/quality/test_loop.py	3546	pass3-low	This is ATTEMPT
+lyric-harness/quality/test_loop.py	3582	pass1	a group with a ranked pivot word
+lyric-harness/quality/test_loop.py	3583	pass1	a group asked for together with its copies
+lyric-harness/quality/test_loop.py	3589	pass1	not one line of text for each line
+lyric-harness/quality/test_loop.py	3591	pass3-low	the answer was not a list of lines, one for each line asked for
+lyric-harness/quality/test_loop.py	3593	pass1	the wrong number of lines
+lyric-harness/quality/test_loop.py	3617	pass1	a group with a ranked pivot word
+lyric-harness/quality/test_loop.py	3627	pass3-low	nothing came back
+lyric-harness/quality/test_loop.py	3628	pass3-low	writer returned no unambiguous whole-draft answer
+lyric-harness/quality/test_loop.py	3631	pass1	not one line of text for each line
+lyric-harness/quality/test_loop.py	3632	pass3-low	the answer was not a list of lines, one for each line asked for
+lyric-harness/quality/test_loop.py	3718	pass3-low	Do not send back something the same reason would reject again.
+lyric-harness/quality/test_loop.py	3763	pass1	all loop regressions pass
+lyric-harness/quality/test_loop_redesign.py	276	pass1	an ABAB end word moves off its incumbent
+lyric-harness/quality/test_loop_redesign.py	278	pass1	a couplet's second line takes another end word
+lyric-harness/quality/test_loop_redesign.py	280	pass1	a couplet's second line keeps its end word
+lyric-harness/quality/test_loop_redesign.py	372	pass1-identshaped	loop-redesign-
+lyric-harness/quality/test_loop_redesign.py	590	pass1	IF EVERY OTHER LINE KEEPS
+lyric-harness/quality/test_loop_redesign.py	591	pass1	SEARCH IS PROPOSING
+lyric-harness/quality/test_loop_redesign.py	609	pass1	schema:perfect rhyme
+lyric-harness/quality/test_loop_redesign.py	998	pass1-identshaped	loop-redesign-inproc-
+lyric-harness/quality/test_loop_redesign.py	1132	pass1	PARTNER batch
+lyric-harness/quality/test_loop_redesign.py	1133	pass1	COUPLET group
+lyric-harness/quality/test_loop_redesign.py	1146	pass1	before the call's first grade
+lyric-harness/quality/test_loop_redesign.py	1147	pass1	between two members' menus
+lyric-harness/quality/test_loop_redesign.py	1149	pass1	between an answer and its verdict
+lyric-harness/quality/test_loop_redesign.py	1151	pass3-low	before a menu
+lyric-harness/quality/test_loop_redesign.py	1182	pass1	between two members' menus
+lyric-harness/quality/test_mandate_language.py	401	pass3-low	at least two
+lyric-harness/quality/test_mandate_language.py	420	pass3-low	fewer than two
+lyric-harness/quality/test_mandate_language.py	436	pass3-low	not a line
+lyric-harness/quality/test_mandate_language.py	450	pass3-low	no letter string
+lyric-harness/quality/test_mandate_language.py	635	pass3-low	outside its declared scope
+lyric-harness/quality/test_mandate_language.py	640	pass3-low	outside its declared scope
+lyric-harness/quality/test_mandate_language.py	643	pass3-low	outside its declared scope
+lyric-harness/quality/test_mandate_language.py	815	pass3-low	at least two
+lyric-harness/quality/test_mandate_language.py	982	pass3-low	pantoum quatrain pair
+lyric-harness/quality/test_mandate_language.py	1028	pass1	a ninth line nobody declared
+lyric-harness/quality/test_mandate_language.py	1122	pass1	carries its own words
+lyric-harness/quality/test_mandate_language.py	1187	pass3-low	pantoum quatrain pair
+lyric-harness/quality/test_mandate_language.py	1214	pass3-low	so the draft's line k is not known to be the
+lyric-harness/quality/test_mandate_language.py	1215	pass3-low	line k and every identity finding here is positional
+lyric-harness/quality/test_mandate_language.py	1219	pass3-low	pantoum quatrain pair
+lyric-harness/quality/test_mandate_language.py	1232	pass3-low	a fifth line
+lyric-harness/quality/test_mandate_relation.py	962	pass1-identshaped	type:assonance
+lyric-harness/quality/test_mandate_relation.py	963	pass1-identshaped	schema:assonance
+lyric-harness/quality/test_mandate_relation.py	980	pass1	schema:perfect rhyme
+lyric-harness/quality/test_mandate_relation.py	989	pass3-low	no such relation
+lyric-harness/quality/test_mandate_relation.py	1040	pass1-identshaped	type:qafiya
+lyric-harness/quality/test_mandate_relation.py	1041	pass3-low	an unknown name
+lyric-harness/quality/test_mandate_relation.py	1041	pass3-low	not a relation
+lyric-harness/quality/test_mandate_relation.py	1042	pass1	a label naming no group
+lyric-harness/quality/test_mandate_relation.py	1043	pass1	an index outside the mandate
+lyric-harness/quality/test_mandate_relation.py	1058	pass1-identshaped	schema:pararhyme
+lyric-harness/quality/test_mandate_relation.py	1144	pass1	type:eye rhyme
+lyric-harness/quality/test_mandate_relation.py	1144	pass1	type:historical rhyme
+lyric-harness/quality/test_mandate_relation.py	1144	pass1	type:sight rhyme
+lyric-harness/quality/test_mandate_relation.py	1200	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1216	pass1	type:mosaic rhyme
+lyric-harness/quality/test_mandate_relation.py	1217	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1231	pass1	type:rime richee
+lyric-harness/quality/test_mandate_relation.py	1256	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1258	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1259	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1291	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1293	pass1-identshaped	type:qafiya
+lyric-harness/quality/test_mandate_relation.py	1308	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1318	pass1-identshaped	type:qafiya
+lyric-harness/quality/test_mandate_relation.py	1380	pass1	schema:perfect rhyme
+lyric-harness/quality/test_mandate_relation.py	1387	pass1-identshaped	schema:consonance
+lyric-harness/quality/test_mandate_relation.py	1393	pass1-identshaped	schema:pararhyme
+lyric-harness/quality/test_mandate_relation.py	1401	pass1-identshaped	schema:alliteration
+lyric-harness/quality/test_mandate_relation.py	1424	pass1-identshaped	schema:antanaclasis
+lyric-harness/quality/test_mandate_relation.py	1435	pass1-identshaped	schema:alliteration
+lyric-harness/quality/test_mandate_relation.py	1436	pass1-identshaped	schema:antanaclasis
+lyric-harness/quality/test_mandate_relation.py	1443	pass1	schema:perfect rhyme
+lyric-harness/quality/test_mandate_relation.py	1520	pass3-low	qafiya (before the radif)
+lyric-harness/quality/test_mandate_relation.py	1524	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1551	pass1-identshaped	schema:anaphora
+lyric-harness/quality/test_mandate_relation.py	1567	pass1	schema:internal rhyme
+lyric-harness/quality/test_mandate_relation.py	1700	pass1	schema:multisyllabic rhyme
+lyric-harness/quality/test_mandate_relation.py	1754	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1763	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1766	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1771	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1776	pass3-low	type:masculine rhyme
+lyric-harness/quality/test_mandate_relation.py	1777	pass1	type:feminine rhyme
+lyric-harness/quality/test_mandate_relation.py	1781	pass1-identshaped	type:alliteration
+lyric-harness/quality/test_mandate_relation.py	1788	pass1	type:identical rhyme
+lyric-harness/quality/test_mandate_relation.py	1799	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1811	pass1-identshaped	type:alliteration
+lyric-harness/quality/test_mandate_relation.py	1815	pass3-low	type:rime riche
+lyric-harness/quality/test_mandate_relation.py	1816	pass1-identshaped	type:alliteration
+lyric-harness/quality/test_mandate_relation.py	2045	pass3-low	type:masculine rhyme
+lyric-harness/quality/test_mandate_relation.py	2054	pass3-low	type:masculine rhyme
+lyric-harness/quality/test_mandate_relation.py	2060	pass3-low	type:masculine rhyme
+lyric-harness/quality/test_mandate_relation.py	2122	pass1-identshaped	type:qafiya
+lyric-harness/quality/test_mandate_relation.py	2123	pass1	an unknown key
+lyric-harness/quality/test_mandate_relation.py	2124	pass1	a mapping naming no members
+lyric-harness/quality/test_mandate_relation.py	2124	pass1-identshaped	type:qafiya
+lyric-harness/quality/test_mandate_relation.py	2125	pass1	a non-string relation
+lyric-harness/quality/test_mandate_relation.py	2126	pass3-low	not a relation
+lyric-harness/quality/test_mandate_relation.py	2127	pass1	an undeclared relation name
+lyric-harness/quality/test_mandate_relation.py	2138	pass1-identshaped	type:qafiya
+lyric-harness/quality/test_mandate_relation.py	2175	pass1	schema:perfect rhyme
+lyric-harness/quality/test_mandate_relation.py	2316	pass1-identshaped	schema:assonance
+lyric-harness/quality/test_mandate_relation.py	2316	pass1	schema:family rhyme
+lyric-harness/quality/test_mandate_relation.py	2317	pass1-identshaped	schema:consonance
+lyric-harness/quality/test_mandate_relation.py	2328	pass1-identshaped	schema:assonance
+lyric-harness/quality/test_mandate_relation.py	2328	pass1	schema:family rhyme
+lyric-harness/quality/test_mandate_relation.py	2329	pass1-identshaped	schema:consonance
+lyric-harness/quality/test_mandate_relation.py	2338	pass1-identshaped	schema:assonance
+lyric-harness/quality/test_mandate_relation.py	2338	pass1	schema:perfect rhyme
+lyric-harness/quality/test_mandate_relation.py	2339	pass1-identshaped	schema:consonance
+lyric-harness/quality/test_mandate_relation.py	2339	pass1	schema:family rhyme
+lyric-harness/quality/test_mandate_relation.py	2341	pass1	schema:rime riche
+lyric-harness/quality/test_mandate_relation.py	2342	pass1-identshaped	schema:pararhyme
+lyric-harness/quality/test_mandate_relation.py	2343	pass1-identshaped	schema:alliteration
+lyric-harness/quality/test_mandate_relation.py	2344	pass1-identshaped	schema:alliteration
+lyric-harness/quality/test_mandate_relation.py	2371	pass1-identshaped	schema:pararhyme
+lyric-harness/quality/test_mandate_relation.py	2374	pass1-identshaped	schema:assonance
+lyric-harness/quality/test_mandate_relation.py	2404	pass1-identshaped	schema:repetition
+lyric-harness/quality/test_mandate_relation.py	2436	pass1-identshaped	schema:holorhyme
+lyric-harness/quality/test_matrix.py	85	pass1	no couplet: its last words do not both close on one of
+lyric-harness/quality/test_matrix.py	86	pass1	alone, in a one-syllable anchor
+lyric-harness/quality/test_matrix.py	98	pass1	no quatrain pair: a last word is open, is anchored on two syllables or more, or closes on the couplet's
+lyric-harness/quality/test_matrix.py	103	pass1	it ends on a word the toy already ends on
+lyric-harness/quality/test_matrix.py	129	pass1	the reader does not anchor it on a stressed syllable
+lyric-harness/quality/test_meter.py	221	pass1	STRUCTURE DEMO, not a real entry
+lyric-harness/quality/test_meter_bands.py	174	pass3-low	a percentile of nothing
+lyric-harness/quality/test_meter_bands.py	404	pass1-identshaped	cmudict-plus-vibes
+lyric-harness/quality/test_meter_digit_bound.py	288	pass1	dictionary rule forms
+lyric-harness/quality/test_meter_digit_bound.py	344	pass1	morphology forms of
+lyric-harness/quality/test_meter_digit_bound.py	350	pass1	elision table
+lyric-harness/quality/test_meter_honesty.py	135	pass1-identshaped	class:perfect
+lyric-harness/quality/test_meter_honesty.py	157	pass3-low-identshaped	syllable-rhyme-distinct
+lyric-harness/quality/test_meter_lines.py	119	pass1	lines with a capital
+lyric-harness/quality/test_meter_lines.py	120	pass1	lines with a mark at a word's end
+lyric-harness/quality/test_meter_lines.py	121	pass1	lines with a mark outside the rule
+lyric-harness/quality/test_meter_lines.py	149	pass1	lines with an unread word
+lyric-harness/quality/test_meter_lines.py	174	pass1	lines read against the template of the line before
+lyric-harness/quality/test_meter_lines.py	222	pass3-low	full-line strong-position agreement not computed: alignment stops before token
+lyric-harness/quality/test_meter_lines.py	226	pass3-low	legacy strong-pos agreement
+lyric-harness/quality/test_meter_lines.py	228	pass3-low	misaligned after token
+lyric-harness/quality/test_meter_lines.py	233	pass3-low	legacy strong-pos agreement
+lyric-harness/quality/test_meter_lines.py	250	pass1	lines read
+lyric-harness/quality/test_meter_lines.py	251	pass1	lines read
+lyric-harness/quality/test_meter_lines.py	254	pass1	lines read
+lyric-harness/quality/test_meter_lines.py	259	pass1	lines read
+lyric-harness/quality/test_meter_lines.py	260	pass1	lines with an unread word
+lyric-harness/quality/test_meter_lines.py	261	pass1	lines with an unread word
+lyric-harness/quality/test_meter_lines.py	264	pass1	lines read
+lyric-harness/quality/test_meter_lines.py	265	pass1	lines read
+lyric-harness/quality/test_meter_lines.py	268	pass1	lines read against the template of the line before
+lyric-harness/quality/test_meter_lines.py	269	pass1	lines read against the template of the line before
+lyric-harness/quality/test_meter_lines.py	272	pass1	lines read
+lyric-harness/quality/test_meter_lines.py	275	pass1	lines with a capital
+lyric-harness/quality/test_meter_lines.py	280	pass1	lines with a mark at a word's end
+lyric-harness/quality/test_meter_lines.py	281	pass1	lines with a mark at a word's end
+lyric-harness/quality/test_meter_lines.py	315	pass1	unread words the fallback guesses
+lyric-harness/quality/test_meter_lines.py	348	pass1	lines with an aside
+lyric-harness/quality/test_meter_lines.py	373	pass1	lines with a hyphenated word between spaces
+lyric-harness/quality/test_meter_rules.py	35	pass3-low	dropped g (-in')
+lyric-harness/quality/test_meter_rules.py	143	pass1	declared weak words read
+lyric-harness/quality/test_meter_rules.py	144	pass1	other words read
+lyric-harness/quality/test_meter_rules.py	158	pass1	words with a secondary stress
+lyric-harness/quality/test_meter_rules.py	201	pass1	lines read against their own template
+lyric-harness/quality/test_meter_rules.py	216	pass1	template characters read
+lyric-harness/quality/test_meter_rules.py	242	pass1	first readings the file lists
+lyric-harness/quality/test_meter_rules.py	243	pass1	first readings respelled before R
+lyric-harness/quality/test_meter_rules.py	265	pass1	supplement words read
+lyric-harness/quality/test_meter_rules.py	287	pass1	plurals read by the rule
+lyric-harness/quality/test_meter_rules.py	288	pass1	possessives read by the rule
+lyric-harness/quality/test_meter_rules.py	327	pass1	other -ing
+lyric-harness/quality/test_meter_rules.py	327	pass1	unstressed -ing
+lyric-harness/quality/test_meter_rules.py	328	pass1	unstressed -ing
+lyric-harness/quality/test_meter_rules.py	329	pass1	other -ing
+lyric-harness/quality/test_meter_rules.py	372	pass1	words with one stress mask
+lyric-harness/quality/test_meter_rules.py	373	pass1	words whose readings differ
+lyric-harness/quality/test_meter_rules.py	386	pass1	test: the word's last reading
+lyric-harness/quality/test_meter_rules.py	392	pass1	words declared by their last reading
+lyric-harness/quality/test_meter_strict.py	248	pass1	no policy 'medial'
+lyric-harness/quality/test_meter_strict.py	249	pass3-low	at most once
+lyric-harness/quality/test_mosaic_rhyme.py	68	pass1	schema:mosaic rhyme
+lyric-harness/quality/test_mosaic_rhyme.py	217	pass1	the mellow willow of a cello
+lyric-harness/quality/test_mut_band.py	155	pass3-low	one-syllable rhyme
+lyric-harness/quality/test_mut_band.py	204	pass1	word with a longer word ending as it does
+lyric-harness/quality/test_mut_band.py	218	pass3-low	word stressed on its last
+lyric-harness/quality/test_mut_band.py	219	pass1	word stressed on its first
+lyric-harness/quality/test_mut_band.py	223	pass1	long word with an early secondary stress
+lyric-harness/quality/test_mut_band.py	231	pass1	word with one consonant between two vowels
+lyric-harness/quality/test_mut_band.py	663	pass3-low	the semirhyme discount
+lyric-harness/quality/test_mut_band.py	770	pass1	a word stressed on its last syllable
+lyric-harness/quality/test_mut_band.py	771	pass1	a two-syllable word stressed on its first
+lyric-harness/quality/test_mut_band.py	772	pass3-low	a one-syllable word
+lyric-harness/quality/test_mut_band.py	773	pass1	a long word stressed on its last syllable but one
+lyric-harness/quality/test_mut_oracle.py	247	pass1-identshaped	recursion-guard
+lyric-harness/quality/test_mut_oracle.py	327	pass1	different classes
+lyric-harness/quality/test_mut_oracle.py	328	pass1	case is not a coordinate
+lyric-harness/quality/test_mut_oracle.py	330	pass1	two free lines are two SINGLETONS, not a pair
+lyric-harness/quality/test_mut_oracle.py	332	pass1	one of them is free
+lyric-harness/quality/test_mutation.py	429	pass1-identshaped	fp-static
+lyric-harness/quality/test_mutation.py	474	pass1-identshaped	pass.py
+lyric-harness/quality/test_mutation.py	474	pass1-identshaped	print('passed')
+lyric-harness/quality/test_mutation.py	475	pass1-identshaped	fail.py
+lyric-harness/quality/test_mutation.py	476	pass1-identshaped	error.py
+lyric-harness/quality/test_mutation.py	476	pass1	raise RuntimeError('crashed control')
+lyric-harness/quality/test_mutation.py	477	pass1-identshaped	timeout.py
+lyric-harness/quality/test_mutation.py	480	pass1	raise ValueError('unittest error')
+lyric-harness/quality/test_mutation.py	483	pass1-identshaped	unittest.main()
+lyric-harness/quality/test_mutation.py	556	pass1-identshaped	live-tree-changed
+lyric-harness/quality/test_mutation.py	584	pass1-identshaped	test.py
+lyric-harness/quality/test_mutation.py	644	pass1-identshaped	none-of-three
+lyric-harness/quality/test_mutation.py	1174	pass1-identshaped	lyric-mutate.lock
+lyric-harness/quality/test_mutation.py	1467	pass3-low	the coda channel forced True
+lyric-harness/quality/test_mutation.py	1604	pass1-identshaped	labels.json
+lyric-harness/quality/test_mutation.py	1621	pass1-identshaped	labels.json
+lyric-harness/quality/test_narrative.py	373	pass1	intro prechorus chorus reprise verse reprise turnaround bridge vamp prechorus chorus interlude verse coda
+lyric-harness/quality/test_narrative.py	405	pass1	intro interlude reprise prechorus chorus interlude tag breakdown verse reprise chorus solo chorus breakdown outro
+lyric-harness/quality/test_narrative.py	419	pass1	intro patter solo breakdown chorus postchorus verse bridge patter reprise drop chorus postchorus hook build reprise breakdown outro
+lyric-harness/quality/test_narrative.py	661	pass1	bridge vamp verse prechorus chorus hook chorus outro
+lyric-harness/quality/test_narrative.py	664	pass1	bridge drop tag chorus postchorus breakdown hook breakdown chorus postchorus hook chorus postchorus prechorus chorus patter verse solo build hook breakdown coda
+lyric-harness/quality/test_narrative.py	817	pass3-low	one type per group, equal odds
+lyric-harness/quality/test_narrative.py	1014	pass1	cannot carry TURN
+lyric-harness/quality/test_nc_census.py	87	pass1	its end key already has its three lines
+lyric-harness/quality/test_nc_census.py	92	pass1	its end key already has its three lines
+lyric-harness/quality/test_nc_census.py	94	pass1	its last word already ends a line of its three
+lyric-harness/quality/test_nc_census.py	116	pass3-low	the reader reads
+lyric-harness/quality/test_nc_census.py	116	pass1	units, not four
+lyric-harness/quality/test_nc_census.py	118	pass1	neither its second nor its third unit is prominent
+lyric-harness/quality/test_nc_census.py	164	pass1	the same scoped mandate
+lyric-harness/quality/test_nc_census.py	228	pass1	constructed for the NC census
+lyric-harness/quality/test_nc_census.py	249	pass1	elapsed seconds with no declared tempo
+lyric-harness/quality/test_nc_census.py	262	pass1	a song declaring an outro and no intro
+lyric-harness/quality/test_nucleus.py	181	pass1	AY against AH before one coda
+lyric-harness/quality/test_nucleus.py	186	pass1	EH against IY before one coda
+lyric-harness/quality/test_nucleus.py	192	pass1	unstressed AH against unstressed IH and nothing else
+lyric-harness/quality/test_nucleus.py	200	pass1	IY against IH before one coda that begins with R
+lyric-harness/quality/test_nucleus.py	206	pass1	IY before coda R against IH before R and another consonant
+lyric-harness/quality/test_nucleus.py	211	pass1	IY with no coda against IH with a coda and no R
+lyric-harness/quality/test_nucleus.py	216	pass1	IY against IH before one coda with no R
+lyric-harness/quality/test_nucleus.py	222	pass1	IY against EH before one coda that begins with R
+lyric-harness/quality/test_nucleus.py	228	pass1	IY against IH before an R that begins the next syllable
+lyric-harness/quality/test_nucleus.py	515	pass1	no R at all
+lyric-harness/quality/test_nucleus.py	515	pass1	the open IY against IH pair
+lyric-harness/quality/test_nucleus.py	517	pass1	a coda, but not R
+lyric-harness/quality/test_nucleus.py	519	pass1	a coda, but not R
+lyric-harness/quality/test_null_shapes.py	142	pass1	a line comes twice among those after it
+lyric-harness/quality/test_null_shapes.py	357	pass1	its end key is already taken
+lyric-harness/quality/test_null_shapes.py	410	pass3-low	cynghanedd sain gadwynog
+lyric-harness/quality/test_null_shapes.py	411	pass3-low	cynghanedd sain lafarog
+lyric-harness/quality/test_null_shapes.py	487	pass3-low	refrain by reference
+lyric-harness/quality/test_null_shapes.py	497	pass3-low	not an observed absence
+lyric-harness/quality/test_null_shapes.py	520	pass3-low	Kalevala alliteration (weak)
+lyric-harness/quality/test_null_shapes.py	625	pass3-low	Kalevala alliteration (weak)
+lyric-harness/quality/test_pilot_frame.py	36	pass3-low	r-colour rule
+lyric-harness/quality/test_pilot_frame.py	62	pass1	membership (a spelling added)
+lyric-harness/quality/test_pilot_frame.py	66	pass1-identshaped	ext:ju
+lyric-harness/quality/test_pilot_frame.py	96	pass3-low	r-colour rule
+lyric-harness/quality/test_pin_sweep.py	148	pass1	numpy as np
+lyric-harness/quality/test_pin_sweep.py	413	pass1	list equality
+lyric-harness/quality/test_pin_sweep.py	419	pass1	the row's own flag, verified the same way
+lyric-harness/quality/test_pin_sweep.py	444	pass1-identshaped	quiet.py
+lyric-harness/quality/test_pin_sweep.py	491	pass1-identshaped	absent.py
+lyric-harness/quality/test_placement.py	224	pass3-low	no rewrite of its lines moves it, its order or its declared function does
+lyric-harness/quality/test_plan.py	291	pass3-low	a free choice without a declared seed is a hidden coordinate
+lyric-harness/quality/test_plan.py	295	pass3-low	not a declared form
+lyric-harness/quality/test_plan.py	296	pass1	unknown is refused by name with the declared set listed
+lyric-harness/quality/test_plan.py	297	pass3-low	outside the planner's envelope
+lyric-harness/quality/test_plan.py	298	pass1	below the envelope is refused naming the envelope
+lyric-harness/quality/test_plan.py	299	pass3-low	outside the planner's envelope
+lyric-harness/quality/test_plan.py	300	pass1	above the envelope is refused naming the envelope
+lyric-harness/quality/test_plan.py	635	pass1	verdict obligations missing
+lyric-harness/quality/test_plan.py	638	pass1	refusals on the content-word fixture:
+lyric-harness/quality/test_plan.py	772	pass1	Plan round-trip fixture: fixed performance reading
+lyric-harness/quality/test_plan.py	783	pass1	blueprint hooks is not the slot's own line
+lyric-harness/quality/test_plan.py	787	pass1	blueprint shape mismatch
+lyric-harness/quality/test_plan.py	827	pass1	function:draft refused:
+lyric-harness/quality/test_plan.py	1963	pass1-identshaped	subprocess.run(
+lyric-harness/quality/test_plan.py	2476	pass1-identshaped	type:not-a-relation
+lyric-harness/quality/test_plan.py	2476	pass3-low	type:rime riche
+lyric-harness/quality/test_plan.py	3765	pass1	bars, one-beat pickup
+lyric-harness/quality/test_plan.py	4066	pass3-low	one type per group, equal odds
+lyric-harness/quality/test_plan.py	4080	pass3-low	must satisfy rule R
+lyric-harness/quality/test_plan.py	4193	pass1	schema:light rhyme
+lyric-harness/quality/test_plan.py	4193	pass1	schema:perfect rhyme
+lyric-harness/quality/test_plan.py	4194	pass1	schema:interlaced rhyme
+lyric-harness/quality/test_plan.py	4266	pass1	schema:multisyllabic rhyme
+lyric-harness/quality/test_plan.py	4554	pass1-identshaped	schema:consonance
+lyric-harness/quality/test_plan.py	4559	pass1	schema:apocopated rhyme
+lyric-harness/quality/test_plan.py	4667	pass3-low	last to first
+lyric-harness/quality/test_plan.py	4770	pass1-identshaped	schema:anaphora
+lyric-harness/quality/test_plan.py	4794	pass1-identshaped	schema:anaphora
+lyric-harness/quality/test_plan.py	4905	pass1	schema:internal rhyme
+lyric-harness/quality/test_plan.py	4997	pass1-identshaped	chorus-returns:
+lyric-harness/quality/test_plan.py	5087	pass1-identshaped	schema:consonance
+lyric-harness/quality/test_plan.py	5131	pass3-low	must satisfy rule R
+lyric-harness/quality/test_plan.py	5149	pass3-low	rows for each line
+lyric-harness/quality/test_plan.py	5187	pass3-low	syllables in the whole line
+lyric-harness/quality/test_plan.py	5195	pass3-low	syllables in the whole line
+lyric-harness/quality/test_plan.py	5236	pass3-low	each line: as in the
+lyric-harness/quality/test_plan.py	5318	pass3-low	the ceiling below is room, not a target
+lyric-harness/quality/test_plan.py	5339	pass3-low	syllables in the whole line
+lyric-harness/quality/test_plan.py	5757	pass3-low	A group that names a word inside a line
+lyric-harness/quality/test_plan.py	5777	pass3-low	words in parentheses are not counted
+lyric-harness/quality/test_plan.py	5785	pass3-low	A group that names a word inside a line
+lyric-harness/quality/test_plan.py	5865	pass1	schema:subtractive rhyme
+lyric-harness/quality/test_plan.py	6222	pass1	planted joint refusal
+lyric-harness/quality/test_plan.py	6226	pass1	planted request refusal
+lyric-harness/quality/test_plan.py	6390	pass1-identshaped	schema:alliteration
+lyric-harness/quality/test_plan.py	6390	pass1-identshaped	schema:homoioteleuton
+lyric-harness/quality/test_plan.py	6395	pass1-identshaped	schema:alliteration
+lyric-harness/quality/test_plan.py	6486	pass1	names lines, which was not sent
+lyric-harness/quality/test_plan.py	6488	pass1	names functions, which was not sent
+lyric-harness/quality/test_plan.py	6492	pass1	a request refusal sends the caller to another seed
+lyric-harness/quality/test_plan.py	6504	pass3-low	The section-pattern draw refused
+lyric-harness/quality/test_plan.py	6505	pass3-low	under the declared roster
+lyric-harness/quality/test_plan.py	6506	pass1	pattern reason does not name the roster
+lyric-harness/quality/test_plan.py	6507	pass3-low	the declared line constraints have no feasible total:
+lyric-harness/quality/test_plan.py	6514	pass3-low	cannot carry the required song mandate
+lyric-harness/quality/test_plan.py	6518	pass3-low	brief predicates found no accepted plan
+lyric-harness/quality/test_plan.py	6562	pass1	names lines, which was not sent
+lyric-harness/quality/test_plan.py	6565	pass1	names functions, which was not sent
+lyric-harness/quality/test_plan.py	6568	pass1	a request refusal sends the caller to another seed
+lyric-harness/quality/test_plan.py	6646	pass3-low	cynghanedd sain drosgl
+lyric-harness/quality/test_plan.py	6647	pass3-low	fourth lift must not alliterate
+lyric-harness/quality/test_plan.py	6670	pass3-low	Scots vowel-length rhyme (Aitken's Law)
+lyric-harness/quality/test_plan.py	6675	pass3-low	and not English
+lyric-harness/quality/test_plan.py	6705	pass1	end (default)
+lyric-harness/quality/test_plan.py	6779	pass1	schema:trite rhyme
+lyric-harness/quality/test_plan.py	6786	pass1-identshaped	schema:alliteration
+lyric-harness/quality/test_plan.py	6792	pass1	schema:perfect rhyme
+lyric-harness/quality/test_plan.py	6883	pass1	not a drawn source
+lyric-harness/quality/test_plan.py	6904	pass3-low	line for line
+lyric-harness/quality/test_plan.py	7036	pass3-low	must be a whole number
+lyric-harness/quality/test_plan.py	7037	pass3-low	must be a whole number
+lyric-harness/quality/test_plan.py	7038	pass3-low	must be a whole number
+lyric-harness/quality/test_plan.py	7039	pass3-low	must be a whole number
+lyric-harness/quality/test_plan.py	7040	pass3-low	must be a whole number
+lyric-harness/quality/test_plan.py	7117	pass1	schema:perfect rhyme
+lyric-harness/quality/test_plan.py	7118	pass1-identshaped	schema:pararhyme
+lyric-harness/quality/test_plan.py	7119	pass1	schema:perfect rhyme
+lyric-harness/quality/test_plan.py	7122	pass1	schema:perfect rhyme
+lyric-harness/quality/test_plan.py	7177	pass1-identshaped	schema:anaphora
+lyric-harness/quality/test_plan.py	7178	pass1-identshaped	schema:anaphora
+lyric-harness/quality/test_plan.py	7179	pass1	schema:internal rhyme
+lyric-harness/quality/test_plan.py	7400	pass1-identshaped	sections.reprise
+lyric-harness/quality/test_plan.py	7472	pass3-low	the song has
+lyric-harness/quality/test_plan.py	7697	pass1	refused by the count policy
+lyric-harness/quality/test_plan.py	7726	pass3-low	the song can have at most
+lyric-harness/quality/test_plan.py	7823	pass3-low	bounded candidate draws
+lyric-harness/quality/test_plan.py	7962	pass1	only if a wordless section
+lyric-harness/quality/test_plan.py	7963	pass1	only if wordless sections
+lyric-harness/quality/test_plan.py	7981	pass3-low	every way this planner can add
+lyric-harness/quality/test_plan.py	8024	pass1	no admissible section pattern here: a wordless section at an edge (test stand-in)
+lyric-harness/quality/test_plan.py	8101	pass3-low	bounded candidate draws
+lyric-harness/quality/test_plan.py	8112	pass3-low	stated, this seed
+lyric-harness/quality/test_plan.py	8135	pass3-low	this seed plans
+lyric-harness/quality/test_plan.py	8151	pass1	no admissible section pattern here. more
+lyric-harness/quality/test_plan.py	8167	pass1	Another seed may plan. If every seed of a sweep is refused this way, the request is what refuses: change a declaration named here, or declare the shape by hand.
+lyric-harness/quality/test_plan.py	8193	pass1-identshaped	wordless-edge-proof
+lyric-harness/quality/test_plan.py	8222	pass3-low	bounded candidate draws
+lyric-harness/quality/test_plan.py	8245	pass1	only if a wordless section
+lyric-harness/quality/test_plan.py	8246	pass1	only if wordless sections
+lyric-harness/quality/test_plan.py	8247	pass3-low	bounded candidate draws
+lyric-harness/quality/test_plan.py	8256	pass3-low	bounded candidate draws
+lyric-harness/quality/test_plan.py	8312	pass1	can't be planned: the counts fit
+lyric-harness/quality/test_plan.py	8336	pass1	can't be planned: the counts fit
+lyric-harness/quality/test_plan.py	8367	pass1-identshaped	wordless-routes-closed
+lyric-harness/quality/test_plan.py	8414	pass1	refused after the draw
+lyric-harness/quality/test_plan.py	8630	pass1	no admissible section pattern here. more
+lyric-harness/quality/test_plan.py	8648	pass1	no section pattern the planner builds carries the stated counts. more
+lyric-harness/quality/test_plan.py	8711	pass3-low	checked on each draw
+lyric-harness/quality/test_plan.py	8930	pass3-low	checked on each draw, not built into it
+lyric-harness/quality/test_plan.py	9489	pass3-low	the same as
+lyric-harness/quality/test_plan.py	9500	pass3-low	the same as
+lyric-harness/quality/test_plan.py	9516	pass3-low	the same as
+lyric-harness/quality/test_plan.py	9533	pass3-low	the same as
+lyric-harness/quality/test_plan.py	9561	pass3-low	with a mandated pair
+lyric-harness/quality/test_plan.py	9564	pass3-low	line(s), rgs
+lyric-harness/quality/test_plan.py	9773	pass3-low	Whole-section score for
+lyric-harness/quality/test_plan.py	9912	pass3-low	zero one two three four five six seven eight nine ten eleven twelve
+lyric-harness/quality/test_plan.py	10093	pass1	longest contract
+lyric-harness/quality/test_plan.py	10154	pass3-low	assigned vocal parts
+lyric-harness/quality/test_plan.py	10155	pass3-low	rows for each line
+lyric-harness/quality/test_plan.py	10162	pass3-low	No scored voices in this section.
+lyric-harness/quality/test_plan.py	10170	pass3-low	Line roles: none
+lyric-harness/quality/test_plan.py	10216	pass3-low	ticks per beat:
+lyric-harness/quality/test_plan.py	10239	pass1	voices stated
+lyric-harness/quality/test_plan.py	10267	pass1	kind rule
+lyric-harness/quality/test_plan.py	10326	pass3-low	Assigned vocal parts:
+lyric-harness/quality/test_plan.py	10463	pass1	kind rule
+lyric-harness/quality/test_plan.py	10463	pass1	voices stated
+lyric-harness/quality/test_plan.py	10541	pass3-low	Whole-section score for
+lyric-harness/quality/test_plan.py	10809	pass3-low	Whole-section score for
+lyric-harness/quality/test_plan.py	10813	pass3-low	bracket and score label
+lyric-harness/quality/test_plan.py	10846	pass3-low	each line: as in the
+lyric-harness/quality/test_plan.py	10850	pass1	kind rule
+lyric-harness/quality/test_plan.py	10905	pass1	kind rule
+lyric-harness/quality/test_plan.py	10906	pass3-low	bracket and score label
+lyric-harness/quality/test_plan.py	10979	pass1	schema:incremental repetition
+lyric-harness/quality/test_plan.py	11015	pass1	schema:incremental repetition
+lyric-harness/quality/test_plan.py	11141	pass3-low	the lines have
+lyric-harness/quality/test_plan.py	11155	pass1	schema:incremental repetition
+lyric-harness/quality/test_plan.py	11276	pass1-identshaped	hyphen-lift-joined-word
+lyric-harness/quality/test_plan.py	11472	pass1	function stop rows
+lyric-harness/quality/test_plan.py	11575	pass1	no plan found by seed
+lyric-harness/quality/test_plan.py	11597	pass1	a section sung again
+lyric-harness/quality/test_plan.py	11599	pass1	a reprise pair
+lyric-harness/quality/test_plan.py	11617	pass1	no plan found by seed
+lyric-harness/quality/test_plan.py	11632	pass3-low	a bare pointer
+lyric-harness/quality/test_plan.py	11638	pass1	a pointer after the section's opening
+lyric-harness/quality/test_plan.py	11645	pass1	a bare pointer in the later section
+lyric-harness/quality/test_plan.py	11657	pass1	no plan found by seed
+lyric-harness/quality/test_plan.py	11691	pass1	no plan found by seed that prints none of the rows
+lyric-harness/quality/test_plan.py	11709	pass1	no titled plan without a hook line found by seed
+lyric-harness/quality/test_plan.py	11716	pass1	filed where its row does not print
+lyric-harness/quality/test_plan.py	11936	pass3-low	every word of it is
+lyric-harness/quality/test_plan.py	11938	pass3-low	beside a word it reads
+lyric-harness/quality/test_plan.py	11956	pass1	no probe for this code
+lyric-harness/quality/test_plan.py	12094	pass3-low	written with a digit
+lyric-harness/quality/test_plan.py	12117	pass1	no such entry
+lyric-harness/quality/test_plan.py	12288	pass3-low	one whole reading at a time
+lyric-harness/quality/test_plan.py	12395	pass1	a’b
+lyric-harness/quality/test_plan.py	12414	pass3-low	stays inside it
+lyric-harness/quality/test_plan.py	12419	pass1	a run of letters
+lyric-harness/quality/test_plan.py	12562	pass3-low	is the hook line. Graded by:
+lyric-harness/quality/test_plan.py	12656	pass1	a note instead
+lyric-harness/quality/test_plan.py	12659	pass1	a note instead
+lyric-harness/quality/test_plan.py	12675	pass1	over the whole song at
+lyric-harness/quality/test_plan.py	12676	pass1	whole-song clause
+lyric-harness/quality/test_plan.py	12755	pass3-low	or more words
+lyric-harness/quality/test_plan.py	12757	pass3-low	commas per word
+lyric-harness/quality/test_plan.py	12781	pass3-low	more words than line
+lyric-harness/quality/test_plan.py	12782	pass3-low	has at least as many words
+lyric-harness/quality/test_plan.py	12896	pass1	a section sung again
+lyric-harness/quality/test_plan.py	13185	pass1-identshaped	writing-bans:
+lyric-harness/quality/test_plan.py	13287	pass3-low	syllables in the whole line
+lyric-harness/quality/test_plan.py	13364	pass1	schema:apocopated rhyme
+lyric-harness/quality/test_plan.py	13385	pass1	schema:apocopated rhyme
+lyric-harness/quality/test_plan.py	13416	pass1	schema:apocopated rhyme
+lyric-harness/quality/test_plan.py	13501	pass1	the planning phase plans, the graders accept what it plans, and the dice draw by derivation over derived spaces
+lyric-harness/quality/test_production_data.py	358	pass1-identshaped	empty-staging
+lyric-harness/quality/test_production_data.py	359	pass1-identshaped	explicit-nltk
+lyric-harness/quality/test_production_data.py	452	pass1-identshaped	staged-titles
+lyric-harness/quality/test_production_data.py	485	pass3-low-identshaped	stanza-label-attached-only-to-apparatus
+lyric-harness/quality/test_production_data.py	557	pass1-identshaped	source.zip
+lyric-harness/quality/test_production_data.py	740	pass1-identshaped	judge-a
+lyric-harness/quality/test_production_data.py	741	pass1-identshaped	judge-b
+lyric-harness/quality/test_production_data.py	743	pass1-identshaped	judge-a
+lyric-harness/quality/test_production_data.py	768	pass1	CREATE TABLE fields (fingerprint TEXT, word TEXT, value BLOB, PRIMARY KEY(fingerprint,word))
+lyric-harness/quality/test_production_data.py	769	pass1-identshaped	judge-a
+lyric-harness/quality/test_production_data.py	779	pass1-identshaped	judge-b
+lyric-harness/quality/test_production_data.py	818	pass1-identshaped	above-notes
+lyric-harness/quality/test_production_data.py	818	pass1-identshaped	below-notes
+lyric-harness/quality/test_production_data.py	859	pass1-identshaped	fixture.txt
+lyric-harness/quality/test_production_data.py	860	pass1	approved bytes
+lyric-harness/quality/test_production_data.py	872	pass1	corrupted bytes
+lyric-harness/quality/test_production_data.py	879	pass1-identshaped	norms.txt
+lyric-harness/quality/test_production_data.py	880	pass1	not the declared norms
+lyric-harness/quality/test_production_data.py	902	pass1-identshaped	fixture.txt
+lyric-harness/quality/test_production_data.py	903	pass1	root-specific approved bytes
+lyric-harness/quality/test_production_data.py	1031	pass1	a planted unshipped import went unnoticed
+lyric-harness/quality/test_production_data.py	1188	pass1-identshaped	removed-member
+lyric-harness/quality/test_production_data.py	1202	pass1-identshaped	deleted-member
+lyric-harness/quality/test_production_data.py	1229	pass1-identshaped	plain.txt
+lyric-harness/quality/test_production_data.py	1292	pass1-identshaped	unnamed-twice
+lyric-harness/quality/test_production_data.py	1303	pass1-identshaped	unnamed-song
+lyric-harness/quality/test_production_data.py	1321	pass1-identshaped	drift-title
+lyric-harness/quality/test_production_data.py	1322	pass1	another title
+lyric-harness/quality/test_production_harness.py	155	pass1	schema:internal rhyme
+lyric-harness/quality/test_production_harness.py	156	pass1-identshaped	schema:anaphora
+lyric-harness/quality/test_production_harness.py	186	pass1-identshaped	schema:homoioteleuton
+lyric-harness/quality/test_production_harness.py	312	pass1	audit declaration
+lyric-harness/quality/test_production_journal.py	190	pass1-identshaped	nested-cfg
+lyric-harness/quality/test_production_journal.py	196	pass1-identshaped	nested-cfg
+lyric-harness/quality/test_production_journal.py	203	pass1-identshaped	nested-cfg
+lyric-harness/quality/test_production_journal.py	258	pass1	same exact question
+lyric-harness/quality/test_production_journal.py	319	pass1	settled response exceeds proposal bound
+lyric-harness/quality/test_production_journal.py	451	pass1	still violates the mandate
+lyric-harness/quality/test_production_journal.py	521	pass1	oversized reason
+lyric-harness/quality/test_production_journal.py	598	pass1	disk failure
+lyric-harness/quality/test_production_journal.py	739	pass1	the pair already holds these two words
+lyric-harness/quality/test_production_journal.py	752	pass1-identshaped	whole-cfg
+lyric-harness/quality/test_production_journal.py	965	pass1	attempt numbering restarts for each pivot
+lyric-harness/quality/test_production_journal.py	968	pass1	an outside line changes the question context
+lyric-harness/quality/test_production_relations.py	118	pass1	unrelated words
+lyric-harness/quality/test_production_relations.py	146	pass1	words off the grid
+lyric-harness/quality/test_production_relations.py	149	pass1	settled words
+lyric-harness/quality/test_production_relations.py	213	pass1	always-weak words
+lyric-harness/quality/test_production_relations.py	323	pass1	test declared boundaries
+lyric-harness/quality/test_production_relations.py	347	pass3-low	blues AAB stanza
+lyric-harness/quality/test_production_relations.py	348	pass3-low	blues AAB stanza
+lyric-harness/quality/test_production_relations.py	428	pass1	caller mutation
+lyric-harness/quality/test_production_relations.py	429	pass1	caller mutation
+lyric-harness/quality/test_production_relations.py	432	pass1	caller mutation
+lyric-harness/quality/test_production_relations.py	472	pass3-low	blues AAB stanza
+lyric-harness/quality/test_production_relations.py	493	pass3-low	cynghanedd sain gadwynog
+lyric-harness/quality/test_production_relations.py	494	pass3-low	cynghanedd sain lafarog
+lyric-harness/quality/test_production_relations.py	535	pass3-low	fourth lift must not alliterate
+lyric-harness/quality/test_production_relations.py	549	pass1	z x y
+lyric-harness/quality/test_production_relations.py	551	pass1	b x y
+lyric-harness/quality/test_production_relations.py	551	pass1	c x y
+lyric-harness/quality/test_production_relations.py	571	pass3-low	qafiya (before the radif)
+lyric-harness/quality/test_production_relations.py	585	pass3-low	qafiya (before the radif)
+lyric-harness/quality/test_production_relations.py	586	pass1	b x y
+lyric-harness/quality/test_production_relations.py	587	pass1	c x y
+lyric-harness/quality/test_production_relations.py	774	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_production_relations.py	796	pass1	schema:chain rhyme (rap)
+lyric-harness/quality/test_production_relations.py	824	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_production_relations.py	832	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_production_relations.py	836	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_production_relations.py	855	pass1	schema:chain rhyme (rap)
+lyric-harness/quality/test_production_relations.py	994	pass1	late crossed
+lyric-harness/quality/test_production_relations.py	1094	pass3-low	blues AAB stanza
+lyric-harness/quality/test_production_revision.py	323	pass1	the candidate that answers nothing
+lyric-harness/quality/test_production_revision.py	374	pass1	the default door does not admit the pair on a near relation alone
+lyric-harness/quality/test_production_revision.py	382	pass1	the pair does not stand under the declared assonance cut and the default door at once
+lyric-harness/quality/test_production_revision.py	467	pass1	four neighbouring lines of one song
+lyric-harness/quality/test_production_revision.py	477	pass1	four lines of four songs
+lyric-harness/quality/test_production_revision.py	557	pass1	no line of the collection rhymes with its end word's second reading alone
+lyric-harness/quality/test_production_revision.py	1180	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_production_revision.py	1298	pass1-identshaped	schema:consonance
+lyric-harness/quality/test_production_revision.py	1299	pass1	schema:perfect rhyme
+lyric-harness/quality/test_production_revision.py	1318	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_production_revision.py	1389	pass1	test: the first dictionary reading
+lyric-harness/quality/test_production_revision.py	1424	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_production_revision.py	1449	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_production_revision.py	1487	pass1	the first words share a vowel on some reading, or the lexicon does not read one
+lyric-harness/quality/test_production_revision.py	1513	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_production_revision.py	1534	pass1	test: the first dictionary reading
+lyric-harness/quality/test_production_revision.py	1536	pass1	test: the first dictionary reading
+lyric-harness/quality/test_production_revision.py	1580	pass1-identshaped	retired-pronunciation-regression
+lyric-harness/quality/test_production_revision.py	1666	pass1	schema:family rhyme
+lyric-harness/quality/test_production_revision.py	1666	pass1	schema:internal rhyme
+lyric-harness/quality/test_production_revision.py	1667	pass3-low	schema:analysed rhyme
+lyric-harness/quality/test_production_revision.py	1667	pass1	schema:perfect rhyme
+lyric-harness/quality/test_production_revision.py	1668	pass1	schema:internal rhyme
+lyric-harness/quality/test_production_revision.py	1668	pass1	schema:pantun ABAB
+lyric-harness/quality/test_production_revision.py	1669	pass1-identshaped	schema:anaphora
+lyric-harness/quality/test_production_revision.py	1669	pass1-identshaped	schema:consonance
+lyric-harness/quality/test_production_revision.py	1670	pass1-identshaped	schema:pararhyme
+lyric-harness/quality/test_production_revision.py	1672	pass1	schema:light rhyme
+lyric-harness/quality/test_production_revision.py	1672	pass1	schema:pantun ABAB
+lyric-harness/quality/test_production_revision.py	1808	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_production_revision.py	1808	pass3-low	type:masculine rhyme
+lyric-harness/quality/test_production_revision.py	1823	pass1-identshaped	schema:anaphora
+lyric-harness/quality/test_production_revision.py	1823	pass1	schema:perfect rhyme
+lyric-harness/quality/test_production_revision.py	1869	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_production_revision.py	1900	pass1	schema:perfect rhyme
+lyric-harness/quality/test_production_revision.py	1965	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_production_revision.py	1976	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_production_revision.py	2023	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_production_revision.py	2185	pass3-low	nothing was fixed
+lyric-harness/quality/test_production_revision.py	2340	pass1-identshaped	returns-only-control
+lyric-harness/quality/test_production_revision.py	2369	pass1-identshaped	production-regression-control
+lyric-harness/quality/test_pronunciation_choices.py	146	pass1	always-weak words
+lyric-harness/quality/test_pronunciation_choices.py	148	pass1	plain one-syllable words
+lyric-harness/quality/test_pronunciation_choices.py	247	pass1	Writer: noun, the disc; explicit performance reading
+lyric-harness/quality/test_pronunciation_choices.py	642	pass3-low	type:perfect rhyme (last stressed syllable)
+lyric-harness/quality/test_pronunciation_choices.py	780	pass1	short place
+lyric-harness/quality/test_pronunciation_choices.py	796	pass1	words. A return names its word
+lyric-harness/quality/test_pronunciation_choices.py	852	pass3-low	words in parentheses
+lyric-harness/quality/test_pronunciation_choices.py	878	pass1-identshaped	numbering-test
+lyric-harness/quality/test_pronunciation_choices.py	1055	pass1	second check
+lyric-harness/quality/test_pronunciation_choices.py	1056	pass1	third check
+lyric-harness/quality/test_pronunciation_choices.py	1399	pass1	fixture defect
+lyric-harness/quality/test_propose.py	417	pass1	kept by the builder, passed over here: the object-driven run was stopped after
+lyric-harness/quality/test_propose.py	426	pass1	question(s) asked
+lyric-harness/quality/test_propose.py	427	pass1	line(s) unresolved
+lyric-harness/quality/test_propose.py	428	pass3-low	whole-draft flag(s)
+lyric-harness/quality/test_propose.py	430	pass1	the oracle's modal head holds no other word
+lyric-harness/quality/test_propose.py	434	pass1	kept by the builder, passed over here: the object-driven run gave
+lyric-harness/quality/test_propose.py	451	pass1	pair(s) and finds
+lyric-harness/quality/test_propose.py	451	pass1	the default grade refuses
+lyric-harness/quality/test_propose.py	465	pass1	the object-driven run was stopped after
+lyric-harness/quality/test_propose.py	487	pass1	kept by the builder, passed over here:
+lyric-harness/quality/test_propose.py	567	pass1	candidate rejected
+lyric-harness/quality/test_propose.py	636	pass1	vocabulary repeats more than human verse did in calibration
+lyric-harness/quality/test_propose.py	639	pass3-low	every line is close to the same length
+lyric-harness/quality/test_propose.py	691	pass1	opening '
+lyric-harness/quality/test_propose.py	698	pass1-identshaped	CRASH:
+lyric-harness/quality/test_propose.py	706	pass3-low	nothing was fixed
+lyric-harness/quality/test_propose.py	708	pass3-low	nothing was fixed
+lyric-harness/quality/test_propose.py	753	pass1	returned an order
+lyric-harness/quality/test_propose.py	767	pass1-identshaped	Valued(
+lyric-harness/quality/test_propose.py	810	pass3-low	THE LINE TO REVISE
+lyric-harness/quality/test_propose.py	810	pass3-low	THE RHYME MANDATE
+lyric-harness/quality/test_propose.py	811	pass3-low	WHAT THE GRADER FOUND
+lyric-harness/quality/test_propose.py	811	pass3-low	WHOLE-DRAFT FINDINGS
+lyric-harness/quality/test_propose.py	838	pass3-low	nothing was fixed
+lyric-harness/quality/test_propose.py	855	pass3-low	nothing was fixed
+lyric-harness/quality/test_propose.py	867	pass3-low	Do not send back something the same reason would reject again.
+lyric-harness/quality/test_propose.py	870	pass3-low	Do not send back a reply the same reason would stop again.
+lyric-harness/quality/test_propose.py	891	pass3-low	nothing was fixed
+lyric-harness/quality/test_propose.py	904	pass3-low	WHOLE-DRAFT FINDINGS
+lyric-harness/quality/test_propose.py	923	pass3-low	WHAT THE GRADER FOUND
+lyric-harness/quality/test_propose.py	933	pass3-low	THE RHYME MANDATE
+lyric-harness/quality/test_propose.py	955	pass3-low	ONE line back
+lyric-harness/quality/test_propose.py	1038	pass3-low	prohibited writing rhyme pair
+lyric-harness/quality/test_propose.py	1095	pass1	bare line with whitespace
+lyric-harness/quality/test_propose.py	1097	pass1	fenced block with a language tag
+lyric-harness/quality/test_propose.py	1098	pass1	fence after prose
+lyric-harness/quality/test_propose.py	1099	pass1	LINE: marker
+lyric-harness/quality/test_propose.py	1100	pass1	LINE: marker after prose
+lyric-harness/quality/test_propose.py	1102	pass1	lowercase line: marker
+lyric-harness/quality/test_propose.py	1104	pass1	echoed label inside a marker
+lyric-harness/quality/test_propose.py	1105	pass1	fence and marker that AGREE
+lyric-harness/quality/test_propose.py	1111	pass1	a line that opens AND closes on an apostrophe
+lyric-harness/quality/test_propose.py	1119	pass1	speech that OPENS the line
+lyric-harness/quality/test_propose.py	1120	pass1	speech that CLOSES the line
+lyric-harness/quality/test_propose.py	1121	pass1	curly speech that opens the line
+lyric-harness/quality/test_propose.py	1122	pass1	speech in the middle of the line
+lyric-harness/quality/test_propose.py	1130	pass1	whitespace only
+lyric-harness/quality/test_propose.py	1131	pass1	no letters at all
+lyric-harness/quality/test_propose.py	1132	pass3-low	two bare lines
+lyric-harness/quality/test_propose.py	1133	pass1	prose around a bare line, no marker
+lyric-harness/quality/test_propose.py	1135	pass1	two LINE: markers
+lyric-harness/quality/test_propose.py	1136	pass3-low	two fenced blocks
+lyric-harness/quality/test_propose.py	1137	pass1	a fence holding two lines
+lyric-harness/quality/test_propose.py	1139	pass1	fence and marker that DISAGREE
+lyric-harness/quality/test_propose.py	1141	pass1	a quote-wrapped line
+lyric-harness/quality/test_propose.py	1142	pass1	a curly-quote-wrapped line
+lyric-harness/quality/test_propose.py	1143	pass1	a backtick-wrapped line
+lyric-harness/quality/test_propose.py	1146	pass1	a line that opens and closes on speech
+lyric-harness/quality/test_propose.py	1149	pass1	a marker with nothing after it
+lyric-harness/quality/test_propose.py	1150	pass1	not a string at all
+lyric-harness/quality/test_propose.py	1184	pass1	a MISSING member
+lyric-harness/quality/test_propose.py	1185	pass3-low	a repeated marker
+lyric-harness/quality/test_propose.py	1186	pass3-low	a marker for a line OUTSIDE the group
+lyric-harness/quality/test_propose.py	1188	pass1	two fences
+lyric-harness/quality/test_propose.py	1190	pass1	a quoted member
+lyric-harness/quality/test_propose.py	1191	pass1	an EMPTY members list
+lyric-harness/quality/test_propose.py	1221	pass3-low	THE RHYME MANDATE
+lyric-harness/quality/test_propose.py	1443	pass3-low	nothing was fixed
+lyric-harness/quality/test_propose.py	1459	pass3-low	No previous attempt was rejected on this line in this round.
+lyric-harness/quality/test_propose.py	1492	pass3-low	The PREVIOUS attempt never reached the grader. Why, verbatim:
+lyric-harness/quality/test_propose.py	1493	pass3-low	The PREVIOUS attempt was REJECTED. The grader's reasons, verbatim:
+lyric-harness/quality/test_propose.py	1495	pass3-low	Do not send back a reply the same reason would stop again.
+lyric-harness/quality/test_propose.py	1496	pass3-low	Do not send back something the same reason would reject again.
+lyric-harness/quality/test_propose.py	1507	pass3-low	This question is asked because that line still has no accepted answer. The reason above is about the reply to that earlier question; how to answer this one is stated below.
+lyric-harness/quality/test_propose.py	1526	pass3-low	This question is asked because of that rejection; do not send back something the same reason would reject again.
+lyric-harness/quality/test_propose.py	1841	pass1	currently ends on '
+lyric-harness/quality/test_propose.py	2035	pass3-low	nothing was fixed
+lyric-harness/quality/test_propose.py	2048	pass1	Sorry, two options:
+lyric-harness/quality/test_propose.py	2135	pass1	RULE of group A (a declared type), where N and M are any two lines of the group, N first, P is the part of line N the rule reads and Q the part of line M: P and Q are the same word.
+lyric-harness/quality/test_propose.py	2138	pass3-low	the same word
+lyric-harness/quality/test_propose.py	2218	pass3-low	LINES THAT MUST NOT CHANGE
+lyric-harness/quality/test_provenance.py	457	pass1	the tracked population is readable
+lyric-harness/quality/test_readability.py	1252	pass1	the end word's LAST piece is unread and an earlier one reads, so an anchor would have been built on a string that is not the rhyme word
+lyric-harness/quality/test_readability.py	1259	pass1	the end rhyme is sound; a word before it is unread, so a mosaic anchor reaching back past it would join phones across a hole
+lyric-harness/quality/test_readability.py	1262	pass1	the unknown final word is refused and the earlier word that would have replaced it is also disclosed
+lyric-harness/quality/test_readability.py	1386	pass1-identshaped	elided-carrier
+lyric-harness/quality/test_readability.py	1520	pass1-identshaped	a-participle
+lyric-harness/quality/test_readability.py	1586	pass1-identshaped	no-hyphen
+lyric-harness/quality/test_readability.py	2477	pass3-low	coda: no evidence
+lyric-harness/quality/test_readability.py	2494	pass3-low	coda: no evidence
+lyric-harness/quality/test_readability.py	2504	pass3-low	coda: no evidence
+lyric-harness/quality/test_readability.py	2628	pass1	schema:perfect rhyme
+lyric-harness/quality/test_readability.py	2640	pass1	no such schema
+lyric-harness/quality/test_reader.py	586	pass1-identshaped	king-dom
+lyric-harness/quality/test_reader.py	587	pass1-identshaped	king-'s
+lyric-harness/quality/test_reader.py	664	pass1	test: conflicting occurrence pronunciation
+lyric-harness/quality/test_reader.py	688	pass1-identshaped	five.txt
+lyric-harness/quality/test_reader.py	713	pass1	schema:broken rhyme
+lyric-harness/quality/test_reader.py	714	pass1	schema:perfect rhyme
+lyric-harness/quality/test_reader.py	716	pass1	schema:perfect rhyme
+lyric-harness/quality/test_reader.py	718	pass1	schema:broken rhyme
+lyric-harness/quality/test_reader.py	815	pass1	test: a declared second reading
+lyric-harness/quality/test_reader.py	849	pass1-identshaped	enclitic-soft-hyphen
+lyric-harness/quality/test_reader.py	910	pass1-identshaped	swap-after-marks
+lyric-harness/quality/test_reader.py	928	pass1-identshaped	nfc-whitespace
+lyric-harness/quality/test_reader.py	974	pass1-identshaped	nfc-punctuation
+lyric-harness/quality/test_reader.py	1024	pass1-identshaped	mark-symbol
+lyric-harness/quality/test_reader.py	1138	pass1-identshaped	reviewed-
+lyric-harness/quality/test_reader.py	1208	pass1	test: conflicting occurrence pronunciation
+lyric-harness/quality/test_reader.py	1305	pass1-identshaped	aside-enclitic
+lyric-harness/quality/test_reader.py	1330	pass1-identshaped	printed-symbol
+lyric-harness/quality/test_reader.py	1361	pass1-identshaped	symbol-ends
+lyric-harness/quality/test_reader.py	1433	pass1-identshaped	closing-aside
+lyric-harness/quality/test_reader.py	1481	pass1-identshaped	slot-aside
+lyric-harness/quality/test_reader.py	1575	pass1-identshaped	stub-aside
+lyric-harness/quality/test_reader.py	1631	pass1-identshaped	symbol-swap
+lyric-harness/quality/test_reader.py	1665	pass1-identshaped	recorded-span
+lyric-harness/quality/test_reader.py	2410	pass1-identshaped	grid-fragments
+lyric-harness/quality/test_reader.py	2443	pass1-identshaped	numeral-ends
+lyric-harness/quality/test_reader.py	2447	pass3-low	U--h, u--h, Lawdy
+lyric-harness/quality/test_reader.py	2494	pass1-identshaped	declared-cut
+lyric-harness/quality/test_reader.py	2518	pass1-identshaped	numeral-refused
+lyric-harness/quality/test_reader.py	2671	pass3-low	the process's scheme
+lyric-harness/quality/test_reader.py	2859	pass3-low	judged and recorded (
+lyric-harness/quality/test_reader.py	2859	pass3-low	schema slot(s),
+lyric-harness/quality/test_reader.py	2860	pass3-low	row(s) held)
+lyric-harness/quality/test_reader.py	2874	pass3-low	judged and recorded (
+lyric-harness/quality/test_reader.py	2874	pass3-low	schema slot(s),
+lyric-harness/quality/test_reader.py	2875	pass3-low	row(s) held)
+lyric-harness/quality/test_reader.py	2902	pass3-low	section types were not checked: no section is declared as a verse, chorus or any other type, and a heading is only a label. A blueprint that gives each section a function asks these checks
+lyric-harness/quality/test_reader.py	3139	pass1-identshaped	no-such-verb
+lyric-harness/quality/test_reader.py	3239	pass1-identshaped	call:x
+lyric-harness/quality/test_reader.py	3265	pass1-identshaped	current-writing-policy-key
+lyric-harness/quality/test_reader.py	3285	pass1-identshaped	unrelated-run
+lyric-harness/quality/test_reader.py	3286	pass1-identshaped	call:other:factory
+lyric-harness/quality/test_reader.py	3314	pass1-identshaped	calls.log
+lyric-harness/quality/test_reader.py	3375	pass1-identshaped	fresh.json
+lyric-harness/quality/test_reader.py	3405	pass1	no tail here
+lyric-harness/quality/test_reader.py	3465	pass1-identshaped	fresh.json
+lyric-harness/quality/test_reader.py	3475	pass1	pre-batch checkpoint
+lyric-harness/quality/test_reader.py	3578	pass1-identshaped	legacy.json
+lyric-harness/quality/test_reader.py	3584	pass1-identshaped	fresh.json
+lyric-harness/quality/test_reader.py	3600	pass3-low	U--h, Lawdy, ol’ lady got rough,
+lyric-harness/quality/test_reader.py	3810	pass1	run in a process of its own by WarmWorker
+lyric-harness/quality/test_reader.py	3840	pass3-low-identshaped	gutenberg-next-ten
+lyric-harness/quality/test_reader.py	3905	pass1-identshaped	caller-owned-fixture:eng
+lyric-harness/quality/test_reader.py	3909	pass1-identshaped	reader-pages-
+lyric-harness/quality/test_reader.py	4201	pass1	hyphenated words in a named type
+lyric-harness/quality/test_reader.py	4500	pass1	marked letters
+lyric-harness/quality/test_reader.py	4840	pass1	schema:perfect rhyme
+lyric-harness/quality/test_reader.py	4921	pass1-identshaped	pasted.txt
+lyric-harness/quality/test_reader.py	4949	pass1-identshaped	cues.txt
+lyric-harness/quality/test_reader_quotes.py	300	pass1	listed elision, straight
+lyric-harness/quality/test_reader_quotes.py	302	pass1	unlisted word, straight
+lyric-harness/quality/test_reader_quotes.py	303	pass1	apostrophe inside a word
+lyric-harness/quality/test_reader_quotes.py	305	pass1	apostrophe ending a word
+lyric-harness/quality/test_reader_quotes.py	309	pass1	straight double mark
+lyric-harness/quality/test_reader_quotes.py	337	pass1	curly double marks
+lyric-harness/quality/test_reader_quotes.py	338	pass1	low double mark
+lyric-harness/quality/test_reader_quotes.py	340	pass1	acute accents
+lyric-harness/quality/test_reader_quotes.py	341	pass1	wide apostrophes
+lyric-harness/quality/test_reader_quotes.py	342	pass1	straight marks
+lyric-harness/quality/test_reader_quotes.py	540	pass1	unlisted word, straight
+lyric-harness/quality/test_reader_quotes.py	1249	pass1	a saved spelling with the whole edge run
+lyric-harness/quality/test_reader_quotes.py	1278	pass1	test: a saved row from before the edge-run cut
+lyric-harness/quality/test_reader_quotes.py	1490	pass1-identshaped	split-word-real-grade
+lyric-harness/quality/test_reader_quotes.py	1827	pass1-identshaped	owners-pairs-real-grade
+lyric-harness/quality/test_reader_quotes.py	1858	pass1	a reading the writer declared
+lyric-harness/quality/test_reader_quotes.py	1894	pass1	test: the writer's own reading
+lyric-harness/quality/test_reader_quotes.py	2093	pass1-identshaped	song-slots-word-syllable-map
+lyric-harness/quality/test_reader_quotes.py	2194	pass1-identshaped	sung-stress-real-grade
+lyric-harness/quality/test_readings_seam.py	638	pass1	coda set
+lyric-harness/quality/test_readings_seam.py	639	pass1	onset set
+lyric-harness/quality/test_readings_seam.py	640	pass1	nucleus set (already worked)
+lyric-harness/quality/test_readings_seam.py	1242	pass1	a word read two ways on its vowel
+lyric-harness/quality/test_readings_seam.py	1244	pass1	a word read two ways on its last consonant
+lyric-harness/quality/test_recover.py	357	pass1	schema:perfect rhyme
+lyric-harness/quality/test_recover.py	358	pass1	schema:perfect rhyme
+lyric-harness/quality/test_recover.py	504	pass1	a drawn readable word
+lyric-harness/quality/test_recover.py	506	pass1	a drawn non-word
+lyric-harness/quality/test_relation_index.py	116	pass1	schema:perfect rhyme
+lyric-harness/quality/test_relation_index.py	116	pass3-low	type:masculine rhyme
+lyric-harness/quality/test_relation_index.py	131	pass1	schema:perfect rhyme
+lyric-harness/quality/test_relation_index.py	131	pass3-low	type:masculine rhyme
+lyric-harness/quality/test_relation_index.py	132	pass1-identshaped	schema:assonance
+lyric-harness/quality/test_relation_index.py	175	pass3-low	type:rime riche
+lyric-harness/quality/test_relation_shapes.py	152	pass1	PLACEMENT(no placement declared)
+lyric-harness/quality/test_relation_shapes.py	400	pass3-low	needs an arity extension
+lyric-harness/quality/test_relation_shapes.py	400	pass3-low	not pair-shaped
+lyric-harness/quality/test_relations.py	734	pass1-identshaped	eng-ortho
+lyric-harness/quality/test_relations.py	746	pass1-identshaped	eng-ortho
+lyric-harness/quality/test_relations.py	1496	pass3-low	refrain by reference
+lyric-harness/quality/test_relations.py	1504	pass3-low	refrain by reference
+lyric-harness/quality/test_relations.py	1509	pass3-low	refrain by reference
+lyric-harness/quality/test_relations.py	1524	pass3-low	asks for it again
+lyric-harness/quality/test_relations.py	1553	pass1	test stub
+lyric-harness/quality/test_relations.py	1605	pass1-identshaped	quotient:trite
+lyric-harness/quality/test_relations.py	1621	pass3-low	refrain by reference
+lyric-harness/quality/test_relations.py	1622	pass3-low	refrain by reference
+lyric-harness/quality/test_relations.py	1643	pass3-low	refrain by reference
+lyric-harness/quality/test_relations.py	1647	pass3-low	refrain by reference
+lyric-harness/quality/test_relations.py	1757	pass3-low	Scots vowel-length rhyme (Aitken's Law)
+lyric-harness/quality/test_relations.py	1792	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_relations.py	2539	pass3-low	value(s) over
+lyric-harness/quality/test_relations.py	3002	pass3-low	cynghanedd groes o gyswllt
+lyric-harness/quality/test_relations.py	3003	pass3-low	qafiya (before the radif)
+lyric-harness/quality/test_relations.py	3050	pass1	PRE-FIX: source declared, population unread
+lyric-harness/quality/test_relations.py	3218	pass3-low	qafiya (before the radif)
+lyric-harness/quality/test_relations.py	3233	pass1	has a truth value
+lyric-harness/quality/test_relations.py	3784	pass1	no such schema
+lyric-harness/quality/test_relations.py	4084	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_relations.py	4224	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_relations.py	4229	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_relations.py	4253	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_relations.py	4256	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_relations.py	4257	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_relations.py	4303	pass1	IY AO AH AH.IY AE
+lyric-harness/quality/test_relations.py	4304	pass1	AY AE IH.IY AH UW
+lyric-harness/quality/test_relations.py	4305	pass1	AH IH.AH ER AH UW
+lyric-harness/quality/test_relations.py	4307	pass1	IY AE AH.AO AH EY
+lyric-harness/quality/test_relations.py	4309	pass1	AH AO.ER AH.IH IH
+lyric-harness/quality/test_relations.py	4310	pass1	IY AW AH OW.AH IH
+lyric-harness/quality/test_relations.py	4313	pass1	IY AO AH.AO AH AY
+lyric-harness/quality/test_relations.py	4452	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_relations.py	4571	pass3-low	cynghanedd sain gadwynog
+lyric-harness/quality/test_relations.py	4591	pass3-low	cynghanedd sain lafarog
+lyric-harness/quality/test_relations.py	4592	pass3-low	cynghanedd sain lafarog
+lyric-harness/quality/test_relations.py	4813	pass3-low	Y marchog dyledog daid
+lyric-harness/quality/test_relations.py	5036	pass3-low	change the word
+lyric-harness/quality/test_relations_null.py	694	pass1-identshaped	caesura:invented
+lyric-harness/quality/test_relations_null.py	986	pass3-low	declare the capability
+lyric-harness/quality/test_relations_null.py	1267	pass1-identshaped	parallel-control
+lyric-harness/quality/test_relations_null.py	1330	pass1-identshaped	parallel-declared-control
+lyric-harness/quality/test_relations_null.py	1373	pass1	changed original signature
+lyric-harness/quality/test_relations_null.py	1374	pass1	missing observed statistics
+lyric-harness/quality/test_relations_null.py	1375	pass1	incomplete prepared census
+lyric-harness/quality/test_relations_null.py	1376	pass1	retained instrument object
+lyric-harness/quality/test_relations_null.py	1430	pass1	all relations-null regressions pass
+lyric-harness/quality/test_render_form.py	150	pass1-identshaped	t.jsonl
+lyric-harness/quality/test_render_form.py	196	pass1-identshaped	settings.json
+lyric-harness/quality/test_render_form.py	250	pass1-identshaped	stateless.txt
+lyric-harness/quality/test_render_form.py	327	pass1-identshaped	bare.txt
+lyric-harness/quality/test_render_form.py	375	pass1-identshaped	receipt.jsonl
+lyric-harness/quality/test_render_form.py	416	pass1	RAW LYRIC FILE
+lyric-harness/quality/test_render_form.py	441	pass1	Error: result (
+lyric-harness/quality/test_render_form.py	441	pass1	characters) exceeds maximum allowed tokens. Output has been saved to
+lyric-harness/quality/test_render_form.py	461	pass1-identshaped	tool-results
+lyric-harness/quality/test_render_form.py	463	pass1-identshaped	elsewhere.txt
+lyric-harness/quality/test_render_form.py	478	pass1-identshaped	op-other
+lyric-harness/quality/test_render_form.py	494	pass1-identshaped	op-other
+lyric-harness/quality/test_render_form.py	502	pass1	Error: result (
+lyric-harness/quality/test_render_form.py	502	pass1	characters) exceeds maximum allowed tokens. Output has been saved to
+lyric-harness/quality/test_render_form.py	528	pass1-identshaped	short.jsonl
+lyric-harness/quality/test_replay_memo.py	306	pass1	REPLAY MEMO: warm
+lyric-harness/quality/test_replay_memo.py	329	pass3-low	REPLAY MEMO: off
+lyric-harness/quality/test_replay_memo.py	405	pass1-identshaped	unit-key-
+lyric-harness/quality/test_replay_memo.py	412	pass1-identshaped	unit-key-bypass
+lyric-harness/quality/test_replay_memo.py	414	pass1-identshaped	unit-key-bypass
+lyric-harness/quality/test_replay_memo.py	488	pass3-low	head rhyme (positional)
+lyric-harness/quality/test_retained_reader_catalog.py	28	pass1-identshaped	current-common
+lyric-harness/quality/test_retained_reader_catalog.py	28	pass1-identshaped	old-common
+lyric-harness/quality/test_retained_reader_catalog.py	46	pass1-identshaped	retained-reader-
+lyric-harness/quality/test_retained_reader_catalog.py	65	pass1	admitted witness
+lyric-harness/quality/test_retained_reader_catalog.py	69	pass1	held witness
+lyric-harness/quality/test_retained_reader_catalog.py	205	pass1-identshaped	old-common
+lyric-harness/quality/test_retained_reader_catalog.py	208	pass1-identshaped	current-common
+lyric-harness/quality/test_return_plan.py	182	pass1	is placed or not verbatim
+lyric-harness/quality/test_return_plan.py	191	pass1	has another line count
+lyric-harness/quality/test_return_plan.py	193	pass1	has another bar count
+lyric-harness/quality/test_return_plan.py	195	pass1	has another meter
+lyric-harness/quality/test_return_plan.py	198	pass1	has another slot profile
+lyric-harness/quality/test_return_plan.py	203	pass1	is not joined to line
+lyric-harness/quality/test_return_plan.py	206	pass1	does not open a class
+lyric-harness/quality/test_return_plan.py	213	pass1	opens on line
+lyric-harness/quality/test_return_plan.py	246	pass1	reprise before the chorus
+lyric-harness/quality/test_return_plan.py	261	pass1	reprise before the chorus
+lyric-harness/quality/test_return_plan.py	919	pass3-low	the same as L
+lyric-harness/quality/test_return_plan.py	920	pass3-low	change either one
+lyric-harness/quality/test_return_plan.py	922	pass1	names no next step: ...
+lyric-harness/quality/test_return_plan.py	931	pass3-low	rhyme pair(s)
+lyric-harness/quality/test_return_plan.py	977	pass1	the cut note says
+lyric-harness/quality/test_return_plan.py	1019	pass3-low	held on L
+lyric-harness/quality/test_return_plan.py	1031	pass1	verify: accepted
+lyric-harness/quality/test_return_plan.py	1043	pass1	verify: accepted
+lyric-harness/quality/test_return_plan.py	1108	pass1	keeps a rhyme note that restates its copy:
+lyric-harness/quality/test_return_plan.py	1115	pass1	a rhyme flag on L
+lyric-harness/quality/test_return_plan.py	1115	pass1	is held behind a note
+lyric-harness/quality/test_return_plan.py	1121	pass1	has a flag, and it is named by
+lyric-harness/quality/test_return_plan.py	1134	pass1	named by a flag:
+lyric-harness/quality/test_return_plan.py	1135	pass1	rhyme note(s) held;
+lyric-harness/quality/test_return_plan.py	1172	pass1	with no return declared:
+lyric-harness/quality/test_return_plan.py	1194	pass1	past the draft:
+lyric-harness/quality/test_return_plan.py	1203	pass1	inner word, later line of a class
+lyric-harness/quality/test_return_plan.py	1206	pass1	the hook slot line itself
+lyric-harness/quality/test_return_plan.py	1207	pass1	later line of the hook's class
+lyric-harness/quality/test_return_plan.py	1208	pass1	the reprise's planned return line
+lyric-harness/quality/test_return_plan.py	1210	pass1	end word, later line of a class
+lyric-harness/quality/test_return_plan.py	1211	pass1	end word of a new-words group
+lyric-harness/quality/test_return_plan.py	1212	pass1	a new-words instance copies the first
+lyric-harness/quality/test_return_plan.py	1214	pass1	an outro line copies a chorus or intro line
+lyric-harness/quality/test_return_plan.py	1216	pass1	a reprise before the chorus
+lyric-harness/quality/test_return_plan.py	1222	pass1	end word, a later class line inside a rhyme group
+lyric-harness/quality/test_return_plan.py	1224	pass1	end word in one class, inner word in another
+lyric-harness/quality/test_return_plan.py	1226	pass1	a repair under a hold
+lyric-harness/quality/test_return_plan.py	1228	pass1	a later line of the
+lyric-harness/quality/test_return_plan.py	1228	pass1	copies a line of the
+lyric-harness/quality/test_return_plan.py	1231	pass1	two lines of a reprising section copy it, one inside a rhyme group
+lyric-harness/quality/test_return_plan.py	1233	pass1	the hook's copies changed, with and without its return class
+lyric-harness/quality/test_return_plan.py	1235	pass1	a class that names a line past the draft
+lyric-harness/quality/test_return_plan.py	1239	pass1	a reprising line copies a line out of its place, inside a rhyme group
+lyric-harness/quality/test_return_plan.py	1241	pass1	a reprising line copies a line out of its place, outside every rhyme group
+lyric-harness/quality/test_return_plan.py	1247	pass1	a varied instance copies the first
+lyric-harness/quality/test_return_plan.py	1426	pass1	baseline flags
+lyric-harness/quality/test_return_plan.py	1428	pass1	baseline refuses
+lyric-harness/quality/test_return_plan.py	1430	pass1	baseline function:draft refused
+lyric-harness/quality/test_return_plan.py	1432	pass1	baseline carries
+lyric-harness/quality/test_return_plan.py	1565	pass1	the declared-returns list
+lyric-harness/quality/test_return_plan.py	1746	pass1	all return-plan checks pass
+lyric-harness/quality/test_revise.py	269	pass1	two of its end words are one word
+lyric-harness/quality/test_revise.py	278	pass1	the grade does not judge and hold both mandated pairs with no collision
+lyric-harness/quality/test_revise.py	281	pass1	it carries the flag(s)
+lyric-harness/quality/test_revise.py	524	pass1-identshaped	test-revise-drawn-
+lyric-harness/quality/test_revise.py	737	pass1	no collision
+lyric-harness/quality/test_revise.py	1660	pass1	the line that ends on
+lyric-harness/quality/test_revise.py	1788	pass1	joint field member fails the grader
+lyric-harness/quality/test_revise.py	1896	pass1	schema:perfect rhyme
+lyric-harness/quality/test_revise.py	2708	pass1	schema:perfect rhyme
+lyric-harness/quality/test_revise.py	2744	pass3-low	MANDATE requires this
+lyric-harness/quality/test_revise.py	2874	pass1	a decoy line the blueprint stored
+lyric-harness/quality/test_revise.py	2876	pass1	another decoy the blueprint stored
+lyric-harness/quality/test_revise.py	2879	pass1	a brand new verse line with no hook in it
+lyric-harness/quality/test_revise.py	2880	pass1	a second brand new verse line, still no hook
+lyric-harness/quality/test_revise.py	2891	pass1	a brand new verse line with no hook in it
+lyric-harness/quality/test_revise.py	2892	pass1	a second brand new verse line, still no hook
+lyric-harness/quality/test_revise.py	2893	pass1	a brand new chorus line, still no hook
+lyric-harness/quality/test_revise.py	2894	pass1	a second brand new chorus line, still none
+lyric-harness/quality/test_revise.py	3044	pass1	two of its end words are one word
+lyric-harness/quality/test_revise.py	3085	pass1	schema:perfect rhyme
+lyric-harness/quality/test_revise.py	3213	pass1-identshaped	both-pivot
+lyric-harness/quality/test_revise.py	3320	pass1	schema:perfect rhyme
+lyric-harness/quality/test_revise.py	4224	pass1	a phrase this draft does not contain anywhere
+lyric-harness/quality/test_revise.py	4286	pass1-identshaped	gap.blueprint.json
+lyric-harness/quality/test_revise.py	4287	pass1-identshaped	gap.txt
+lyric-harness/quality/test_revise.py	4640	pass1	the cliche fixture
+lyric-harness/quality/test_revise.py	4641	pass1	the leading-blank draft, blanks removed
+lyric-harness/quality/test_revise.py	5143	pass1	constructed inline for this regression -- deliberately NOT a fixture file: it is three lines built to put a meter flag on a mandated line, not a song
+lyric-harness/quality/test_revise.py	5152	pass1	constructed for this regression
+lyric-harness/quality/test_revise.py	5201	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_revise.py	5333	pass1	constructed inline for this regression, not a fixture
+lyric-harness/quality/test_revise.py	5338	pass1	constructed for this regression
+lyric-harness/quality/test_revise.py	5385	pass1	took the modal candidate
+lyric-harness/quality/test_revise.py	5408	pass1	constructed for this regression
+lyric-harness/quality/test_revise.py	5409	pass1	constructed inline for this regression, not a fixture
+lyric-harness/quality/test_revise.py	5568	pass3-low	THE RHYME MANDATE
+lyric-harness/quality/test_revise.py	5569	pass3-low	LINES THAT MUST NOT CHANGE
+lyric-harness/quality/test_revise.py	5862	pass1-identshaped	revise.Reviser.report
+lyric-harness/quality/test_revise.py	6149	pass1	schema:family rhyme
+lyric-harness/quality/test_revise.py	6192	pass3-low	schema:analysed rhyme
+lyric-harness/quality/test_revise.py	6221	pass3-low	full member graph
+lyric-harness/quality/test_revise.py	6229	pass1	schema:family rhyme
+lyric-harness/quality/test_revise.py	6262	pass1	schema:rime riche
+lyric-harness/quality/test_revise.py	6508	pass1-identshaped	nope.json
+lyric-harness/quality/test_revise.py	6545	pass1	schema:perfect rhyme
+lyric-harness/quality/test_revise.py	6851	pass3-low	must RHYME through a declared return
+lyric-harness/quality/test_revise.py	6853	pass3-low	share no mandated group
+lyric-harness/quality/test_revise.py	6964	pass1	all revision-loop regressions pass
+lyric-harness/quality/test_rhyme_organization.py	102	pass1	last stops of different voicing
+lyric-harness/quality/test_rhyme_organization.py	102	pass1	the same last stop, so they rhyme
+lyric-harness/quality/test_schema_instance_evidence.py	367	pass1	fixture missing beat
+lyric-harness/quality/test_screen.py	1084	pass1	ANCHOR : '
+lyric-harness/quality/test_screen.py	1101	pass3-low	ANCHOR : every word
+lyric-harness/quality/test_screen.py	1163	pass1	schema:perfect rhyme
+lyric-harness/quality/test_screen.py	1168	pass1	schema:perfect rhyme
+lyric-harness/quality/test_screen.py	1177	pass3-low	type:perfect rhyme (last stressed syllable)
+lyric-harness/quality/test_screen.py	1195	pass1-identshaped	class:CONSONANCE
+lyric-harness/quality/test_screen.py	1255	pass1	schema:rime riche
+lyric-harness/quality/test_sentencehood.py	61	pass1	the tagger reads a finite verb
+lyric-harness/quality/test_sentencehood.py	63	pass3-low	function-tag share
+lyric-harness/quality/test_sentencehood.py	88	pass1	the tagger reads a finite verb
+lyric-harness/quality/test_sentencehood.py	90	pass3-low	function-tag share
+lyric-harness/quality/test_sequence_unread.py	38	pass3-low	chain rhyme (rap)
+lyric-harness/quality/test_sequence_unread.py	147	pass1	a readable line keeps its sequence
+lyric-harness/quality/test_sequence_unread.py	149	pass1	the same line with an unread word inside has none
+lyric-harness/quality/test_session_repairs.py	33	pass1	the high fallback reads it
+lyric-harness/quality/test_session_repairs.py	35	pass1	the letter layer gives its letters no vowel
+lyric-harness/quality/test_shard.py	99	pass1	footer text
+lyric-harness/quality/test_shard.py	103	pass1	footer text
+lyric-harness/quality/test_shard.py	117	pass1	a check that failed
+lyric-harness/quality/test_shard.py	118	pass1	footer text
+lyric-harness/quality/test_shard.py	254	pass1-identshaped	jobs:
+lyric-harness/quality/test_shard.py	314	pass1-identshaped	setup-node
+lyric-harness/quality/test_shard.py	480	pass1	no open pull request on this branch
+lyric-harness/quality/test_shard.py	481	pass1	the default branch's head is a DIFFERENT sha
+lyric-harness/quality/test_shard.py	485	pass1	the body does not parse as a count
+lyric-harness/quality/test_shard.py	486	pass1	the body is empty
+lyric-harness/quality/test_shard.py	489	pass1	the event is a schedule
+lyric-harness/quality/test_shard.py	490	pass1	the push is to the default branch
+lyric-harness/quality/test_shard.py	497	pass1	command -v jq
+lyric-harness/quality/test_shard.py	652	pass1-identshaped	restore-keys
+lyric-harness/quality/test_shard.py	724	pass1-identshaped	lyric-harness-
+lyric-harness/quality/test_shard.py	853	pass1	vs js
+lyric-harness/quality/test_shard.py	861	pass3-low-identshaped	production-qualification.yml
+lyric-harness/quality/test_shard.py	863	pass1-identshaped	component-joined
+lyric-harness/quality/test_shard.py	864	pass1-identshaped	component-joined-remaining
+lyric-harness/quality/test_shard.py	864	pass1-identshaped	detectors-remaining
+lyric-harness/quality/test_shard.py	945	pass1-identshaped	qualification-backstop.yml
+lyric-harness/quality/test_shard.py	1090	pass1-identshaped	shared-cache
+lyric-harness/quality/test_shard.py	1118	pass1-identshaped	screen-cache-
+lyric-harness/quality/test_shard.py	1149	pass1	FAILING SUITES
+lyric-harness/quality/test_shard.py	1165	pass1-identshaped	tee-trace-
+lyric-harness/quality/test_shard.py	1186	pass1	FAILING SUITES
+lyric-harness/quality/test_shard.py	1320	pass1-identshaped	resource-stuck.json
+lyric-harness/quality/test_shard.py	1448	pass1	panel groups
+lyric-harness/quality/test_slots.py	484	pass3-low	type:perfect rhyme (last stressed syllable)
+lyric-harness/quality/test_slots.py	683	pass1	no drawn end word of six or more letters is absent from a brief that holds no incumbent
+lyric-harness/quality/test_slots.py	736	pass3-low	type:rime riche
+lyric-harness/quality/test_song_function.py	290	pass1-identshaped	the-good-bit
+lyric-harness/quality/test_song_function.py	1550	pass1	the song's printed line labels
+lyric-harness/quality/test_song_function.py	1806	pass1	no sung words in the bridge
+lyric-harness/quality/test_song_function.py	1814	pass1	every requested channel unmeasured
+lyric-harness/quality/test_song_function.py	1815	pass1	no channel requested
+lyric-harness/quality/test_song_function.py	1840	pass1	not applicable: no sung words in the bridge,
+lyric-harness/quality/test_song_function.py	1851	pass1	not applicable: no sung words in the verse,
+lyric-harness/quality/test_song_function.py	1901	pass3-low	does not differ
+lyric-harness/quality/test_song_function.py	1902	pass1	only thing that sets it apart
+lyric-harness/quality/test_song_function.py	2132	pass1	not checked -- not checked
+lyric-harness/quality/test_song_function.py	2137	pass3-low	coverage partial: not read:
+lyric-harness/quality/test_song_function.py	2336	pass1	schema:perfect rhyme
+lyric-harness/quality/test_sound_inventory.py	172	pass3-low-identshaped	process.stdout.write(JSON.stringify(
+lyric-harness/quality/test_sound_inventory.py	263	pass1	does not gain
+lyric-harness/quality/test_sound_inventory.py	280	pass1	NEAR respelling
+lyric-harness/quality/test_sound_inventory.py	281	pass1	SQUARE respelling
+lyric-harness/quality/test_sound_inventory.py	282	pass1	CURE respelling
+lyric-harness/quality/test_sound_inventory.py	290	pass3-low	before a coda R
+lyric-harness/quality/test_sound_inventory.py	292	pass1	with no R after the vowel
+lyric-harness/quality/test_sound_inventory.py	294	pass1	before an R that opens the next syllable
+lyric-harness/quality/test_sound_inventory.py	320	pass1	non-rhotic NURSE
+lyric-harness/quality/test_sound_inventory.py	323	pass1	with an unstressed ER only
+lyric-harness/quality/test_sound_inventory.py	385	pass1-nearmark	raised PRICE
+lyric-harness/quality/test_sound_inventory.py	386	pass1-nearmark	raised MOUTH
+lyric-harness/quality/test_sound_inventory.py	394	pass3-low	before a voiceless consonant
+lyric-harness/quality/test_sound_inventory.py	395	pass1	not before one
+lyric-harness/quality/test_sound_inventory.py	415	pass1	toe-type GOAT
+lyric-harness/quality/test_sound_inventory.py	429	pass1	spelled for the rule
+lyric-harness/quality/test_sound_inventory.py	431	pass1	with the vowel spelled otherwise
+lyric-harness/quality/test_sound_inventory.py	692	pass1	test: rhotic reading pinned
+lyric-harness/quality/test_sound_inventory.py	738	pass1	identical SQUARE
+lyric-harness/quality/test_sound_inventory.py	745	pass1	START, one pinned
+lyric-harness/quality/test_sound_inventory.py	871	pass1	raised PRICE
+lyric-harness/quality/test_sound_inventory.py	873	pass1	non-rhotic START
+lyric-harness/quality/test_sound_inventory.py	940	pass1	raised PRICE
+lyric-harness/quality/test_sound_inventory.py	945	pass1	raised PRICE
+lyric-harness/quality/test_sound_inventory.py	981	pass1-nearmark	thin dough
+lyric-harness/quality/test_sound_inventory.py	1094	pass1-nearmark	they've
+lyric-harness/quality/test_sound_inventory.py	1104	pass1-nearmark-identshaped	re-write
+lyric-harness/quality/test_sound_inventory.py	1127	pass1	a single-letter piece
+lyric-harness/quality/test_sound_inventory.py	1128	pass1	syllable counts that do not add up
+lyric-harness/quality/test_spans.py	355	pass1	a different declared search
+lyric-harness/quality/test_spans.py	517	pass1	MOSAIC (both sides)
+lyric-harness/quality/test_spans.py	542	pass1-identshaped	s.pop('spans')
+lyric-harness/quality/test_spans.py	614	pass3-low	NAMED PAIR IS NOT THE EVIDENCE
+lyric-harness/quality/test_spans.py	619	pass3-low	NAMED PAIR IS NOT THE EVIDENCE
+lyric-harness/quality/test_spans.py	821	pass3-low	a drawn line
+lyric-harness/quality/test_spans.py	824	pass1	a drawn line ending on a longer etc- word
+lyric-harness/quality/test_spans.py	913	pass1	all span-provenance regressions pass
+lyric-harness/quality/test_staging.py	85	pass1	Connection reset by peer
+lyric-harness/quality/test_staging.py	120	pass1-identshaped	staged.dict
+lyric-harness/quality/test_staging.py	138	pass1	Connection reset by peer
+lyric-harness/quality/test_structure_census.py	172	pass1-identshaped	And--Ms
+lyric-harness/quality/test_structure_census.py	177	pass1-identshaped	Faire--Ms
+lyric-harness/quality/test_structure_census.py	238	pass3-low-identshaped	word-within-line
+lyric-harness/quality/test_structure_census.py	321	pass3-low-identshaped	perfect-rhyme-(last-stressed-syllable)
+lyric-harness/quality/test_structure_census.py	322	pass3-low-identshaped	rime-riche-(last-stressed-syllable)
+lyric-harness/quality/test_structure_census.py	406	pass1-identshaped	changed-comparator
+lyric-harness/quality/test_structures.py	539	pass1-identshaped	single-rhyme
+lyric-harness/quality/test_structures.py	553	pass1	two words closing their first syllable on one consonant after different vowels
+lyric-harness/quality/test_structures.py	559	pass1	two words closing their first syllable on different consonants
+lyric-harness/quality/test_structures.py	560	pass1	no coda agreement at the hending anchors
+lyric-harness/quality/test_structures.py	561	pass1	two words of one syllable
+lyric-harness/quality/test_structures.py	565	pass1	two words on the same first consonants
+lyric-harness/quality/test_structures.py	566	pass1	the onset agrees at the head anchor
+lyric-harness/quality/test_structures.py	568	pass1	two words on different first consonants
+lyric-harness/quality/test_structures.py	570	pass1	two words alike from a last stressed vowel that ends them
+lyric-harness/quality/test_structures.py	571	pass1	one word twice
+lyric-harness/quality/test_structures.py	572	pass1	the cell demands identity 'distinct': the identical word is not a masculine rhyme
+lyric-harness/quality/test_structures.py	575	pass1	two words sharing no sound from their last stressed vowel on
+lyric-harness/quality/test_structures.py	577	pass1	an open stressed syllable and a word of one syllable on its vowel
+lyric-harness/quality/test_structures.py	578	pass1	the llusg reach: the penult rhymes an earlier syllable
+lyric-harness/quality/test_structures.py	609	pass1	an end word written with an elision mark
+lyric-harness/quality/test_structures.py	611	pass1	a word read two ways, against one on one of its vowels, closed otherwise
+lyric-harness/quality/test_structures.py	617	pass1	two syllables, the first read two ways, against a word sharing only one of its vowels
+lyric-harness/quality/test_structures.py	620	pass1	a word read two ways, against a rhyme of one reading
+lyric-harness/quality/test_structures.py	622	pass1	two words of one reading that rhyme
+lyric-harness/quality/test_structures.py	636	pass3-low-identshaped	english-end-rhyme
+lyric-harness/quality/test_structures.py	646	pass1-identshaped	vibes-rhyme
+lyric-harness/quality/test_structures.py	681	pass1	a label naming no group
+lyric-harness/quality/test_structures.py	911	pass1	a pair spelled alike and heard otherwise
+lyric-harness/quality/test_structures.py	912	pass1	a second pair spelled alike and heard otherwise
+lyric-harness/quality/test_structures.py	913	pass1	a perfect rhyme spelled alike
+lyric-harness/quality/test_structures.py	914	pass1	a second perfect rhyme spelled alike
+lyric-harness/quality/test_structures.py	921	pass1-identshaped	leonine-rhyme
+lyric-harness/quality/test_structures.py	922	pass1-identshaped	mosaic-rhyme
+lyric-harness/quality/test_structures.py	923	pass1-identshaped	historical-rhyme
+lyric-harness/quality/test_structures.py	924	pass1-identshaped	wrenched-rhyme
+lyric-harness/quality/test_structures.py	948	pass1-identshaped	mosaic-rhyme
+lyric-harness/quality/test_structures.py	950	pass1-identshaped	mosaic-rhyme
+lyric-harness/quality/test_structures.py	953	pass1-identshaped	initial-alliteration
+lyric-harness/quality/test_structures.py	955	pass1-identshaped	initial-alliteration
+lyric-harness/quality/test_structures.py	967	pass1-identshaped	initial-alliteration
+lyric-harness/quality/test_structures.py	987	pass3-low-identshaped	word-within-line
+lyric-harness/quality/test_suite_sweep.py	102	pass1	this module's own flag
+lyric-harness/quality/test_suite_sweep.py	103	pass1	this module's own flag
+lyric-harness/quality/test_suite_sweep.py	104	pass1	this module's own flag
+lyric-harness/quality/test_suite_sweep.py	233	pass1	a check that ran and was red
+lyric-harness/quality/test_suite_sweep.py	238	pass3-low	REST of the suite is unknown
+lyric-harness/quality/test_suite_sweep.py	280	pass1	print('  FAIL  something real')
+lyric-harness/quality/test_taxonomy.py	82	pass1-identshaped	A..A
+lyric-harness/quality/test_taxonomy.py	141	pass1-identshaped	type:qafiya
+lyric-harness/quality/test_taxonomy.py	144	pass1-identshaped	type:qafiya
+lyric-harness/quality/test_taxonomy.py	153	pass1-identshaped	type:qafiya
+lyric-harness/quality/test_taxonomy.py	245	pass3-low-identshaped	song-forms.json
+lyric-harness/quality/test_taxonomy.py	503	pass1-identshaped	nearest-vowel-ish
+lyric-harness/quality/test_taxonomy.py	780	pass1	skothending (declared)
+lyric-harness/quality/test_taxonomy.py	781	pass1	adalhending (declared)
+lyric-harness/quality/test_taxonomy.py	989	pass3-low	perfect rhyme (last stressed syllable)
+lyric-harness/quality/test_tempo.py	22	pass1	test score
+lyric-harness/quality/test_tempo.py	24	pass1	test score
+lyric-harness/quality/test_triage.py	213	pass1	MISSING.md is the register.
+lyric-harness/quality/test_type_canon.py	174	pass1	not a relation this tree names
+lyric-harness/quality/test_verbs.py	599	pass1	no three-line pivot has the required two joins and one non-join
+lyric-harness/quality/test_verbs.py	610	pass1	no far end pair with a dictionary rhyme strictly inside both lines
+lyric-harness/quality/test_verbs.py	618	pass1	no far pair for the second and fourth lines
+lyric-harness/quality/test_verbs.py	932	pass1-identshaped	q.txt
+lyric-harness/quality/test_verbs.py	1228	pass1-identshaped	fallback.txt
+lyric-harness/quality/test_verbs.py	1244	pass3-low	countable line ends
+lyric-harness/quality/test_verbs.py	1408	pass1-identshaped	q.txt
+lyric-harness/quality/test_verbs.py	1491	pass1-identshaped	q.txt
+lyric-harness/quality/test_verbs.py	1581	pass1	line duration must be a finite exact number
+lyric-harness/quality/test_verbs.py	1584	pass3-low	meter groups must sum to the declared beats
+lyric-harness/quality/test_verbs.py	1741	pass1	no second pair differs from the first pair's final phone
+lyric-harness/quality/test_verbs.py	1852	pass1	no drawn word pair has assonance without end rhyme
+lyric-harness/quality/test_verbs.py	2037	pass3-low	wants one of
+lyric-harness/quality/test_verbs.py	2039	pass3-low	wants one of
+lyric-harness/quality/test_verbs.py	2042	pass1	fit --subdivision (not a number)
+lyric-harness/quality/test_verbs.py	2043	pass3-low	positive whole number
+lyric-harness/quality/test_verbs.py	2044	pass1	fit --subdivision (out of range)
+lyric-harness/quality/test_verbs.py	2045	pass3-low	positive whole number
+lyric-harness/quality/test_verbs.py	2047	pass3-low	wants one of
+lyric-harness/quality/test_verbs.py	2296	pass1-identshaped	lopsided.blueprint.json
+lyric-harness/quality/test_verbs.py	2302	pass3-low	lyric line(s)
+lyric-harness/quality/test_verbs.py	2355	pass1	no vowel-final reading for the drawn end word
+lyric-harness/quality/test_verbs.py	2407	pass1	no drawn end-rhyme pair satisfies the spacing and pair-count controls
+lyric-harness/quality/test_verbs.py	2464	pass1-identshaped	noisy.blueprint.json
+lyric-harness/quality/test_verbs.py	2465	pass1-identshaped	noisy.txt
+lyric-harness/quality/test_verbs.py	2687	pass1	no drawn couplet has assonance without end rhyme for the song-exit check
+lyric-harness/quality/test_verbs.py	2696	pass1-identshaped	q.blueprint.json
+lyric-harness/quality/test_verbs.py	2696	pass1-identshaped	q.txt
+lyric-harness/quality/test_verbs.py	2751	pass1-identshaped	q.txt
+lyric-harness/quality/test_verbs.py	2825	pass1-identshaped	replay.json
+lyric-harness/quality/test_verbs.py	2859	pass1-identshaped	clean-replay.json
+lyric-harness/quality/test_verbs.py	2877	pass1-identshaped	bad.json
+lyric-harness/quality/test_verbs.py	2886	pass1-identshaped	empty.json
+lyric-harness/quality/test_verbs.py	2896	pass1-identshaped	nope.json
+lyric-harness/quality/test_verbs.py	2930	pass1-identshaped	called.jsonl
+lyric-harness/quality/test_verbs.py	2951	pass1	a FACTORY the module does not have
+lyric-harness/quality/test_verbs.py	2953	pass1	a FACTORY that is not callable at all
+lyric-harness/quality/test_verbs.py	2956	pass3-low	no-argument call
+lyric-harness/quality/test_verbs.py	2958	pass3-low	not a callable
+lyric-harness/quality/test_verbs.py	3058	pass1	no three replay replies supply the required two far pairs
+lyric-harness/quality/test_verbs.py	3204	pass1	a letter string with a flag
+lyric-harness/quality/test_verbs.py	3205	pass1	the same spelling twice
+lyric-harness/quality/test_verbs.py	3218	pass1-identshaped	old-premise.txt
+lyric-harness/quality/test_verbs.py	3243	pass1-identshaped	unread-premise.txt
+lyric-harness/quality/test_verbs.py	3269	pass1	no drawn pair has assonance without end rhyme for the deferred answer
+lyric-harness/quality/test_verbs.py	3328	pass1-identshaped	replay.json
+lyric-harness/quality/test_verbs.py	3364	pass1	no similarly spelled rhyme pair has distinct onsets
+lyric-harness/quality/test_verbs.py	3388	pass1	no drawn call has a ranked modal-rhyme partner
+lyric-harness/quality/test_verbs.py	3404	pass1-identshaped	modal.txt
+lyric-harness/quality/test_verbs.py	3586	pass1-identshaped	q.txt
+lyric-harness/quality/test_verbs.py	3593	pass1-identshaped	not-here.txt
+lyric-harness/quality/test_verbs.py	3723	pass1-identshaped	zz:planted
+lyric-harness/quality/test_verbs.py	3730	pass1	run: npm run zz:planted
+lyric-harness/quality/test_verbs.py	3761	pass1	cheap suites
+lyric-harness/quality/test_verbs.py	3788	pass1-identshaped	q.txt
+lyric-harness/quality/test_verbs.py	3871	pass1-identshaped	q.txt
+lyric-harness/quality/test_verbs.py	4050	pass3-low	NAMED PAIR IS NOT THE EVIDENCE
+lyric-harness/quality/test_verbs.py	4052	pass3-low	NAMED PAIR IS NOT THE EVIDENCE
+lyric-harness/quality/test_verbs.py	4096	pass1-identshaped	small.txt
+lyric-harness/quality/test_verbs.py	4123	pass1	score, no --
+lyric-harness/quality/test_verbs.py	4124	pass1	types, no --
+lyric-harness/quality/test_verbs.py	4125	pass1	score, third field
+lyric-harness/quality/test_verbs.py	4126	pass1	scheme arity
+lyric-harness/quality/test_verbs.py	4130	pass1	meter, no lines
+lyric-harness/quality/test_verbs.py	4132	pass1	function, malformed blueprint
+lyric-harness/quality/test_verbs.py	4177	pass1	candidates --modal
+lyric-harness/quality/test_verbs.py	4180	pass1	refrain, raw notation
+lyric-harness/quality/test_verbs.py	4200	pass1-identshaped	q.txt
+lyric-harness/quality/test_verbs.py	4222	pass1	no similarly spelled example-song rhyme pair has distinct onsets
+lyric-harness/quality/test_verbs.py	4744	pass1-identshaped	titled.txt
+lyric-harness/quality/test_verbs.py	4781	pass1-identshaped	match.blueprint.json
+lyric-harness/quality/test_verbs.py	5015	pass3-low	planner refused every seed
+lyric-harness/quality/test_verbs.py	5018	pass1	a window that planned carries a bound
+lyric-harness/quality/test_verbs.py	5022	pass3-low	request-scope reason
+lyric-harness/quality/test_verbs.py	5028	pass1	request window says may plan
+lyric-harness/quality/test_verbs.py	5032	pass3-low	none of the
+lyric-harness/quality/test_verbs.py	5032	pass3-low	seed(s) planned, so at most
+lyric-harness/quality/test_verbs.py	5035	pass1	seed window omits the bound
+lyric-harness/quality/test_verbs.py	5096	pass3-low	ACCEPTED (in seed order
+lyric-harness/quality/test_verbs.py	5097	pass3-low	ACCEPTED (in seed order
+lyric-harness/quality/test_verbs.py	5174	pass3-low	not a coordinate
+lyric-harness/quality/test_verbs.py	5176	pass3-low	carries none of
+lyric-harness/quality/test_verbs.py	5178	pass3-low	does not take --fill
+lyric-harness/quality/test_verbs.py	5180	pass3-low	is not a range
+lyric-harness/quality/test_verbs.py	5748	pass1-identshaped	short.txt
+lyric-harness/quality/test_verbs.py	5792	pass3-low	MANDATE: read from
+lyric-harness/quality/test_verbs.py	5884	pass1	from quality.features import QualityFeatures; QualityFeatures()
+lyric-harness/quality/test_verbs.py	6053	pass1	rhyme and spelling for group
+lyric-harness/quality/test_verbs.py	6092	pass3-low	STANDING AT THE STOP
+lyric-harness/quality/test_verbs.py	6106	pass1-identshaped	unread.txt
+lyric-harness/quality/test_verbs.py	6172	pass1-identshaped	banned.txt
+lyric-harness/quality/test_verbs.py	6217	pass1-identshaped	mixed.txt
+lyric-harness/quality/test_verbs.py	6321	pass1-identshaped	ambiguous-fresh.txt
+lyric-harness/quality/test_verbs.py	6372	pass1-identshaped	unreadable-fresh.txt
+lyric-harness/quality/test_verbs.py	6668	pass3-low	REVISE ONE LINE
+lyric-harness/quality/test_verbs.py	6700	pass1-identshaped	one.json
+lyric-harness/quality/test_verbs.py	6753	pass1-identshaped	empty-and-offered.txt
+lyric-harness/quality/test_verbs.py	6785	pass1	NOTHING OFFERED
+lyric-harness/quality/test_verbs.py	6799	pass1-identshaped	probe.txt
+lyric-harness/quality/test_verbs.py	6893	pass1-identshaped	live.txt
+lyric-harness/quality/test_verbs.py	6914	pass1	rewrite of this group in ROUND
+lyric-harness/quality/test_verbs.py	6936	pass3-low	nothing was fixed
+lyric-harness/quality/test_verbs.py	6974	pass1	no drawn monosyllabic pair has disjoint phone sets
+lyric-harness/quality/test_verbs.py	7072	pass1	no second family pair stays apart from each first-family end
+lyric-harness/quality/test_verbs.py	7267	pass1	three distinct one-syllable rhymes
+lyric-harness/quality/test_verbs.py	7482	pass1-identshaped	nope.json
+lyric-harness/quality/test_verbs.py	7644	pass1-identshaped	declined-calls.txt
+lyric-harness/quality/test_verbs.py	7807	pass1	no drawn group pair has assonance without end rhyme
+lyric-harness/quality/test_verbs.py	7890	pass3-low	fewer than two lines
+lyric-harness/quality/test_verbs.py	8030	pass1	every shipped capability has a verb, and the map says so
+lyric-harness/quality/test_verify_entries.py	113	pass3-low	does not exist
+lyric-harness/quality/test_verify_entries.py	114	pass3-low	is not in the repository
+lyric-harness/quality/test_verify_entries.py	115	pass3-low	no longer exists
+lyric-harness/quality/test_verify_entries.py	368	pass3-low	AY-ER (fire's family):
+lyric-harness/quality/test_verify_entries.py	369	pass3-low	AY-ER (fire's family):
+lyric-harness/quality/test_verify_entries.py	370	pass1	AY-ER's current spelling-class ceiling off by one
+lyric-harness/quality/test_verify_entries.py	390	pass1	the second family of a semicolon list, which is the elliptical form
+lyric-harness/quality/test_verify_entries.py	406	pass1	the deepest holder(s) with one name replaced by a wrong known family
+lyric-harness/quality/test_verify_entries.py	419	pass1	the spelled holder count wrong while its named holder stays right
+lyric-harness/quality/test_verify_entries.py	423	pass1	the claimed depth moved while the actual holder remains named
+lyric-harness/quality/test_verify_entries.py	540	pass1	an absence asserted for a threshold the profile does ship
+lyric-harness/quality/test_verify_entries.py	640	pass1	no declaration here, just prose
+lyric-harness/quality/test_verify_entries.py	748	pass1-identshaped	HEAD:no-such-audit.py
+lyric-harness/quality/test_verify_entries.py	753	pass1-identshaped	no-such-revision
+lyric-harness/quality/test_verify_entries.py	765	pass1-identshaped	uncommitted.txt
+lyric-harness/quality/test_verify_entries.py	771	pass1-identshaped	uncommitted.txt
+lyric-harness/quality/test_verify_entries.py	783	pass1	truncated body
+lyric-harness/quality/test_verify_entries.py	784	pass1	missing second record
+lyric-harness/quality/test_verify_entries.py	785	pass1	malformed size
+lyric-harness/quality/test_verify_entries.py	786	pass1	extra unrequested output
+lyric-harness/quality/test_within_item.py	44	pass1	no noun with a norm
+lyric-harness/quality/test_within_item.py	45	pass1	a rhyme-bearing place
+lyric-harness/quality/test_writing_rhyme_bans.py	683	pass1	PREMISE: case pairs on one ending; none for
+lyric-harness/quality/test_writing_rhyme_bans.py	685	pass1	PREMISE: case pairs on two endings; none for
+lyric-harness/quality/test_writing_rhyme_bans.py	1025	pass1	PREMISE: the brief quotes the end word as written
+lyric-harness/quality/test_writing_rhyme_bans.py	1496	pass1-identshaped	class:CONSONANCE
+prototype/fixtures.js	27	pass1	Change the request as described, then try again.
+prototype/fixtures.js	42	pass1	Run it again on the current text.
+prototype/fixtures.js	44	pass1-identshaped	storage-failure
+prototype/fixtures.js	45	pass1-identshaped	storage-failure
+prototype/fixtures.js	47	pass1	Keep this tab open, or allow site data and try again.
+prototype/scenarios/recipe/live-editor.test.mjs	3	pass1-identshaped	node:test
+prototype/scenarios/recipe/live-editor.test.mjs	83	pass1	Choose an available part.

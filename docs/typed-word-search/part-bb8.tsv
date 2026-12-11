@@ -1,0 +1,1944 @@
+file	line	source	string
+mcp/check_live.mjs	66	pass1-identshaped	print-commit
+mcp/check_live.mjs	69	pass1-identshaped	print-commit
+mcp/check_live.mjs	99	pass1	the live server does not report a commit (expected
+mcp/check_live.mjs	103	pass1	the live server is serving
+mcp/check_live.mjs	218	pass1-identshaped	print-commit
+mcp/form_words_fixture.mjs	116	pass3-low	corpus draw seed
+mcp/form_words_fixture.mjs	147	pass1	is a function word the meter demotes
+mcp/form_words_fixture.mjs	149	pass1	sounds the same as a word in use
+mcp/form_words_fixture.mjs	173	pass1	sounds the same as a word in use
+mcp/form_words_fixture.mjs	222	pass3-low	a family of
+mcp/form_words_fixture.mjs	231	pass1	sounds the same as a word in use
+mcp/form_words_fixture.mjs	236	pass3-low	sounds the same as
+mcp/form_words_fixture.mjs	255	pass1	plain words:
+mcp/form_words_fixture.mjs	255	pass1	sounds the same as a word in use
+mcp/form_words_fixture.mjs	270	pass1	stressed second of two syllables
+mcp/form_words_fixture.mjs	281	pass1	a syllabic rhyme of
+mcp/form_words_fixture.mjs	304	pass1	in both vowels
+mcp/form_words_fixture.mjs	381	pass1	a lift in the onset class
+mcp/joined_line_fixture.mjs	80	pass3-low	corpus draw seed
+mcp/joined_line_fixture.mjs	126	pass1	drawn words without two stressed readings
+mcp/kitchen_fixture.mjs	45	pass3-low	corpus draw seed
+mcp/kitchen_fixture.mjs	149	pass1	the screen cannot place the pair
+mcp/kitchen_fixture.mjs	149	pass1	the screen finds a relation
+mcp/rhyme_answer_fixture.mjs	104	pass3-low	corpus draw seed
+mcp/statement_fixture.mjs	146	pass1	import json, sys
+mcp/statement_fixture.mjs	150	pass1	for seed in range(lo, hi):
+mcp/statement_fixture.mjs	153	pass1	except PlanRefused:
+mcp/statement_fixture.mjs	156	pass1-identshaped	found.append(seed)
+mcp/statement_fixture.mjs	159	pass1-identshaped	print(json.dumps(found))
+mcp/test.mjs	48	pass1	local transport fixture
+mcp/test.mjs	239	pass1	voice settings re-derived
+mcp/test.mjs	992	pass3-low-identshaped	x-forwarded-for
+mcp/test.mjs	1119	pass1-identshaped	spend-test-
+mcp/test.mjs	1278	pass3-low	carried for you automatically
+mcp/test.mjs	1710	pass3-low	not an array
+mcp/test.mjs	1999	pass3-low	nothing was fixed
+mcp/test.mjs	2041	pass3-low	nothing was fixed
+mcp/test.mjs	2465	pass3-low	Traceback (most recent call last)
+mcp/test.mjs	2494	pass3-low	whole-draft findings were not measured
+mcp/test.mjs	2503	pass3-low	no flag stands
+mcp/test.mjs	2505	pass3-low	findings are unknown
+mcp/test.mjs	2530	pass3-low	no flag stands
+mcp/test.mjs	2551	pass3-low	refusal, not a verdict
+mcp/test.mjs	2690	pass1	BASE INSTRUCTIONS
+mcp/test.mjs	2696	pass1	BASE INSTRUCTIONS
+mcp/test.mjs	2880	pass1	no proposer lines here
+mcp/test.mjs	2884	pass3-low	THE SONG, PERFORMANCE ORDER:
+mcp/test.mjs	3908	pass1-identshaped	a--b
+mcp/test.mjs	4613	pass1-identshaped	no-such-model
+mcp/test.mjs	4740	pass1	Folk gospel with deep delta blues and Appalachian bluegrass touches, emphasized pick and
+mcp/test.mjs	4742	pass1	fingerpicked acoustic guitar, fiddle, and brush-played snare
+mcp/test.mjs	4744	pass1	folk gospel
+mcp/test.mjs	4746	pass1	appalachian bluegrass
+mcp/test.mjs	4944	pass1	folk gospel
+mcp/test.mjs	4957	pass1	Here is your recipe.
+mcp/test.mjs	5007	pass1	Use the stock answer.
+mcp/test.mjs	5561	pass1	real local worker continuation regression suite, executed by CI
+mcp/test.mjs	5562	pass1	shared corrupt-spend assertion and isolated fault runner
+mcp/test.mjs	5564	pass1	offline run ledger regressions (stale and moved-past continuations)
+mcp/test.mjs	5566	pass1	offline shared spending admission regressions
+mcp/test.mjs	5567	pass1	offline worker lifecycle regressions
+mcp/test.mjs	5568	pass1	offline durable Library reader job regressions
+mcp/test.mjs	5570	pass1	offline shared-load, retry and store cleanup regressions
+mcp/test.mjs	5571	pass1	offline Library search store, engine and route regressions
+mcp/test.mjs	5573	pass1	replays the Worker search goldens against a built store (library-parity.yml)
+mcp/test.mjs	5574	pass1	offline gzip storage and rollback regressions
+mcp/test.mjs	5576	pass1	offline bounded reader-store maintenance and quiescent usage regressions
+mcp/test.mjs	5578	pass1	offline Library viewer route, cookie, isolation and limit regressions
+mcp/test.mjs	5580	pass1	offline Library selection-export store, route and limit regressions
+mcp/test.mjs	5582	pass1	replays the Worker export goldens against a built export store (library-parity.yml)
+mcp/test.mjs	5583	pass1	shared offline Library export test fixtures
+mcp/test.mjs	5585	pass1	offline Library corpus-package route, range, limit and stream-guard regressions
+mcp/test.mjs	5586	pass1	offline signed Library reader route and scheduler regressions
+mcp/test.mjs	5589	pass1	offline lookup-does-not-queue-behind-a-grade regression
+mcp/test.mjs	5590	pass1	offline lyric state and SDK regressions
+mcp/test.mjs	5591	pass1	offline chat lifetime and signed continuation regressions
+mcp/test.mjs	5592	pass1	offline real battery transport regressions
+mcp/test.mjs	5594	pass1	offline recorded checkpoint replay fixture consumed only by tests
+mcp/test.mjs	5595	pass1	offline authenticated recovery archive regressions
+mcp/test.mjs	5596	pass1	offline bounded battery journal and admission regressions
+mcp/test.mjs	5598	pass1	offline verifier application receipt and deduplication regressions
+mcp/test.mjs	5600	pass1	localhost HTTP kitchen repair and durable receipt integration regressions
+mcp/test.mjs	5601	pass1	offline durable recovery regressions
+mcp/test.mjs	5602	pass1	offline authoritative delivery and task routing regressions
+mcp/test.mjs	5604	pass1	offline check-only chat and page regressions; CI supplies the browser and source tree
+mcp/test.mjs	5606	pass1	offline repeated-revise guard and writer-dispatch count regressions
+mcp/test.mjs	5608	pass1	localhost HTTP repeat-guard regressions on the real kitchen with a stub writer
+mcp/test.mjs	5610	pass1	localhost HTTP review-mode mandate and bound regressions on the real kitchen
+mcp/test.mjs	5612	pass1	offline authenticated evidence-binding regression suite, not a production entry point
+mcp/test.mjs	5614	pass1	offline public-session creation and replay regressions for catalog forms
+mcp/test.mjs	5616	pass1	offline writing checks and revision regressions for catalog declarations
+mcp/test.mjs	5618	pass1	offline recovery of catalog-form observations from pasted lyrics
+mcp/test.mjs	5619	pass1	offline connector and release contract regressions
+mcp/test.mjs	5620	pass1	offline regressions for the session short verdict
+mcp/test.mjs	5622	pass1	offline and live-harness regressions for the lexicon supplement version a run reads
+mcp/test.mjs	5623	pass1	offline public HTTP and Origin regressions
+mcp/test.mjs	5624	pass1	offline ChatGPT session adapter regressions
+mcp/test.mjs	5626	pass1	session adapter regressions that drive the real lyric harness, executed by CI
+mcp/test.mjs	5628	pass1	session adapter revise-loop regressions on the real lyric harness, executed by CI
+mcp/test.mjs	5630	pass1	session adapter parked-song continuation on the real lyric harness, executed by CI
+mcp/test.mjs	5631	pass1	offline verified CI and battery acceptance regressions
+mcp/test.mjs	5632	pass1	offline real run continuation regressions
+mcp/test.mjs	5633	pass1	real deferred provider recovery regression
+mcp/test.mjs	5634	pass1	offline portable state codec regressions
+mcp/test.mjs	5638	pass1	offline function disclosure identity, plan-to-grade and released-runtime recovery regressions
+mcp/test.mjs	5639	pass1	offline immutable runtime asset inventory regressions
+mcp/test.mjs	5641	pass1	offline lyrics creation order and task authorization regressions
+mcp/test.mjs	5643	pass1	short-line flag and revise regressions through the connector, on the real lyric harness, executed by CI
+mcp/test.mjs	5645	pass1	creation-order NEXT derivation regressions, offline and on the real lyric harness, executed by CI
+mcp/test.mjs	5647	pass1	new-song statement gate and plan statements regressions, offline and on the real lyric harness, executed by CI
+mcp/test.mjs	5648	pass1	test fixture: sweep arguments that state every new-song thing
+mcp/test.mjs	5652	pass1	test helper: the kitchen-repair fixture both kitchen tests draw and choose on the real engine
+mcp/test.mjs	5654	pass1	test helper: the four-line kitchen fixture the lyric-state and pronunciation-checkpoint tests draw and choose on the real engine
+mcp/test.mjs	5658	pass1	test helper: the drawn rhyme, meter and word-role words the catalog song-form tests set in their drafts
+mcp/test.mjs	5660	pass1	offline regressions for refusals after a screen or grade that left no receipt
+mcp/test.mjs	5662	pass1	status census: every lyric result says who acts next, as a table and on the real raw engine
+mcp/test.mjs	5664	pass1	offline table holding every session refusal to naming the call that works
+mcp/test.mjs	5666	pass1	offline regressions holding a parked rewrite to the lines that can fix it
+mcp/test.mjs	5671	pass1	offline gate: a message a connector verb can send names fields, not flags
+mcp/test.mjs	5672	pass1	offline occurrence pronunciation contract regressions
+mcp/test.mjs	5674	pass1	offline real native pronunciation continuation regressions
+mcp/test.mjs	5676	pass1	localhost fixture pronunciation checkpoint regressions
+mcp/test.mjs	5677	pass1	offline session workflow and Rich rendering regressions
+mcp/test.mjs	5679	pass1	offline duplicate-coverage-id session regressions on the real lyric harness
+mcp/test.mjs	5685	pass1	native connector regressions for the high-severity report repairs, executed by CI (test:connector:live)
+mcp/test.mjs	5690	pass1	immutable image promotion operator documentation
+mcp/test.mjs	5691	pass1	operator documentation
+mcp/test.mjs	5692	pass1	Library reader operator documentation
+mcp/test.mjs	5693	pass1	battery recovery operator documentation
+mcp/test.mjs	5985	pass1-identshaped	node:net
+mcp/test.mjs	6305	pass3-low	The engine could not answer that one. Try rephrasing?
+mcp/test.mjs	6503	pass1	the kitchen could not finish
+mcp/test.mjs	7073	pass1-identshaped	stall-before-cook
+mcp/test.mjs	7074	pass1-identshaped	stall-in-cook
+mcp/test.mjs	7077	pass1-identshaped	stall-in-cook
+mcp/test.mjs	7086	pass1-identshaped	reader-deadline-worker.py
+mcp/test.mjs	7299	pass1	a private capability name
+mcp/test.mjs	7364	pass1	an unrecognised headline
+mcp/test.mjs	7375	pass1	unrecognised headline
+mcp/test.mjs	7480	pass1-identshaped	update-ref
+mcp/test.mjs	7556	pass1-identshaped	the-shim-never-reads-this
+mcp/test.mjs	7652	pass1	a later merge lands on main
+mcp/test.mjs	7690	pass1	the qualified merge
+mcp/test.mjs	7692	pass1	a merge that landed DURING the qualification
+mcp/test.mjs	7711	pass1	what is already running
+mcp/test.mjs	7745	pass1	main moves on
+mcp/test.mjs	7751	pass1	not a commit here
+mcp/test.mjs	7806	pass1	newer than live, but not on main
+mcp/test.mjs	7819	pass1-identshaped	calls.log
+mcp/test.mjs	8014	pass1-identshaped	test-key-never-used
+mcp/test.mjs	8072	pass1-identshaped	live-lookups
+mcp/test.mjs	8289	pass1-identshaped	live-lookups
+mcp/test.mjs	8368	pass3-low	Mark the sections
+mcp/test.mjs	8509	pass1	the screen cannot place the pair
+mcp/test.mjs	8616	pass1-identshaped	live-revision
+mcp/test.mjs	8616	pass1-identshaped	live-title
+mcp/test.mjs	8768	pass1-identshaped	live-revision
+mcp/test.mjs	9143	pass3-low	THE SONG, PERFORMANCE ORDER
+mcp/test.mjs	9398	pass1-identshaped	live-title
+mcp/test.mjs	9519	pass1-identshaped	live-lookups
+mcp/test.mjs	9580	pass3-low	text: 'Each banned pair is a flag. The song is not finished while one stands.'
+mcp/test.mjs	9746	pass1-identshaped	B:kalevala-alliteration
+mcp/test.mjs	9752	pass1	the declared structure 'kalevala-alliteration' has no coordinates in this pair
+mcp/test.mjs	9831	pass1-identshaped	A:kalevala-alliteration,B:kalevala-alliteration
+mcp/test.mjs	9848	pass1-identshaped	A:vibes
+mcp/test.mjs	9852	pass3-low	not a declared structure
+mcp/test.mjs	9861	pass1-identshaped	B:kalevala-alliteration
+mcp/test.mjs	9983	pass3-low	does NOT rank
+mcp/test.mjs	10110	pass1	does not name the declared relation
+mcp/test.mjs	10163	pass1	the screen cannot place the pair
+mcp/test.mjs	10163	pass1	the screen finds a relation
+mcp/test.mjs	10369	pass1	the engine agrees with the schema
+mcp/test_battery_archive.mjs	3	pass1-identshaped	node:test
+mcp/test_battery_archive.mjs	22	pass1-identshaped	battery-seal-test-
+mcp/test_battery_archive.mjs	35	pass1-identshaped	private-request-capability
+mcp/test_battery_archive.mjs	35	pass1-identshaped	private-signed-envelope
+mcp/test_battery_archive.mjs	37	pass1	Private accepted lyric
+mcp/test_battery_archive.mjs	58	pass1-identshaped	private-title-never-publish
+mcp/test_battery_archive.mjs	63	pass1-identshaped	private-title-never-publish
+mcp/test_battery_archive.mjs	86	pass1-identshaped	private-title-never-publish
+mcp/test_battery_archive.mjs	92	pass1-identshaped	private-lyric-and-capability
+mcp/test_battery_archive.mjs	215	pass1	private unknown refusal
+mcp/test_battery_archive.mjs	220	pass1-identshaped	sealed.enc
+mcp/test_battery_archive.mjs	238	pass1	private unknown refusal
+mcp/test_battery_archive.mjs	239	pass1	Private accepted lyric
+mcp/test_battery_archive.mjs	245	pass1-identshaped	receipt.enc
+mcp/test_battery_archive.mjs	251	pass1-identshaped	private-request-capability
+mcp/test_battery_archive.mjs	252	pass1-identshaped	private-signed-envelope
+mcp/test_battery_archive.mjs	253	pass1	Private accepted lyric
+mcp/test_battery_archive.mjs	272	pass1-identshaped	receipt.enc
+mcp/test_battery_archive.mjs	275	pass1-identshaped	wrong-key
+mcp/test_battery_archive.mjs	291	pass1-identshaped	receipt.enc
+mcp/test_battery_archive.mjs	295	pass1-identshaped	external-secret
+mcp/test_battery_archive.mjs	295	pass1	not an archive input
+mcp/test_battery_archive.mjs	296	pass1-identshaped	external-secret
+mcp/test_battery_archive.mjs	305	pass1-identshaped	receipt.enc
+mcp/test_battery_archive.mjs	338	pass1-identshaped	malicious.enc
+mcp/test_battery_archive.mjs	365	pass1-identshaped	malicious-
+mcp/test_battery_archive.mjs	374	pass1-identshaped	secret-capability-never-publish
+mcp/test_battery_archive.mjs	423	pass1-identshaped	private-invalid-secret
+mcp/test_battery_archive.mjs	437	pass1	Prove archive encryption before paid work
+mcp/test_battery_archive.mjs	472	pass1-identshaped	private-reading-never-publish
+mcp/test_battery_lifecycle.mjs	21	pass1-identshaped	signed-finish
+mcp/test_battery_lifecycle.mjs	50	pass1-identshaped	signed-checkpoint
+mcp/test_battery_lifecycle.mjs	60	pass1-identshaped	battery-lifecycle-
+mcp/test_battery_lifecycle.mjs	134	pass1-identshaped	short-agent.mjs
+mcp/test_battery_lifecycle.mjs	223	pass1	upstream unavailable
+mcp/test_battery_lifecycle.mjs	319	pass1-identshaped	invalid-json
+mcp/test_battery_lifecycle.mjs	329	pass1-identshaped	invalid-json
+mcp/test_battery_lifecycle.mjs	425	pass1-identshaped	same-plan-and-loop-configuration
+mcp/test_battery_lifecycle.mjs	426	pass1-identshaped	call:fixture:make
+mcp/test_battery_lifecycle.mjs	450	pass1	Preserve the declared love song.
+mcp/test_battery_lifecycle.mjs	533	pass1-identshaped	idle-disabled
+mcp/test_battery_lifecycle.mjs	573	pass1-identshaped	idle-disabled
+mcp/test_battery_lifecycle.mjs	671	pass1	unrelated tool
+mcp/test_battery_lifecycle.mjs	677	pass1	changed task
+mcp/test_battery_lifecycle.mjs	683	pass1	changed plan
+mcp/test_battery_lifecycle.mjs	689	pass1	changed journal
+mcp/test_battery_lifecycle.mjs	695	pass1	different checkpoint
+mcp/test_battery_lifecycle.mjs	701	pass1	different input draft
+mcp/test_battery_lifecycle.mjs	713	pass1	unconsumed replay
+mcp/test_battery_lifecycle.mjs	719	pass1	duplicate paid proposal
+mcp/test_battery_lifecycle.mjs	725	pass1	attempt without completion
+mcp/test_battery_lifecycle.mjs	732	pass1	declined answer
+mcp/test_battery_lifecycle.mjs	745	pass1	changed accepted start
+mcp/test_battery_lifecycle.mjs	751	pass1	unmatched question
+mcp/test_battery_lifecycle.mjs	763	pass1	unrelated final draft
+mcp/test_battery_lifecycle.mjs	769	pass1	duplicate receipt
+mcp/test_battery_lifecycle.mjs	782	pass3-low	checkpoint cannot resume
+mcp/test_battery_lifecycle.mjs	788	pass1	Write a different song.
+mcp/test_battery_lifecycle.mjs	791	pass1	changed task
+mcp/test_battery_lifecycle.mjs	791	pass1	despite new valid delivery hash
+mcp/test_battery_lifecycle.mjs	827	pass1	invented checkpoint
+mcp/test_battery_lifecycle.mjs	838	pass1	older answer
+mcp/test_battery_lifecycle.mjs	842	pass1	older answer
+mcp/test_battery_lifecycle.mjs	1003	pass1	stale accepted draft
+mcp/test_battery_lifecycle.mjs	1006	pass1	stale replay input
+mcp/test_battery_lifecycle.mjs	1017	pass1-identshaped	missing-inventory
+mcp/test_battery_lifecycle.mjs	1017	pass1-identshaped	refused-not-run
+mcp/test_battery_lifecycle.mjs	1022	pass1-identshaped	refused-not-run
+mcp/test_battery_lifecycle.mjs	1025	pass3-low	checkpoint cannot resume
+mcp/test_battery_lifecycle.mjs	1059	pass1-identshaped	missing-inventory
+mcp/test_battery_lifecycle.mjs	1369	pass1	accepted before the pending proposal
+mcp/test_battery_lifecycle.mjs	1424	pass1	blank delivery
+mcp/test_battery_lifecycle.mjs	1426	pass1	earlier success followed by unfinished result
+mcp/test_battery_lifecycle.mjs	1442	pass1	changed final draft under old receipt
+mcp/test_battery_lifecycle.mjs	1564	pass1	interrupted after work
+mcp/test_battery_repairs.mjs	2	pass1-identshaped	node:test
+mcp/test_battery_repairs.mjs	8	pass1	A verified new line
+mcp/test_battery_repairs.mjs	62	pass1	A verified new line
+mcp/test_battery_repairs.mjs	71	pass1	malformed native receipt
+mcp/test_battery_repairs.mjs	73	pass1-identshaped	malformed-journal
+mcp/test_battery_repairs.mjs	74	pass1	altered after verification
+mcp/test_battery_repairs.mjs	79	pass1	A verified new line
+mcp/test_battery_repairs.mjs	97	pass1-identshaped	interview-one
+mcp/test_battery_repairs.mjs	103	pass1	Actual answer
+mcp/test_battery_repairs.mjs	106	pass1	fixed a measured finding
+mcp/test_battery_repairs.mjs	117	pass1	No authenticated kitchen inventory
+mcp/test_battery_storage.mjs	5	pass1-identshaped	node:test
+mcp/test_battery_storage.mjs	45	pass1-identshaped	battery-storage-
+mcp/test_battery_storage.mjs	99	pass1	retained lyric history
+mcp/test_battery_storage.mjs	101	pass1	The original lyric
+mcp/test_battery_storage.mjs	101	pass1	The retained lyric
+mcp/test_battery_storage.mjs	157	pass1	The retained lyric
+mcp/test_battery_storage.mjs	204	pass1-identshaped	existing-records-a.txt
+mcp/test_battery_storage.mjs	207	pass1-identshaped	existing-records-b.txt
+mcp/test_battery_storage.mjs	237	pass1-identshaped	prior-transcript.txt
+mcp/test_brief_gate.mjs	11	pass1-identshaped	node:test
+mcp/test_brief_gate.mjs	189	pass1-identshaped	brief-gate-ledger-
+mcp/test_brief_gate.mjs	191	pass3-low-identshaped	brief-ledger.json
+mcp/test_brief_gate.mjs	272	pass1-identshaped	not-used-the-call-is-refused-first
+mcp/test_brief_gate.mjs	315	pass1-identshaped	brief-gate-
+mcp/test_brief_gate.mjs	344	pass3-low-identshaped	brief-ledger.json
+mcp/test_brief_gate.mjs	365	pass1-identshaped	brief-gate-bad-
+mcp/test_brief_gate.mjs	366	pass3-low-identshaped	brief-ledger.json
+mcp/test_brief_gate.mjs	386	pass1-identshaped	brief-gate-sessions-
+mcp/test_brief_gate.mjs	430	pass1	cat!
+mcp/test_brief_gate.mjs	433	pass1-identshaped	SUN...
+mcp/test_brief_gate.mjs	433	pass1	cat!
+mcp/test_brief_gate.mjs	446	pass1	import json,sys
+mcp/test_brief_gate.mjs	706	pass1-identshaped	brief-gate-wire-
+mcp/test_brief_gate.mjs	810	pass3-low	Grade this draft
+mcp/test_brief_gate.mjs	858	pass1-identshaped	brief-gate-left-
+mcp/test_brief_gate.mjs	926	pass1-identshaped	grade-next
+mcp/test_brief_gate.mjs	967	pass1-identshaped	grade-site
+mcp/test_brief_gate.mjs	1002	pass1-identshaped	grade-wording
+mcp/test_brief_gate.mjs	1057	pass1-identshaped	brief-gate-receipt
+mcp/test_brief_gate.mjs	1099	pass1-identshaped	brief-gate-surface-
+mcp/test_brief_gate.mjs	1162	pass1-identshaped	brief-gate-chat-fixture-secret
+mcp/test_brief_gate.mjs	1178	pass1-identshaped	brief-gate-chat-
+mcp/test_brief_gate.mjs	1181	pass1-identshaped	brief-gate-chat
+mcp/test_brief_gate.mjs	1222	pass1-identshaped	brief-gate-resume-
+mcp/test_brief_ledger.mjs	15	pass1-identshaped	node:test
+mcp/test_brief_ledger.mjs	28	pass1-identshaped	brief-ledger-
+mcp/test_brief_ledger.mjs	131	pass3-low-identshaped	brief-ledger.json
+mcp/test_brief_ledger.mjs	138	pass1-identshaped	run-a
+mcp/test_brief_ledger.mjs	158	pass1-identshaped	run-a
+mcp/test_brief_ledger.mjs	288	pass1-identshaped	wire-one
+mcp/test_brief_ledger.mjs	289	pass1-identshaped	wire-one
+mcp/test_brief_ledger.mjs	290	pass1-identshaped	wire-forged
+mcp/test_brief_ledger.mjs	302	pass1-identshaped	wire-plain
+mcp/test_brief_ledger.mjs	493	pass3-low-identshaped	brief-ledger.json
+mcp/test_brief_ledger.mjs	499	pass1-identshaped	bad.key
+mcp/test_brief_ledger.mjs	580	pass1-identshaped	u.json
+mcp/test_brief_ledger.mjs	589	pass1-identshaped	wire-a
+mcp/test_brief_ledger.mjs	602	pass1-identshaped	wire-a
+mcp/test_brief_ledger.mjs	616	pass1	lb edit
+mcp/test_brief_ledger.mjs	660	pass1	edge fresh
+mcp/test_brief_ledger.mjs	709	pass1	wh edit
+mcp/test_brief_ledger.mjs	752	pass1	ta edit
+mcp/test_brief_ledger.mjs	790	pass1	ev edit
+mcp/test_brief_ledger.mjs	908	pass1	fc edit
+mcp/test_brief_ledger.mjs	924	pass1	fc fix
+mcp/test_brief_ledger.mjs	994	pass1-identshaped	pk-mine
+mcp/test_brief_ledger.mjs	996	pass1-identshaped	pk-mine
+mcp/test_brief_ledger.mjs	1002	pass1-identshaped	pk-state
+mcp/test_brief_ledger.mjs	1005	pass1-identshaped	pk-state
+mcp/test_brief_ledger.mjs	1006	pass1	pk edit
+mcp/test_brief_ledger.mjs	1017	pass1-identshaped	rt-victim
+mcp/test_brief_ledger.mjs	1018	pass1-identshaped	rt-victim
+mcp/test_brief_ledger.mjs	1019	pass1-identshaped	rt-big
+mcp/test_brief_ledger.mjs	1047	pass1-identshaped	dup-wire
+mcp/test_brief_ledger.mjs	1055	pass1	dup other
+mcp/test_brief_ledger.mjs	1060	pass1	dup edit
+mcp/test_brief_ledger.mjs	1084	pass1	lr edit
+mcp/test_brief_ledger.mjs	1092	pass1	lr fixes
+mcp/test_catalog_form_creation.mjs	7	pass1-identshaped	node:test
+mcp/test_catalog_form_creation.mjs	30	pass1-identshaped	creation-catalog-
+mcp/test_catalog_form_creation.mjs	145	pass1	PREMISE: the drawn rhyming screen pair was refused:
+mcp/test_catalog_form_creation.mjs	232	pass1	from quality import relations as R; print(list(R.REGISTRY).index(
+mcp/test_catalog_form_creation.mjs	326	pass3-low-identshaped	gathered-end-words
+mcp/test_catalog_form_creation.mjs	327	pass1	zero four
+mcp/test_catalog_form_creation.mjs	335	pass3-low-identshaped	positioned-ending-identity
+mcp/test_catalog_form_creation.mjs	350	pass3-low-identshaped	alliterative-long-line
+mcp/test_catalog_form_creation.mjs	522	pass3-low-identshaped	verse-chorus-bridge
+mcp/test_catalog_form_creation.mjs	603	pass3-low-identshaped	table-grace-sung
+mcp/test_catalog_form_creation.mjs	713	pass1	four six
+mcp/test_catalog_form_creation.mjs	783	pass3-low-identshaped	long-metre-lm
+mcp/test_catalog_form_creation.mjs	916	pass3-low-identshaped	hip-hop-verse-hook
+mcp/test_catalog_form_creation.mjs	978	pass3-low-identshaped	short-metre-double-smd
+mcp/test_catalog_form_creation.mjs	1077	pass1-identshaped	letter-count
+mcp/test_catalog_form_creation.mjs	1090	pass1-identshaped	letter-count
+mcp/test_catalog_form_creation.mjs	1225	pass1	schema:perfect rhyme
+mcp/test_catalog_form_creation.mjs	1426	pass1	schema:internal rhyme
+mcp/test_catalog_form_creation.mjs	1587	pass3-low-identshaped	byr-a-thoddaid
+mcp/test_catalog_form_creation.mjs	1589	pass1	two two two two two two two
+mcp/test_catalog_form_creation.mjs	1773	pass3-low-identshaped	section-text-return
+mcp/test_catalog_form_creation.mjs	1818	pass1	one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen
+mcp/test_catalog_form_creation.mjs	1841	pass3-low-identshaped	hip-hop-verse-hook
+mcp/test_catalog_form_creation.mjs	1852	pass3-low-identshaped	edm-build-drop
+mcp/test_catalog_form_creation.mjs	2237	pass3-low	relative sung syllable counts
+mcp/test_catalog_form_creation.mjs	2250	pass3-low-identshaped	part-song-victorian
+mcp/test_catalog_form_creation.mjs	2470	pass3-low	a b c
+mcp/test_catalog_form_creation.mjs	2470	pass1	a d e
+mcp/test_catalog_form_creation.mjs	2470	pass3-low	d e f
+mcp/test_catalog_form_creation.mjs	2470	pass1	g h j
+mcp/test_catalog_form_creation.mjs	2488	pass3-low-identshaped	recurring-stanza-meter
+mcp/test_catalog_form_creation.mjs	2512	pass3-low	a b c
+mcp/test_catalog_form_creation.mjs	2512	pass1	a b d
+mcp/test_catalog_form_creation.mjs	2637	pass3-low-identshaped	da-capo-aria
+mcp/test_catalog_form_creation.mjs	2774	pass3-low-identshaped	section-score-order
+mcp/test_catalog_form_creation.mjs	2831	pass3-low	two three four
+mcp/test_catalog_form_creation.mjs	2832	pass1	one four five
+mcp/test_catalog_form_creation.mjs	2842	pass3-low-identshaped	english-epode-contrast
+mcp/test_catalog_form_creation.mjs	2851	pass3-low-identshaped	english-epode-contrast
+mcp/test_catalog_form_creation.mjs	2855	pass3-low-identshaped	lined-out-hymn
+mcp/test_catalog_form_creation.mjs	3066	pass1	one two three four five six ten eight nine
+mcp/test_catalog_form_creation.mjs	3067	pass1	one two three four five six twelve eight nine
+mcp/test_catalog_form_creation.mjs	3197	pass3-low	one two three four five six
+mcp/test_catalog_form_creation.mjs	3372	pass3-low-identshaped	declared-textual-function
+mcp/test_catalog_form_creation.mjs	3378	pass1	test reviewer
+mcp/test_catalog_form_creation.mjs	3394	pass3-low-identshaped	declared-textual-function
+mcp/test_catalog_form_creation.mjs	3406	pass3-low-identshaped	declared-textual-function
+mcp/test_catalog_form_creation.mjs	3407	pass3-low	attributed editorial reading
+mcp/test_catalog_form_creation.mjs	3458	pass3-low-identshaped	declared-textual-function
+mcp/test_catalog_form_creation.mjs	3464	pass1	test reviewer
+mcp/test_catalog_form_creation.mjs	3478	pass3-low-identshaped	declared-textual-function
+mcp/test_catalog_form_creation.mjs	3546	pass3-low-identshaped	regular-anapestic-line
+mcp/test_catalog_form_creation.mjs	3556	pass3-low-identshaped	declared-textual-function
+mcp/test_catalog_form_creation.mjs	3564	pass1	test reviewer
+mcp/test_catalog_form_creation.mjs	3571	pass1	of the of the
+mcp/test_catalog_form_creation.mjs	3577	pass3-low-identshaped	regular-anapestic-line
+mcp/test_catalog_form_creation.mjs	3583	pass3-low-identshaped	declared-textual-function
+mcp/test_catalog_form_creation.mjs	3709	pass3-low	settings tried planned seeds
+mcp/test_chat_production.mjs	2	pass1-identshaped	node:test
+mcp/test_chat_production.mjs	8	pass1-identshaped	node:events
+mcp/test_chat_production.mjs	182	pass1	The exact original creative brief.
+mcp/test_chat_production.mjs	286	pass1	actual native verifier finding
+mcp/test_chat_production.mjs	295	pass1	exact worker input
+mcp/test_chat_production.mjs	307	pass1	Native verifier result.
+mcp/test_chat_production.mjs	309	pass1	exact signed checkpoint wire
+mcp/test_chat_production.mjs	391	pass1-identshaped	report-fixture
+mcp/test_chat_production.mjs	464	pass1-identshaped	chat-recovery-export-
+mcp/test_chat_production.mjs	525	pass1	bytes; durable receipt
+mcp/test_chat_production.mjs	525	pass1	bytes; exact export
+mcp/test_chat_production.mjs	570	pass3-low	THE COMMITTED DOCUMENT
+mcp/test_chat_production.mjs	573	pass1-identshaped	chat-lyric-context-
+mcp/test_chat_production.mjs	984	pass1	Finished and fully verified: changed words
+mcp/test_chat_production.mjs	1018	pass1	Change every line.
+mcp/test_chat_production.mjs	1048	pass1	The revision failed.
+mcp/test_chat_production.mjs	1064	pass1	KITCHEN: the proposer failed
+mcp/test_chat_production.mjs	1114	pass1-identshaped	unique-plan
+mcp/test_chat_production.mjs	1143	pass1	only plan
+mcp/test_chat_production.mjs	1143	pass1-identshaped	unique-plan
+mcp/test_chat_production.mjs	1401	pass1	a changed word, sent as one text
+mcp/test_chat_production.mjs	1402	pass1	a changed word, sent as rows
+mcp/test_chat_production.mjs	1404	pass3-low	two lines swapped
+mcp/test_chat_production.mjs	1409	pass1	a line repeated
+mcp/test_chat_production.mjs	1410	pass1	a line left out
+mcp/test_chat_production.mjs	1501	pass1	Check the new version.
+mcp/test_chat_production.mjs	1524	pass1-identshaped	carried-state
+mcp/test_chat_production.mjs	1621	pass1-identshaped	chat-capacity-
+mcp/test_chat_production.mjs	1748	pass3-low-identshaped	chat-writer-model
+mcp/test_chat_production.mjs	1759	pass3-low	async function uiCheckAI
+mcp/test_chat_production.mjs	1771	pass3-low-identshaped	chat-writer-model
+mcp/test_chat_production.mjs	1775	pass1-identshaped	gone-model
+mcp/test_chat_production.mjs	1790	pass3-low-identshaped	chat-writer-model
+mcp/test_chat_production.mjs	1839	pass1	Please work on these lyrics
+mcp/test_chat_production.mjs	1876	pass1	Write a new love song
+mcp/test_chat_production.mjs	1940	pass1	Fully finished, with different words
+mcp/test_chat_production.mjs	1960	pass1-identshaped	current-live-run
+mcp/test_chat_production.mjs	2110	pass1-identshaped	offline-semantic-contract-test-key
+mcp/test_chat_production.mjs	2186	pass3-low	The lyric engine changed since this conversation's last reply, so the conversation cannot continue. Your lines are safe: the conversation shows them with this message. To check them again, use the Copy lyrics button there, start a new conversation, and paste the lines in.
+mcp/test_chat_production.mjs	2188	pass3-low	The lyric engine changed since this conversation's last reply, so the conversation cannot continue. This conversation has no saved lines, so there is nothing to copy over. Start a new conversation and ask again.
+mcp/test_chat_production.mjs	2252	pass1-identshaped	offline-held-run-recovery-key
+mcp/test_chat_production.mjs	2402	pass1	Use the stock answer.
+mcp/test_chat_production.mjs	2459	pass1	A haunting bluegrass recipe.
+mcp/test_chat_production.mjs	2540	pass1-identshaped	not-a-real-state
+mcp/test_chat_production.mjs	2572	pass1	Every family.
+mcp/test_chat_production.mjs	2652	pass1	hushed intimate
+mcp/test_chat_production.mjs	2740	pass1-identshaped	chat-continuation-
+mcp/test_chat_production.mjs	2833	pass1	fixture provider rejected the turn
+mcp/test_chat_production.mjs	2842	pass1	continued safely after the error
+mcp/test_chat_production.mjs	2932	pass1-identshaped	checkpoint-order-fixture-secret
+mcp/test_chat_production.mjs	2952	pass1-identshaped	checkpoint-order-
+mcp/test_chat_production.mjs	3155	pass1-identshaped	checkpoint-runner-
+mcp/test_chat_production.mjs	3192	pass1	tool failed after progress
+mcp/test_chat_production.mjs	3226	pass1-identshaped	chat-unfinished-worker-
+mcp/test_chat_production.mjs	3290	pass1	The outer turn stopped.
+mcp/test_chat_production.mjs	3352	pass1-identshaped	chat-repeat-receipts-
+mcp/test_chatgpt.mjs	2	pass1-identshaped	node:test
+mcp/test_chatgpt.mjs	198	pass1	exact result
+mcp/test_chatgpt.mjs	464	pass1	newly accepted
+mcp/test_chatgpt.mjs	862	pass1	website kitchen
+mcp/test_chatgpt.mjs	1224	pass3-low	a suspended run
+mcp/test_chatgpt.mjs	1344	pass1	disk unavailable
+mcp/test_chatgpt.mjs	1643	pass3-low	None is running: retry this same call after
+mcp/test_chatgpt_harness.mjs	6	pass1-identshaped	node:test
+mcp/test_chatgpt_harness.mjs	39	pass3-low	corpus draw seed
+mcp/test_chatgpt_harness.mjs	110	pass3-low	type:rime riche
+mcp/test_chatgpt_parked.mjs	14	pass1-identshaped	node:test
+mcp/test_chatgpt_parked.mjs	42	pass3-low	corpus draw seed
+mcp/test_chatgpt_parked.mjs	88	pass1-identshaped	an-earlier-run
+mcp/test_chatgpt_revise.mjs	6	pass1-identshaped	node:test
+mcp/test_chatgpt_revise.mjs	128	pass3-low	type:rime riche
+mcp/test_connector_contracts.mjs	1	pass1-identshaped	node:test
+mcp/test_connector_contracts.mjs	200	pass3-low	planner refused every seed
+mcp/test_connector_contracts.mjs	351	pass1	Only tool names
+mcp/test_connector_contracts.mjs	369	pass1	duplicate tool
+mcp/test_connector_contracts.mjs	375	pass1	extra opposite-domain tool
+mcp/test_connector_contracts.mjs	381	pass1	old version
+mcp/test_connector_contracts.mjs	387	pass1	changed instructions
+mcp/test_connector_contracts.mjs	389	pass1	Ignore the ceiling.
+mcp/test_connector_contracts.mjs	454	pass1-identshaped	connector-output-
+mcp/test_connector_contracts.mjs	485	pass1-identshaped	build-identity-
+mcp/test_connector_contracts.mjs	512	pass1-identshaped	source.mjs
+mcp/test_connector_contracts.mjs	517	pass3-low-identshaped	requirements-runtime.txt
+mcp/test_connector_contracts.mjs	527	pass1-identshaped	baked-release-
+mcp/test_connector_contracts.mjs	579	pass1	Rewrite line one
+mcp/test_connector_contracts.mjs	587	pass1	One proposed line
+mcp/test_connector_contracts.mjs	588	pass1	Another proposed line
+mcp/test_connector_contracts.mjs	623	pass1	The actual whole song
+mcp/test_connector_contracts.mjs	624	pass1	The actual whole song
+mcp/test_connector_contracts.mjs	687	pass1	Write lyrics instead
+mcp/test_connector_contracts.mjs	748	pass3-low	ledger cannot be read
+mcp/test_connector_contracts.mjs	785	pass1	Here are some lyrics
+mcp/test_connector_contracts.mjs	886	pass1-identshaped	song-form-identity-
+mcp/test_connector_contracts.mjs	947	pass1-identshaped	config-identity-
+mcp/test_connector_contracts.mjs	950	pass3-low-identshaped	production-config.json
+mcp/test_connector_contracts.mjs	1274	pass3-low	no draft where the grade's record holds them (a session, the website chat).
+mcp/test_connector_contracts.mjs	1285	pass1	are taken from the record (after a revise of that draft, the song as the revise left it,
+mcp/test_connector_contracts.mjs	1286	pass1	its accepted fixes included); a draft sent with the call must be that exact draft, unchanged.
+mcp/test_connector_contracts.mjs	1287	pass3-low	One call runs
+mcp/test_connector_contracts.mjs	1303	pass1	the report was reworded
+mcp/test_connector_contracts.mjs	1305	pass3-low	no seed kept
+mcp/test_connector_contracts.mjs	1335	pass1	counts: four swept, all planned
+mcp/test_connector_contracts.mjs	1388	pass3-low	no seed kept
+mcp/test_connector_http.mjs	2	pass1-identshaped	node:test
+mcp/test_connector_http.mjs	6	pass1-identshaped	node:net
+mcp/test_connector_http.mjs	78	pass1-identshaped	connector-http-
+mcp/test_connector_http.mjs	201	pass1	event: message
+mcp/test_connector_http.mjs	246	pass3-low-identshaped	access-control-allow-origin
+mcp/test_connector_http.mjs	251	pass3-low-identshaped	access-control-allow-origin
+mcp/test_connector_http.mjs	489	pass1-identshaped	connector-reader-shutdown-
+mcp/test_connector_http.mjs	492	pass1-identshaped	http-shutdown-fixture
+mcp/test_connector_http.mjs	493	pass1-identshaped	shutdown-reader-viewer
+mcp/test_connector_http.mjs	524	pass1-identshaped	fixture-python.mjs
+mcp/test_connector_http.mjs	525	pass1-identshaped	worker-pid
+mcp/test_connector_http.mjs	526	pass1-identshaped	worker-acks.jsonl
+mcp/test_connector_http.mjs	577	pass1-identshaped	shutdown-fixture
+mcp/test_connector_http.mjs	614	pass1-identshaped	shutdown-once
+mcp/test_connector_http.mjs	666	pass1-identshaped	shutdown-evidence-
+mcp/test_connector_http.mjs	676	pass1	SIGTERM exited in
+mcp/test_connector_http.mjs	676	pass1	persisted evidence record(s).
+mcp/test_connector_http.mjs	693	pass1-identshaped	connector-http-
+mcp/test_connector_http.mjs	695	pass1	not a directory
+mcp/test_connector_http.mjs	764	pass1-identshaped	connector-http-
+mcp/test_connector_http.mjs	895	pass1-identshaped	connector-http-
+mcp/test_connector_http.mjs	918	pass1	blues rock garage fuzz delta acoustic bright warm dark fast slow old new dry wet loud
+mcp/test_connector_http.mjs	1005	pass1-identshaped	connector-http-
+mcp/test_connector_http.mjs	1149	pass1-identshaped	connector-http-
+mcp/test_connector_http.mjs	1151	pass1-identshaped	python-plan-dies.sh
+mcp/test_connector_http.mjs	1152	pass1-identshaped	plan-dies
+mcp/test_connector_http.mjs	1153	pass1-identshaped	verbs.log
+mcp/test_continuation_audit.mjs	3	pass1-identshaped	node:test
+mcp/test_continuation_audit.mjs	88	pass3-low	corpus draw seed
+mcp/test_continuation_audit.mjs	198	pass1	test: the first dictionary reading
+mcp/test_continuation_audit.mjs	203	pass1	no answer was asked for
+mcp/test_continuation_audit.mjs	222	pass1-identshaped	class:CONSONANCE
+mcp/test_continuation_audit.mjs	293	pass1-identshaped	new-question
+mcp/test_continuation_audit.mjs	302	pass1-identshaped	new-question
+mcp/test_continuation_audit.mjs	313	pass1	earlier answer failed
+mcp/test_continuation_audit.mjs	326	pass1-identshaped	other-pivot
+mcp/test_continuation_audit.mjs	328	pass1	same attempt index, different question
+mcp/test_continuation_audit.mjs	341	pass1-identshaped	new-question
+mcp/test_continuation_audit.mjs	343	pass1	new answer verified
+mcp/test_creation_attempts.mjs	6	pass1-identshaped	node:test
+mcp/test_creation_next.mjs	12	pass1-identshaped	node:test
+mcp/test_creation_next.mjs	61	pass3-low	corpus draw seed
+mcp/test_creation_next.mjs	264	pass1	Rewrite line one
+mcp/test_creation_next.mjs	268	pass1-identshaped	carried-state
+mcp/test_creation_next.mjs	269	pass1-identshaped	carried-checkpoint
+mcp/test_creation_next.mjs	278	pass1-identshaped	carried-checkpoint
+mcp/test_creation_next.mjs	319	pass1-identshaped	carried-checkpoint
+mcp/test_creation_next.mjs	388	pass3-low	melody: the sweep's melody unchanged
+mcp/test_creation_next.mjs	514	pass1	refusals followed and admitted
+mcp/test_creation_next.mjs	534	pass3-low	and the complete
+mcp/test_creation_next.mjs	570	pass1-identshaped	carried-state
+mcp/test_creation_next.mjs	573	pass1-identshaped	carried-state
+mcp/test_creation_next.mjs	576	pass1-identshaped	carried-state
+mcp/test_creation_next.mjs	939	pass1-identshaped	edit-respelled-
+mcp/test_creation_next.mjs	1284	pass1	Error: z
+mcp/test_creation_next.mjs	1284	pass1	REFUSED by the connector: x
+mcp/test_creation_next.mjs	1358	pass1-identshaped	carried-state
+mcp/test_creation_next.mjs	1396	pass1	refusals followed and admitted
+mcp/test_creation_next.mjs	1534	pass3-low	Start independent work
+mcp/test_creation_next.mjs	1572	pass1	held runs named nothing;
+mcp/test_creation_next.mjs	1572	pass1	refusals followed and admitted;
+mcp/test_creation_next.mjs	1675	pass1	raw sentence
+mcp/test_creation_next.mjs	1678	pass3-low	the rendered song
+mcp/test_creation_next.mjs	1739	pass1	raw sentence
+mcp/test_creation_next.mjs	1742	pass3-low	the plan report
+mcp/test_creation_next.mjs	1806	pass1-identshaped	carried-state
+mcp/test_creation_next.mjs	1824	pass1-identshaped	carried-state
+mcp/test_creation_next.mjs	1839	pass1-identshaped	mandate:x
+mcp/test_creation_next.mjs	1989	pass1-identshaped	creation-next-
+mcp/test_creation_next.mjs	2090	pass1-identshaped	plan-lineage-
+mcp/test_creation_next.mjs	2266	pass3-low	The planner's reason:
+mcp/test_creation_next.mjs	2269	pass1	these counts fit no section pattern the planner builds
+mcp/test_creation_next.mjs	2374	pass1	Error: REFUSED: something else
+mcp/test_creation_next.mjs	2498	pass1-identshaped	plan-changed-
+mcp/test_deferred_continuation.mjs	92	pass3-low	corpus draw seed
+mcp/test_deferred_continuation.mjs	147	pass3-low	is rejected for
+mcp/test_flag_free_messages.mjs	16	pass1-identshaped	node:test
+mcp/test_flag_free_messages.mjs	94	pass1	the connector sends this flag only to the verbs that take it
+mcp/test_flag_free_messages.mjs	95	pass1	the connector's schema types the field, so the harness never gets this value
+mcp/test_flag_free_messages.mjs	97	pass1	one entry in the list of known flags of the unknown-flag refusal; the connector sends no flag it does not know
+mcp/test_flag_free_messages.mjs	98	pass1	a usage line, printed for a malformed command line the connector never builds
+mcp/test_flag_free_messages.mjs	106	pass3-low	plan --lines takes an integer
+mcp/test_flag_free_messages.mjs	108	pass3-low	plan takes --seed OR --sweep
+mcp/test_flag_free_messages.mjs	115	pass3-low	plan --seed and --lines take integers
+mcp/test_flag_free_messages.mjs	117	pass3-low	re-derives the plan from --seed
+mcp/test_flag_free_messages.mjs	121	pass3-low	declare a different shape by declaring a different plan
+mcp/test_flag_free_messages.mjs	127	pass3-low	finish --seed and --lines take integers
+mcp/test_flag_free_messages.mjs	129	pass3-low	declare a group's kind with --group-types
+mcp/test_flag_free_messages.mjs	138	pass3-low	was declared and no --blueprint was
+mcp/test_flag_free_messages.mjs	154	pass3-low	hand in --cliques alone
+mcp/test_flag_free_messages.mjs	190	pass3-low	declare one --lexicon-supplement
+mcp/test_flag_free_messages.mjs	202	pass3-low	this runner has no flag
+mcp/test_flag_free_messages.mjs	242	pass3-low	was handed in with no groups to annotate
+mcp/test_flag_free_messages.mjs	254	pass3-low	a group is numbered by its place in
+mcp/test_flag_free_messages.mjs	261	pass3-low	was handed in beside
+mcp/test_flag_free_messages.mjs	296	pass3-low	so the registry is not searched song-wide
+mcp/test_flag_free_messages.mjs	303	pass3-low	so the registry is not searched song-wide
+mcp/test_flag_free_messages.mjs	310	pass3-low	is the rhyme-bearing subset as LINE INDICES
+mcp/test_flag_free_messages.mjs	325	pass3-low	declare a reading that has that place
+mcp/test_flag_free_messages.mjs	485	pass1	the usage of --blueprint is wrong
+mcp/test_flag_free_messages.mjs	541	pass1-identshaped	flag-free-
+mcp/test_flag_free_messages.mjs	543	pass1-identshaped	planted.py
+mcp/test_flag_free_messages.mjs	547	pass1	def main():
+mcp/test_flag_free_messages.mjs	549	pass1	print('the body')
+mcp/test_flag_free_messages.mjs	551	pass1	print('the else')
+mcp/test_flag_free_messages.mjs	553	pass1	print('recover only')
+mcp/test_flag_free_messages.mjs	572	pass1	recover only
+mcp/test_flag_free_messages.mjs	590	pass3-low	repair candidate menus are generated when a writer question
+mcp/test_flag_free_messages.mjs	601	pass1	Placeholder line one
+mcp/test_flag_free_messages.mjs	601	pass1	Placeholder line two
+mcp/test_flag_free_messages.mjs	630	pass1-identshaped	a--b
+mcp/test_flag_free_messages.mjs	644	pass3-low	not a phrase
+mcp/test_function_disclosure_identity.mjs	5	pass1-identshaped	node:test
+mcp/test_function_disclosure_identity.mjs	162	pass1	Changed disclosure
+mcp/test_function_disclosure_identity.mjs	237	pass1-identshaped	function-disclosure-local-test-key
+mcp/test_function_disclosure_identity.mjs	253	pass1-identshaped	disclosure-session-
+mcp/test_function_disclosure_identity.mjs	361	pass1-identshaped	stale-within-runtime
+mcp/test_gemini_proposer.py	107	pass1-identshaped	stub-model
+mcp/test_gemini_proposer.py	113	pass1	BRIEF TWO
+mcp/test_gemini_proposer.py	142	pass1-identshaped	from-gemini-model
+mcp/test_gemini_proposer.py	289	pass1	no usage
+mcp/test_gemini_proposer.py	313	pass1	wrong root
+mcp/test_gemini_proposer.py	326	pass1	invalid protocol
+mcp/test_gemini_proposer.py	378	pass1	date policy
+mcp/test_gemini_proposer.py	407	pass1	declared width
+mcp/test_gemini_proposer.py	488	pass1	Name or service not known
+mcp/test_gemini_proposer.py	488	pass1-identshaped	URLError(socket.gaierror)
+mcp/test_gemini_proposer.py	489	pass1	ConnectionRefusedError raised directly
+mcp/test_gemini_proposer.py	490	pass1	Temporary failure in name resolution
+mcp/test_gemini_proposer.py	528	pass1	after the refusal
+mcp/test_gemini_proposer.py	534	pass1	refused once
+mcp/test_gemini_proposer.py	546	pass1	unreadable JSON
+mcp/test_gemini_proposer.py	550	pass1	bad feedback
+mcp/test_gemini_proposer.py	551	pass1	missing finish
+mcp/test_gemini_proposer.py	552	pass1	unknown finish
+mcp/test_gemini_proposer.py	553	pass1	non-text part
+mcp/test_gemini_proposer.py	554	pass1	bad thought flag
+mcp/test_gemini_proposer.py	555	pass1	thought text excluded
+mcp/test_high_report.mjs	2	pass1-identshaped	node:test
+mcp/test_high_report.mjs	316	pass1	import json
+mcp/test_high_report.mjs	318	pass1	def refused(r):
+mcp/test_high_report.mjs	321	pass1	except PlanRefused as e:
+mcp/test_high_report.mjs	322	pass1	return str(e)
+mcp/test_high_report.mjs	385	pass1	import json
+mcp/test_high_report.mjs	769	pass1-identshaped	A:perfect-rhyme
+mcp/test_high_report.mjs	789	pass1	rhyming heads
+mcp/test_high_report.mjs	805	pass1-identshaped	type:no-such-name
+mcp/test_high_report.mjs	812	pass1-identshaped	A:no-such-row
+mcp/test_high_report.mjs	859	pass1-identshaped	revise:
+mcp/test_high_report.mjs	1097	pass1	placeholder row one
+mcp/test_high_report.mjs	1097	pass1	placeholder row three
+mcp/test_high_report.mjs	1097	pass1	placeholder row two
+mcp/test_high_report.mjs	1135	pass1	placeholder row
+mcp/test_job_store.mjs	8	pass1-identshaped	node:events
+mcp/test_job_store.mjs	10	pass1-identshaped	node:test
+mcp/test_job_store.mjs	26	pass1-identshaped	lyrics-job-
+mcp/test_job_store.mjs	79	pass1-identshaped	fixture-build
+mcp/test_job_store.mjs	79	pass1-identshaped	fixture-source
+mcp/test_job_store.mjs	85	pass1	missing message
+mcp/test_job_store.mjs	128	pass1-identshaped	fixture-secret
+mcp/test_job_store.mjs	129	pass1	already accepted line
+mcp/test_job_store.mjs	132	pass1	already accepted line
+mcp/test_job_store.mjs	132	pass1-identshaped	fixture-secret
+mcp/test_job_store.mjs	143	pass1-identshaped	fixture-secret
+mcp/test_job_store.mjs	173	pass1-identshaped	fixture-secret
+mcp/test_job_store.mjs	317	pass3-low-identshaped	chat-secret.key
+mcp/test_job_store.mjs	345	pass1	not a directory
+mcp/test_job_store.mjs	346	pass1	cannot persist this response
+mcp/test_job_store.mjs	389	pass1-identshaped	test-commit
+mcp/test_job_store.mjs	390	pass1-identshaped	private-secret
+mcp/test_job_store.mjs	394	pass1-identshaped	test-commit
+mcp/test_job_store.mjs	395	pass1-identshaped	different-secret
+mcp/test_job_store.mjs	401	pass1-identshaped	private-secret
+mcp/test_job_store.mjs	551	pass1-identshaped	fixture-secret
+mcp/test_job_store.mjs	553	pass1-identshaped	paid.json
+mcp/test_job_store.mjs	561	pass1-identshaped	provider-dispatched
+mcp/test_job_store.mjs	571	pass1-identshaped	provider-dispatched
+mcp/test_job_store.mjs	611	pass1-identshaped	test-commit
+mcp/test_job_store.mjs	616	pass1-identshaped	set-after-boot
+mcp/test_job_store.mjs	892	pass1	worker words
+mcp/test_job_store.mjs	898	pass1	finished tool words
+mcp/test_job_store.mjs	899	pass1	finished tool words
+mcp/test_kitchen_repairs.mjs	5	pass1-identshaped	node:events
+mcp/test_kitchen_repairs.mjs	30	pass1-identshaped	kitchen-repair-http-
+mcp/test_kitchen_repairs.mjs	59	pass1-identshaped	offline-kitchen-repair-fixture
+mcp/test_kitchen_repairs.mjs	72	pass1-identshaped	offline-kitchen-repair-fixture
+mcp/test_kitchen_repairs.mjs	172	pass1	changed after delivery
+mcp/test_lexicon_basis.mjs	12	pass1-identshaped	node:test
+mcp/test_lexicon_basis.mjs	56	pass3-low	corpus draw seed
+mcp/test_lexicon_basis.mjs	359	pass3-low	type:rime riche
+mcp/test_lexicon_basis.mjs	370	pass1-identshaped	lexicon-basis
+mcp/test_lexicon_basis.mjs	562	pass1-identshaped	lexicon-types
+mcp/test_lexicon_basis.mjs	582	pass1	no schemas
+mcp/test_lexicon_basis.mjs	586	pass3-low	corpus draw seed
+mcp/test_library_corpus.mjs	7	pass1-identshaped	node:events
+mcp/test_library_corpus.mjs	13	pass1-identshaped	node:test
+mcp/test_library_corpus.mjs	30	pass1-identshaped	library-corpus-
+mcp/test_library_corpus.mjs	36	pass3-low-identshaped	codex-musica-library-
+mcp/test_library_corpus.mjs	50	pass3-low-identshaped	package-manifest.json
+mcp/test_library_corpus.mjs	129	pass3-low-identshaped	if-none-match
+mcp/test_library_corpus.mjs	437	pass1-identshaped	library-corpus-plan-
+mcp/test_library_exports.mjs	10	pass1-identshaped	node:test
+mcp/test_library_exports.mjs	24	pass1-identshaped	library-exports-
+mcp/test_library_exports.mjs	157	pass1-identshaped	not-an-id
+mcp/test_library_exports.mjs	167	pass1-identshaped	one-address
+mcp/test_library_exports.mjs	248	pass3-low-identshaped	export-units.json
+mcp/test_library_exports.mjs	262	pass3-low-identshaped	export-store.json
+mcp/test_library_exports_parity.mjs	25	pass1-identshaped	exports.json
+mcp/test_library_fixtures.mjs	10	pass1	The whole original source.
+mcp/test_library_search.mjs	14	pass1-identshaped	node:test
+mcp/test_library_search.mjs	113	pass1-identshaped	library-search-
+mcp/test_library_search.mjs	337	pass3-low-identshaped	If-None-Match
+mcp/test_library_search.mjs	433	pass1-identshaped	x-test-ip
+mcp/test_library_search.mjs	435	pass1-identshaped	x-test-ip
+mcp/test_library_search.mjs	454	pass1-identshaped	node:net
+mcp/test_library_search.mjs	459	pass1-identshaped	library-lazy-
+mcp/test_library_search.mjs	511	pass1-identshaped	library-lazy-missing-
+mcp/test_library_search.mjs	537	pass1-identshaped	library-lazy-corpus-
+mcp/test_library_search.mjs	543	pass3-low-identshaped	codex-musica-library-
+mcp/test_library_search.mjs	560	pass3-low-identshaped	package-manifest.json
+mcp/test_library_search.mjs	620	pass1-identshaped	library-retry-
+mcp/test_library_search_parity.mjs	75	pass1-identshaped	queries.json
+mcp/test_library_search_parity.mjs	78	pass1-identshaped	search.jsonl.gz
+mcp/test_library_search_parity.mjs	80	pass1	the search golden count differs from queries.json
+mcp/test_library_search_parity.mjs	91	pass1	no longer holds its search string
+mcp/test_library_store_loader.mjs	1	pass1-identshaped	node:test
+mcp/test_library_store_loader.mjs	63	pass1-identshaped	bad.zip
+mcp/test_library_viewer_routes.mjs	9	pass1-identshaped	node:test
+mcp/test_library_viewer_routes.mjs	53	pass1-identshaped	library-viewer-
+mcp/test_library_viewer_routes.mjs	100	pass1-identshaped	x-test-ip
+mcp/test_library_viewer_routes.mjs	113	pass1-identshaped	library-test
+mcp/test_library_viewer_routes.mjs	129	pass1-identshaped	x-test-ip
+mcp/test_library_viewer_routes.mjs	145	pass1-identshaped	x-test-ip
+mcp/test_library_viewer_routes.mjs	169	pass1-identshaped	site-viewer
+mcp/test_library_viewer_routes.mjs	186	pass1-identshaped	library-test
+mcp/test_library_viewer_routes.mjs	231	pass1-identshaped	same-key
+mcp/test_library_viewer_routes.mjs	233	pass1-identshaped	same-key
+mcp/test_library_viewer_routes.mjs	245	pass1-identshaped	queue-ip-
+mcp/test_library_viewer_routes.mjs	246	pass1-identshaped	queue-overflow
+mcp/test_library_viewer_routes.mjs	257	pass1-identshaped	before-recount
+mcp/test_library_viewer_routes.mjs	260	pass1-identshaped	during-recount
+mcp/test_library_viewer_routes.mjs	267	pass1-identshaped	during-recount
+mcp/test_library_viewer_routes.mjs	279	pass1-identshaped	repeat-cancel
+mcp/test_library_viewer_routes.mjs	296	pass1-identshaped	cancel-before-change
+mcp/test_library_viewer_routes.mjs	304	pass1-identshaped	resume-after-change
+mcp/test_library_viewer_routes.mjs	319	pass1-identshaped	repeat-delete
+mcp/test_library_viewer_routes.mjs	340	pass1-identshaped	local-evidence
+mcp/test_library_viewer_routes.mjs	433	pass1-identshaped	shared-nat
+mcp/test_library_viewer_routes.mjs	523	pass1-identshaped	ip-flood
+mcp/test_library_viewer_routes.mjs	538	pass1-identshaped	ip-other
+mcp/test_library_viewer_routes.mjs	677	pass1-identshaped	site-viewer
+mcp/test_library_viewer_routes.mjs	680	pass1-identshaped	site-viewer
+mcp/test_library_viewer_routes.mjs	684	pass1-identshaped	site-viewer
+mcp/test_library_viewer_routes.mjs	693	pass1-identshaped	passing-through
+mcp/test_library_viewer_routes.mjs	695	pass1-identshaped	passing-through
+mcp/test_library_viewer_routes.mjs	698	pass1-identshaped	someone-else
+mcp/test_library_viewer_routes.mjs	699	pass1-identshaped	passing-through
+mcp/test_library_viewer_routes.mjs	720	pass1-identshaped	site-viewer
+mcp/test_library_viewer_routes.mjs	746	pass1-identshaped	site-viewer
+mcp/test_library_viewer_routes.mjs	757	pass1-identshaped	library-analysis-export-
+mcp/test_library_viewer_routes.mjs	890	pass1-identshaped	fp-other
+mcp/test_lookup_queue.mjs	5	pass1-identshaped	node:test
+mcp/test_lookup_queue.mjs	11	pass1-identshaped	lookup-queue-
+mcp/test_loop_redesign.mjs	11	pass1-identshaped	node:test
+mcp/test_loop_redesign.mjs	38	pass3-low	corpus draw seed
+mcp/test_loop_redesign.mjs	181	pass3-low	the same end word
+mcp/test_loop_redesign.mjs	183	pass1	the screen does not list the pair
+mcp/test_loop_redesign.mjs	185	pass1	the screen finds it rhyming
+mcp/test_loop_redesign.mjs	368	pass1	original worker error
+mcp/test_lyric_state.mjs	7	pass1-identshaped	node:events
+mcp/test_lyric_state.mjs	65	pass1-identshaped	client-A
+mcp/test_lyric_state.mjs	66	pass1-identshaped	client-B
+mcp/test_lyric_state.mjs	386	pass1-identshaped	offline-state-fixture
+mcp/test_lyric_workflow.mjs	2	pass1-identshaped	node:test
+mcp/test_lyric_workflow.mjs	394	pass1-identshaped	original-state
+mcp/test_lyric_workflow.mjs	395	pass1-identshaped	original-checkpoint
+mcp/test_lyric_workflow.mjs	396	pass1-identshaped	original-state
+mcp/test_lyric_workflow.mjs	424	pass1-identshaped	host-checkpoint
+mcp/test_lyric_workflow.mjs	425	pass1-identshaped	host-run
+mcp/test_lyric_workflow.mjs	453	pass1	Recovery forbids answers and execution fields.
+mcp/test_lyric_workflow.mjs	492	pass1-identshaped	host-checkpoint
+mcp/test_lyric_workflow.mjs	493	pass1-identshaped	host-run
+mcp/test_lyric_workflow.mjs	497	pass1-identshaped	host-checkpoint
+mcp/test_lyric_workflow.mjs	501	pass1-identshaped	host-checkpoint
+mcp/test_lyric_workflow.mjs	505	pass1-identshaped	host-state
+mcp/test_lyric_workflow.mjs	506	pass1-identshaped	host-state
+mcp/test_lyric_workflow.mjs	635	pass1	writer: test reading
+mcp/test_lyric_workflow.mjs	748	pass1	writer: test
+mcp/test_lyric_workflow.mjs	853	pass1	bare certification
+mcp/test_lyric_workflow.mjs	854	pass1	certified disagrees
+mcp/test_lyric_workflow.mjs	855	pass1	no reading basis
+mcp/test_lyric_workflow.mjs	857	pass1	forged reading basis
+mcp/test_lyric_workflow.mjs	967	pass1	writer: test
+mcp/test_lyric_workflow.mjs	1004	pass1-identshaped	schema:consonance
+mcp/test_lyric_workflow.mjs	1166	pass1-identshaped	schema:anadiplosis
+mcp/test_lyrics_evidence_binding.mjs	3	pass1-identshaped	node:test
+mcp/test_lyrics_evidence_binding.mjs	7	pass1-identshaped	node:events
+mcp/test_lyrics_evidence_binding.mjs	35	pass1	SETUP rhyme groups head VERSE CHORUS SECTION BROKEN inline not a header extra sung lyric
+mcp/test_lyrics_evidence_binding.mjs	75	pass1	sectioned Unicode repeated words
+mcp/test_lyrics_evidence_binding.mjs	127	pass1-identshaped	http-result-request
+mcp/test_lyrics_evidence_binding.mjs	245	pass1	extra sung lyric
+mcp/test_meter_admission.mjs	20	pass1-identshaped	node:test
+mcp/test_meter_admission.mjs	300	pass1	admission fixture
+mcp/test_meter_admission.mjs	326	pass1	a a a a a a a
+mcp/test_meter_admission.mjs	327	pass1	a a a a a a
+mcp/test_meter_admission.mjs	333	pass1	the only sung line
+mcp/test_meter_admission.mjs	536	pass1	line at cap
+mcp/test_meter_admission.mjs	538	pass1	line over cap
+mcp/test_meter_admission.mjs	549	pass1	rows at cap
+mcp/test_meter_admission.mjs	560	pass1	request at cap
+mcp/test_meter_admission.mjs	566	pass1	blueprint past the request total
+mcp/test_meter_admission.mjs	568	pass1	request over
+mcp/test_meter_admission.mjs	577	pass1	a blueprint of long lines past the request total
+mcp/test_meter_admission.mjs	600	pass1	the only sung line
+mcp/test_meter_admission.mjs	813	pass3-low	a second line
+mcp/test_meter_admission.mjs	866	pass3-low	a second line
+mcp/test_meter_admission.mjs	1314	pass1	a line no draft holds
+mcp/test_meter_admission.mjs	1446	pass1-identshaped	admission-test
+mcp/test_meter_admission.mjs	1461	pass1-identshaped	admission-test-replay
+mcp/test_p2_role_admission.mjs	4	pass1-identshaped	node:test
+mcp/test_p2_role_admission.mjs	154	pass1	malformed number
+mcp/test_paid_budget.mjs	2	pass1-identshaped	node:test
+mcp/test_paid_budget.mjs	67	pass1-identshaped	lyric-budget-
+mcp/test_paid_budget.mjs	68	pass1-identshaped	paid.json
+mcp/test_paid_budget.mjs	93	pass1-identshaped	lyric-budget-
+mcp/test_paid_budget.mjs	95	pass1-identshaped	paid.json
+mcp/test_paid_budget.mjs	285	pass1-identshaped	lyric-budget-
+mcp/test_paid_budget.mjs	287	pass1-identshaped	paid.json
+mcp/test_paid_budget.mjs	313	pass1-identshaped	lyric-budget-invalid-
+mcp/test_paid_budget.mjs	315	pass1-identshaped	paid.json
+mcp/test_paid_budget.mjs	335	pass1-identshaped	lyric-budget-file-
+mcp/test_paid_budget.mjs	337	pass1-identshaped	paid.json
+mcp/test_paid_budget.mjs	347	pass1-identshaped	linked.json
+mcp/test_parked_lines.mjs	5	pass1-identshaped	node:test
+mcp/test_prompt_provenance.mjs	74	pass1-identshaped	node:test
+mcp/test_prompt_provenance.mjs	145	pass1	raw engine (stdio)
+mcp/test_prompt_provenance.mjs	148	pass1	website chat's server
+mcp/test_prompt_provenance.mjs	160	pass1-identshaped	USER-SUPPLIED-BRIEF-SENTINEL
+mcp/test_prompt_provenance.mjs	162	pass1	no task
+mcp/test_prompt_provenance.mjs	163	pass1	recipe, browse
+mcp/test_prompt_provenance.mjs	164	pass1	recipe, create
+mcp/test_prompt_provenance.mjs	165	pass1	recipe, create, with a hop budget
+mcp/test_prompt_provenance.mjs	166	pass1	lyrics, empty transcript
+mcp/test_prompt_provenance.mjs	168	pass1	lyrics, page context with a brief
+mcp/test_prompt_provenance.mjs	177	pass1	lyrics, edit (review)
+mcp/test_prompt_provenance.mjs	182	pass1	uncertain proposal
+mcp/test_prompt_provenance.mjs	183	pass1	resumable run
+mcp/test_prompt_provenance.mjs	222	pass1	website chat's server
+mcp/test_prompt_provenance.mjs	234	pass1	chat system instruction (
+mcp/test_prompt_provenance.mjs	343	pass1	garage rock fuzz
+mcp/test_prompt_provenance.mjs	344	pass1	worn bitter struggling
+mcp/test_prompt_provenance.mjs	345	pass1	nylon gut
+mcp/test_prompt_provenance.mjs	347	pass1	verse,chorus,bridge,outro
+mcp/test_prompt_provenance.mjs	353	pass1	writer: record means the disc
+mcp/test_prompt_provenance.mjs	355	pass1-identshaped	A:pararhyme,B:skothending
+mcp/test_prompt_provenance.mjs	356	pass3-low	type:rime riche
+mcp/test_prompt_provenance.mjs	402	pass1-identshaped	pending-removal
+mcp/test_prompt_provenance.mjs	450	pass1	is not declared as a
+mcp/test_prompt_provenance.mjs	462	pass1	is not declared as a value of
+mcp/test_prompt_provenance.mjs	467	pass1-identshaped	field-or-value
+mcp/test_prompt_provenance.mjs	469	pass1-identshaped	pending-removal
+mcp/test_prompt_provenance.mjs	470	pass1-identshaped	quoted-check
+mcp/test_prompt_provenance.mjs	496	pass1-identshaped	field-or-value
+mcp/test_prompt_provenance.mjs	507	pass1-identshaped	pending-removal
+mcp/test_prompt_provenance.mjs	513	pass1-identshaped	quoted-check
+mcp/test_prompt_provenance.mjs	534	pass1	chat system
+mcp/test_prompt_provenance.mjs	610	pass1	raw engine (stdio)
+mcp/test_prompt_provenance.mjs	612	pass1	website chat's server
+mcp/test_prompt_provenance.mjs	672	pass1	Reviewed prefaces:
+mcp/test_prompt_provenance.mjs	677	pass1-identshaped	pending-removal
+mcp/test_prompt_provenance.mjs	701	pass1-identshaped	Moods:
+mcp/test_prompt_provenance.mjs	724	pass1-identshaped	field-or-value
+mcp/test_prompt_provenance.mjs	734	pass1	is not declared as a key
+mcp/test_prompt_provenance.mjs	753	pass1-identshaped	field-or-value
+mcp/test_prompt_provenance.mjs	760	pass1	names a test file
+mcp/test_prompt_provenance.mjs	761	pass1	is not declared as a key
+mcp/test_prompt_provenance.mjs	762	pass1	needs field
+mcp/test_prompt_provenance.mjs	767	pass1	names no declaring source
+mcp/test_prompt_provenance.mjs	792	pass1-identshaped	field-or-value
+mcp/test_prompt_provenance.mjs	799	pass1	needs field
+mcp/test_pronunciation_checkpoint.mjs	1	pass1-identshaped	node:test
+mcp/test_pronunciation_checkpoint.mjs	6	pass1-identshaped	node:events
+mcp/test_pronunciation_checkpoint.mjs	31	pass1	test: the drawn end word
+mcp/test_pronunciation_checkpoint.mjs	37	pass1-identshaped	pronunciation-checkpoint
+mcp/test_pronunciation_checkpoint.mjs	64	pass1-identshaped	offline-numbering-fixture
+mcp/test_pronunciation_choices.mjs	1	pass1-identshaped	node:test
+mcp/test_pronunciation_choices.mjs	23	pass1	writer: the reading meant
+mcp/test_pronunciation_choices.mjs	150	pass1	test: chosen end word
+mcp/test_pronunciation_native.mjs	1	pass1-identshaped	node:test
+mcp/test_pronunciation_native.mjs	14	pass1-identshaped	pronunciation-native
+mcp/test_pronunciation_native.mjs	31	pass1	test: chosen end word
+mcp/test_pronunciation_native.mjs	84	pass1	test: explicit reading from returned options
+mcp/test_pronunciation_native.mjs	103	pass1	test: chosen end word
+mcp/test_python_bridge.mjs	3	pass1-identshaped	node:test
+mcp/test_python_bridge.mjs	58	pass1-identshaped	lyrics-bridge-test-
+mcp/test_python_bridge.mjs	64	pass1-identshaped	events.jsonl
+mcp/test_python_bridge.mjs	451	pass1-identshaped	fixture-model
+mcp/test_python_bridge.mjs	541	pass1-identshaped	file-crash
+mcp/test_python_bridge.mjs	637	pass1-identshaped	journal-gap
+mcp/test_python_bridge.mjs	640	pass1-identshaped	journal-complete
+mcp/test_python_bridge.mjs	650	pass1-identshaped	idle-respawn.mjs
+mcp/test_python_bridge.mjs	692	pass1	clock stable
+mcp/test_python_bridge.mjs	710	pass1	must not run
+mcp/test_python_bridge.mjs	739	pass1	over capacity
+mcp/test_python_bridge.mjs	783	pass1-identshaped	lyrics-real-provider-test-
+mcp/test_python_bridge.mjs	866	pass1-identshaped	lyrics-bridge-overflow-
+mcp/test_reader_client.mjs	1	pass1-identshaped	node:test
+mcp/test_reader_client.mjs	55	pass1-identshaped	reader-http-
+mcp/test_reader_client.mjs	71	pass1-identshaped	library-test
+mcp/test_reader_client.mjs	84	pass1-identshaped	viewer-one
+mcp/test_reader_client.mjs	85	pass1-identshaped	request-one
+mcp/test_reader_client.mjs	100	pass1-identshaped	library-test
+mcp/test_reader_client.mjs	168	pass1-identshaped	another-viewer
+mcp/test_reader_client.mjs	252	pass1-identshaped	cancel-first
+mcp/test_reader_client.mjs	261	pass1-identshaped	resume-first
+mcp/test_reader_client.mjs	269	pass1-identshaped	resume-first
+mcp/test_reader_client.mjs	275	pass1-identshaped	cancel-stale
+mcp/test_reader_client.mjs	284	pass1-identshaped	cancel-current
+mcp/test_reader_client.mjs	294	pass1-identshaped	delete-current
+mcp/test_reader_client.mjs	321	pass1-identshaped	reader-pinned-catalog-
+mcp/test_reader_client.mjs	390	pass1-identshaped	reader-large-catalog-
+mcp/test_reader_client.mjs	404	pass1	of a long reading,
+mcp/test_reader_client.mjs	483	pass1-identshaped	reader-shared-worker-
+mcp/test_reader_client.mjs	628	pass1-identshaped	reader-cut-
+mcp/test_reader_client.mjs	647	pass1-identshaped	before-the-cut
+mcp/test_reader_client.mjs	653	pass1-identshaped	queued-before
+mcp/test_reader_client.mjs	670	pass1-identshaped	after-the-cut
+mcp/test_reader_client.mjs	752	pass1-identshaped	reader-full-
+mcp/test_reader_client.mjs	772	pass1	c to run
+mcp/test_reader_client.mjs	775	pass1	the backoff to reach its cap
+mcp/test_reader_client.mjs	790	pass1-identshaped	reader-recount-
+mcp/test_reader_client.mjs	803	pass1	a refusal and its retry
+mcp/test_reader_client.mjs	809	pass1	c to run
+mcp/test_reader_integration.mjs	2	pass1-identshaped	node:test
+mcp/test_reader_integration.mjs	39	pass1-identshaped	reader-actual-integration-
+mcp/test_reader_integration.mjs	42	pass1-identshaped	reader-integration
+mcp/test_reader_integration.mjs	43	pass1-identshaped	installed-assets
+mcp/test_reader_integration.mjs	70	pass1-identshaped	reader-fixture
+mcp/test_reader_integration.mjs	126	pass1-identshaped	reader-fixture
+mcp/test_reader_integration.mjs	132	pass1-identshaped	reader-fixture
+mcp/test_reader_integration.mjs	145	pass1-identshaped	reader-fixture
+mcp/test_reader_integration.mjs	146	pass1-identshaped	resume-once
+mcp/test_reader_integration.mjs	150	pass1-identshaped	reader-fixture
+mcp/test_reader_integration.mjs	161	pass1-identshaped	reader-fixture
+mcp/test_reader_integration.mjs	169	pass1-identshaped	reader-fixture
+mcp/test_reader_integration.mjs	212	pass1-identshaped	reader-scheme-
+mcp/test_reader_integration.mjs	255	pass1-identshaped	same-resources
+mcp/test_reader_integration.mjs	273	pass1-identshaped	queued-before-the-scheme
+mcp/test_reader_integration.mjs	278	pass1-identshaped	viewer-two
+mcp/test_reader_integration.mjs	279	pass1-identshaped	queued-under-another-scheme
+mcp/test_reader_integration.mjs	322	pass1-identshaped	viewer-three
+mcp/test_reader_integration.mjs	323	pass1-identshaped	queued-under-this-scheme
+mcp/test_reader_job_store.mjs	6	pass1-identshaped	node:test
+mcp/test_reader_job_store.mjs	38	pass1-identshaped	snapshot-a
+mcp/test_reader_job_store.mjs	39	pass1-identshaped	revision-a
+mcp/test_reader_job_store.mjs	40	pass1-identshaped	engine-a
+mcp/test_reader_job_store.mjs	54	pass1-identshaped	reader-store-
+mcp/test_reader_job_store.mjs	59	pass1-identshaped	request-a
+mcp/test_reader_job_store.mjs	59	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	66	pass1-identshaped	evidence-a
+mcp/test_reader_job_store.mjs	105	pass1-identshaped	request-a
+mcp/test_reader_job_store.mjs	105	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	108	pass1-identshaped	viewer-b
+mcp/test_reader_job_store.mjs	109	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	116	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	117	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	120	pass1-identshaped	viewer-
+mcp/test_reader_job_store.mjs	122	pass1-identshaped	another-viewer
+mcp/test_reader_job_store.mjs	139	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	142	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	143	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	146	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	150	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	211	pass1-identshaped	before-crash
+mcp/test_reader_job_store.mjs	217	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	220	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	238	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	239	pass1-identshaped	cancel-a
+mcp/test_reader_job_store.mjs	248	pass1-identshaped	resume-a
+mcp/test_reader_job_store.mjs	248	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	252	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	253	pass1-identshaped	resume-a
+mcp/test_reader_job_store.mjs	259	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	260	pass1-identshaped	resume-a
+mcp/test_reader_job_store.mjs	310	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	332	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	349	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	368	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	369	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	382	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	396	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	399	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	401	pass1-identshaped	new-analysis
+mcp/test_reader_job_store.mjs	401	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	402	pass1-identshaped	delete-a
+mcp/test_reader_job_store.mjs	402	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	403	pass1-identshaped	delete-a
+mcp/test_reader_job_store.mjs	403	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	404	pass1-identshaped	new-analysis
+mcp/test_reader_job_store.mjs	404	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	415	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	421	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	452	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	459	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	462	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	464	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	476	pass1-identshaped	viewer-
+mcp/test_reader_job_store.mjs	500	pass1-identshaped	viewer-b
+mcp/test_reader_job_store.mjs	514	pass3-low-identshaped	store-format.json
+mcp/test_reader_job_store.mjs	587	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	610	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	658	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	662	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	672	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	689	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	710	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	712	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	765	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	799	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	882	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	906	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	908	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	910	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	916	pass1-identshaped	after-restart
+mcp/test_reader_job_store.mjs	916	pass1-identshaped	viewer-b
+mcp/test_reader_job_store.mjs	920	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	927	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	928	pass1-identshaped	after-delete
+mcp/test_reader_job_store.mjs	928	pass1-identshaped	viewer-b
+mcp/test_reader_job_store.mjs	981	pass1-identshaped	viewer-b
+mcp/test_reader_job_store.mjs	999	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1024	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1026	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1064	pass1	waiting job paused
+mcp/test_reader_job_store.mjs	1069	pass1-identshaped	after-expiry
+mcp/test_reader_job_store.mjs	1069	pass1-identshaped	viewer-c
+mcp/test_reader_job_store.mjs	1073	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1077	pass1	refused growth
+mcp/test_reader_job_store.mjs	1112	pass1-identshaped	after-pause
+mcp/test_reader_job_store.mjs	1112	pass1-identshaped	viewer-c
+mcp/test_reader_job_store.mjs	1129	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1130	pass1-identshaped	viewer-c
+mcp/test_reader_job_store.mjs	1161	pass1-identshaped	grown-
+mcp/test_reader_job_store.mjs	1173	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1200	pass1-identshaped	grown-
+mcp/test_reader_job_store.mjs	1207	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1225	pass1	refused lease
+mcp/test_reader_job_store.mjs	1235	pass1	tenth lease
+mcp/test_reader_job_store.mjs	1248	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1253	pass1-identshaped	viewer-b
+mcp/test_reader_job_store.mjs	1256	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1258	pass1-identshaped	viewer-c
+mcp/test_reader_job_store.mjs	1277	pass1	head refused
+mcp/test_reader_job_store.mjs	1293	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1297	pass1-identshaped	viewer-b
+mcp/test_reader_job_store.mjs	1306	pass1	over quota
+mcp/test_reader_job_store.mjs	1374	pass1	Fixture performance choice
+mcp/test_reader_job_store.mjs	1375	pass1	Fixture performance choice
+mcp/test_reader_job_store.mjs	1456	pass1	Caller provenance
+mcp/test_reader_job_store.mjs	1486	pass1	Caller choice
+mcp/test_reader_job_store.mjs	1560	pass1-identshaped	reader-default-pronunciations-test-secret
+mcp/test_reader_job_store.mjs	1561	pass1-identshaped	reader-default-test
+mcp/test_reader_job_store.mjs	1606	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1607	pass1-identshaped	create-defaults
+mcp/test_reader_job_store.mjs	1642	pass1-identshaped	resume-defaults
+mcp/test_reader_job_store.mjs	1667	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1668	pass1-identshaped	scheme-a
+mcp/test_reader_job_store.mjs	1683	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1689	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1714	pass1-identshaped	cancel-
+mcp/test_reader_job_store.mjs	1714	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1721	pass1-identshaped	cancel-
+mcp/test_reader_job_store.mjs	1730	pass1-identshaped	cancel-
+mcp/test_reader_job_store.mjs	1733	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1739	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1745	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1753	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1764	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1773	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1774	pass1-identshaped	cancel-
+mcp/test_reader_job_store.mjs	1799	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1814	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1821	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1854	pass1-identshaped	one-more
+mcp/test_reader_job_store.mjs	1854	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1865	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1878	pass1-identshaped	cancel-
+mcp/test_reader_job_store.mjs	1878	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1881	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1887	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1897	pass1	A job keeps at most
+mcp/test_reader_job_store.mjs	1897	pass1	control receipts
+mcp/test_reader_job_store.mjs	1898	pass1	most recent control keys
+mcp/test_reader_job_store.mjs	1906	pass1-identshaped	cancel-
+mcp/test_reader_job_store.mjs	1909	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1914	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1925	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1929	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1933	pass1-identshaped	cancel-
+mcp/test_reader_job_store.mjs	1934	pass1-identshaped	cancel-
+mcp/test_reader_job_store.mjs	1935	pass1-identshaped	cancel-
+mcp/test_reader_job_store.mjs	1937	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1950	pass1-identshaped	cancel-
+mcp/test_reader_job_store.mjs	1950	pass1-identshaped	viewer-a
+mcp/test_reader_job_store.mjs	1953	pass1-identshaped	cancel-old
+mcp/test_reader_job_store.mjs	1960	pass1-identshaped	cancel-
+mcp/test_reader_job_store.mjs	1962	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	26	pass1-identshaped	node:test
+mcp/test_reader_store_bounds.mjs	44	pass1-identshaped	reader-bounds-
+mcp/test_reader_store_bounds.mjs	51	pass3-low-identshaped	store-format.json
+mcp/test_reader_store_bounds.mjs	58	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	120	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	124	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	133	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	135	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	136	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	153	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	155	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	159	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	167	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	174	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	185	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	196	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	198	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	199	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	208	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	212	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	216	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	224	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	226	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	227	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	260	pass1-identshaped	viewer-z
+mcp/test_reader_store_bounds.mjs	263	pass1-identshaped	viewer-z
+mcp/test_reader_store_bounds.mjs	265	pass1-identshaped	viewer-y
+mcp/test_reader_store_bounds.mjs	274	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	275	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	276	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	282	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	295	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	302	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	303	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	304	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	305	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	321	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	324	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	330	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	344	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	346	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	353	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	372	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	378	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	403	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	419	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	426	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	445	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	447	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	460	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	488	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	492	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	518	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	546	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	559	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	565	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	600	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	601	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	605	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	613	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	620	pass1-identshaped	viewer-g
+mcp/test_reader_store_bounds.mjs	621	pass1-identshaped	viewer-g
+mcp/test_reader_store_bounds.mjs	625	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	682	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	701	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	717	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	749	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	750	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	752	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	754	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	765	pass1-identshaped	viewer-a
+mcp/test_reader_store_bounds.mjs	773	pass1-identshaped	viewer-b
+mcp/test_reader_store_bounds.mjs	778	pass1-identshaped	viewer-c
+mcp/test_reader_store_bounds.mjs	780	pass1-identshaped	viewer-c
+mcp/test_reader_store_gzip.mjs	9	pass1-identshaped	node:test
+mcp/test_reader_store_gzip.mjs	24	pass1	repeated evidence
+mcp/test_reader_store_gzip.mjs	26	pass3-low-identshaped	store-format.json
+mcp/test_reader_store_gzip.mjs	28	pass1-identshaped	reader-gzip-
+mcp/test_reader_store_gzip.mjs	138	pass1-identshaped	cross-writer
+mcp/test_reader_store_gzip.mjs	378	pass1-identshaped	reader-actual-integration-
+mcp/test_reader_store_gzip.mjs	381	pass1-identshaped	reader-integration
+mcp/test_reader_store_gzip.mjs	382	pass1-identshaped	installed-assets
+mcp/test_reader_store_gzip.mjs	409	pass1-identshaped	reader-fixture
+mcp/test_reader_store_gzip.mjs	465	pass1-identshaped	reader-fixture
+mcp/test_reader_store_gzip.mjs	471	pass1-identshaped	reader-fixture
+mcp/test_reader_store_gzip.mjs	492	pass1-identshaped	reader-fixture
+mcp/test_reader_store_gzip.mjs	493	pass1-identshaped	resume-once
+mcp/test_reader_store_gzip.mjs	497	pass1-identshaped	reader-fixture
+mcp/test_reader_store_gzip.mjs	508	pass1-identshaped	reader-fixture
+mcp/test_reader_store_gzip.mjs	516	pass1-identshaped	reader-fixture
+mcp/test_reader_store_gzip.mjs	549	pass1-identshaped	reader-fhcrc-
+mcp/test_reader_store_gzip.mjs	637	pass1	optional-header fixtures agree across Node and the unchanged Python worker
+mcp/test_refusal_promise.mjs	11	pass1-identshaped	node:test
+mcp/test_refusal_promise.mjs	281	pass3-low	send one of the two
+mcp/test_refusal_promise.mjs	342	pass1	these counts fit no section pattern the planner builds
+mcp/test_refusal_promise.mjs	440	pass3-low	send this same call again without
+mcp/test_refusal_promise.mjs	461	pass3-low	send one exact draft representation
+mcp/test_refusal_promise.mjs	474	pass3-low	Send this same call again
+mcp/test_refusal_promise.mjs	494	pass3-low	Send this same call again
+mcp/test_refusal_promise.mjs	523	pass3-low	send this call again without a draft
+mcp/test_refusal_promise.mjs	571	pass1	client.js: a key differs from the recorded run
+mcp/test_refusal_promise.mjs	589	pass1	client.js: state or checkpoint with no recorded run
+mcp/test_refusal_promise.mjs	666	pass3-low	Send a smaller request
+mcp/test_refusal_promise.mjs	675	pass1	Request intent exceeds the durable wire-byte limit
+mcp/test_refusal_promise.mjs	892	pass3-low	Retry this same call
+mcp/test_refusal_promise.mjs	911	pass3-low	Retry this same call
+mcp/test_refusal_promise.mjs	925	pass3-low	Job persistence unavailable
+mcp/test_refusal_promise.mjs	930	pass1	disk full
+mcp/test_refusal_promise.mjs	1055	pass3-low	Retry this same call later
+mcp/test_refusal_promise.mjs	1065	pass3-low	Send a smaller request
+mcp/test_refusal_promise.mjs	1130	pass3-low	Start independent work
+mcp/test_refusal_promise.mjs	1133	pass3-low	REFUSED by the connector
+mcp/test_refusal_promise.mjs	1140	pass3-low	REFUSED by the connector
+mcp/test_refusal_promise.mjs	1154	pass3-low	REFUSED by the connector
+mcp/test_refusal_promise.mjs	1162	pass3-low	REFUSED by the connector
+mcp/test_refusal_promise.mjs	1169	pass3-low	REFUSED by the connector
+mcp/test_release_gates.mjs	2	pass1-identshaped	node:test
+mcp/test_release_gates.mjs	44	pass1-identshaped	reclaim-lyrics-runner-space.sh
+mcp/test_release_gates.mjs	59	pass1-identshaped	qualification-backstop.yml
+mcp/test_release_gates.mjs	62	pass1-identshaped	dispatch-after-ci:
+mcp/test_release_gates.mjs	172	pass3-low-identshaped	production-qualification.yml
+mcp/test_release_gates.mjs	175	pass1-identshaped	deploy-after-dispatch:
+mcp/test_release_gates.mjs	192	pass1-identshaped	continue-on-error
+mcp/test_release_gates.mjs	193	pass1-identshaped	jobs:
+mcp/test_release_gates.mjs	283	pass1-identshaped	deploy-connector.yml
+mcp/test_release_gates.mjs	286	pass1	id: evidence
+mcp/test_release_gates.mjs	309	pass1-identshaped	deploy-evidence-
+mcp/test_release_gates.mjs	312	pass1-identshaped	answers.json
+mcp/test_release_gates.mjs	314	pass1-identshaped	stub.mjs
+mcp/test_release_gates.mjs	575	pass1-identshaped	deploy-connector.yml
+mcp/test_release_gates.mjs	651	pass1	The operation was aborted due to timeout
+mcp/test_release_gates.mjs	830	pass1-identshaped	remote-recovery-test-
+mcp/test_release_gates.mjs	836	pass1-identshaped	private-fixture-signature
+mcp/test_release_gates.mjs	837	pass1-identshaped	intent.json
+mcp/test_release_gates.mjs	849	pass1-identshaped	remote.enc
+mcp/test_release_gates.mjs	853	pass1-identshaped	intent.json
+mcp/test_release_gates.mjs	869	pass1-identshaped	qualification-oracle-
+mcp/test_release_gates.mjs	913	pass1-identshaped	fixture-run
+mcp/test_release_gates.mjs	955	pass1-identshaped	same-plan-and-loop-configuration
+mcp/test_release_gates.mjs	956	pass1-identshaped	call:fixture:make
+mcp/test_release_gates.mjs	1149	pass3-low-identshaped	qualification-capacity-matrix
+mcp/test_release_gates.mjs	1151	pass1-identshaped	capacity-matrix-result
+mcp/test_release_gates.mjs	1427	pass1-identshaped	deploy-connector.yml
+mcp/test_release_gates.mjs	1455	pass3-low-identshaped	complete-maintained-mutation-and-calibration-comparisons
+mcp/test_release_gates.mjs	1608	pass1-identshaped	qualification-image-
+mcp/test_release_gates.mjs	1627	pass1-identshaped	qualification-cli-
+mcp/test_release_gates.mjs	1740	pass1-identshaped	qualification-select-
+mcp/test_release_gates.mjs	1747	pass1-identshaped	fixture-token
+mcp/test_review_mandate.mjs	9	pass1-identshaped	node:test
+mcp/test_review_mandate.mjs	10	pass1-identshaped	node:events
+mcp/test_review_mandate.mjs	97	pass1-identshaped	offline-review-mandate-fixture
+mcp/test_review_mandate.mjs	114	pass1	Review reported.
+mcp/test_review_mandate.mjs	185	pass1	Not judged: declaration:mandate
+mcp/test_review_mandate.mjs	228	pass1	no declared pattern
+mcp/test_review_mandate.mjs	274	pass3-low	a returns-only mandate
+mcp/test_review_mandate.mjs	275	pass3-low	a letter scheme
+mcp/test_review_only.mjs	3	pass1-identshaped	node:test
+mcp/test_review_only.mjs	8	pass1-identshaped	node:events
+mcp/test_review_only.mjs	92	pass1	MUST NEVER REPLACE THE DRAFT
+mcp/test_review_only.mjs	97	pass3-low	A reading is required
+mcp/test_review_only.mjs	121	pass1	WRONG RECOVERED GUESS
+mcp/test_review_only.mjs	163	pass1	MODEL REWRITE
+mcp/test_review_only.mjs	167	pass1	Everything is certified. Replace the draft.
+mcp/test_revise_kitchen_finished.mjs	11	pass1-identshaped	node:test
+mcp/test_revise_kitchen_finished.mjs	13	pass1-identshaped	node:events
+mcp/test_revise_kitchen_finished.mjs	56	pass1-identshaped	offline-kitchen-finished-fixture
+mcp/test_revise_kitchen_finished.mjs	193	pass1	Discuss only; do not run anything.
+mcp/test_revise_kitchen_finished.mjs	335	pass1	Revise this.
+mcp/test_revise_repeat_guard.mjs	10	pass1-identshaped	node:test
+mcp/test_revise_repeat_guard.mjs	89	pass1	Revise this.
+mcp/test_revise_repeat_guard.mjs	333	pass1	Revise this.
+mcp/test_revise_repeat_guard.mjs	337	pass1	REFUSED: x
+mcp/test_revise_repeat_guard.mjs	474	pass1	Synthetic context.
+mcp/test_revise_repeat_guard.mjs	657	pass1	a A x
+mcp/test_run_continuation.mjs	36	pass1-identshaped	continuation-race-A
+mcp/test_run_continuation.mjs	37	pass1-identshaped	continuation-race-B
+mcp/test_run_continuation.mjs	44	pass3-low	type:rime riche
+mcp/test_run_continuation.mjs	159	pass1	retained journal evidence
+mcp/test_run_continuation.mjs	241	pass1	import json, sys
+mcp/test_run_continuation.mjs	244	pass1	def fits(plan):
+mcp/test_run_continuation.mjs	257	pass1	except PlanRefused:
+mcp/test_run_continuation.mjs	260	pass1-identshaped	print(seed)
+mcp/test_run_continuation.mjs	447	pass1	the first revise call
+mcp/test_run_continuation.mjs	477	pass1	before the batch
+mcp/test_run_continuation.mjs	526	pass3-low	after the batch
+mcp/test_run_ledger.mjs	98	pass3-low	type:rime riche
+mcp/test_run_ledger.mjs	144	pass3-low	type:rime riche
+mcp/test_run_ledger.mjs	174	pass3-low	type:rime riche
+mcp/test_run_ledger.mjs	274	pass3-low	type:rime riche
+mcp/test_run_ledger.mjs	313	pass1-identshaped	run-ledger-bad-
+mcp/test_run_ledger.mjs	316	pass3-low-identshaped	run-ledger.json
+mcp/test_run_ledger.mjs	318	pass3-low-identshaped	run-ledger.json
+mcp/test_run_ledger.mjs	338	pass3-low-identshaped	run-ledger.json
+mcp/test_run_ledger.mjs	342	pass3-low-identshaped	run-ledger.json
+mcp/test_run_ledger.mjs	349	pass3-low-identshaped	run-ledger.json
+mcp/test_run_ledger.mjs	359	pass3-low-identshaped	run-ledger.json
+mcp/test_run_ledger.mjs	361	pass1-identshaped	not-a-dir
+mcp/test_run_ledger.mjs	361	pass3-low-identshaped	run-ledger.json
+mcp/test_run_ledger.mjs	379	pass1-identshaped	run-ledger-flaky-
+mcp/test_run_ledger.mjs	380	pass3-low-identshaped	run-ledger.json
+mcp/test_run_ledger.mjs	420	pass3-low	type:rime riche
+mcp/test_run_ledger.mjs	462	pass1-identshaped	paid-wire
+mcp/test_run_ledger.mjs	467	pass1-identshaped	paid-wire
+mcp/test_run_ledger.mjs	481	pass1-identshaped	run-ledger-
+mcp/test_run_ledger.mjs	482	pass3-low-identshaped	run-ledger.json
+mcp/test_runtime_assets.mjs	1	pass1-identshaped	node:test
+mcp/test_runtime_assets.mjs	17	pass1-identshaped	runtime-proof-
+mcp/test_runtime_assets.mjs	18	pass1-identshaped	proof.json
+mcp/test_runtime_assets.mjs	62	pass1-identshaped	runtime-proof-cache-
+mcp/test_runtime_assets.mjs	63	pass1-identshaped	proof.json
+mcp/test_runtime_assets.mjs	74	pass1	stale proof
+mcp/test_runtime_assets.mjs	100	pass1-identshaped	runtime-extra-
+mcp/test_runtime_assets.mjs	103	pass1-identshaped	proof.json
+mcp/test_runtime_assets.mjs	106	pass1-identshaped	extra.txt
+mcp/test_runtime_assets.mjs	134	pass1-identshaped	runtime-reader-extra-
+mcp/test_runtime_assets.mjs	144	pass1-identshaped	undeclared-held-reading.json
+mcp/test_runtime_assets.mjs	145	pass1-identshaped	proof.json
+mcp/test_runtime_assets.mjs	198	pass1	undeclared held reader body
+mcp/test_runtime_assets.mjs	223	pass1-identshaped	runtime-root-asset-
+mcp/test_runtime_assets.mjs	224	pass1-identshaped	proof.json
+mcp/test_runtime_assets.mjs	252	pass1-identshaped	proof.json
+mcp/test_runtime_assets.mjs	429	pass1-identshaped	runtime-proof-retry-
+mcp/test_runtime_assets.mjs	430	pass1-identshaped	proof.json
+mcp/test_runtime_assets.mjs	497	pass1-identshaped	runtime-proof-race-
+mcp/test_runtime_assets.mjs	498	pass1-identshaped	proof.json
+mcp/test_runtime_assets.mjs	579	pass1	no interpreter
+mcp/test_runtime_assets.mjs	590	pass1-identshaped	runtime-proof-verdict-
+mcp/test_runtime_assets.mjs	591	pass1-identshaped	proof.json
+mcp/test_session_coverage_ids.mjs	2	pass1-identshaped	node:test
+mcp/test_session_coverage_ids.mjs	30	pass3-low	corpus draw seed
+mcp/test_session_repairs.mjs	2	pass1-identshaped	node:test
+mcp/test_session_repairs.mjs	114	pass1	a redrawn seed
+mcp/test_session_repairs.mjs	397	pass1	cold humbucker-solid-body-electric street-pulsing dreadnought-acoustic guitar
+mcp/test_session_repairs.mjs	785	pass3-low	corpus draw seed
+mcp/test_session_repairs.mjs	1596	pass1	unrelated later edit
+mcp/test_session_repairs.mjs	1597	pass1	render after it
+mcp/test_session_repairs.mjs	1617	pass1	the seeded room written
+mcp/test_session_repairs.mjs	1622	pass1	write, then the seeded room
+mcp/test_session_repairs.mjs	1744	pass1	an unrelated edit
+mcp/test_session_repairs.mjs	1797	pass1	preface, then write
+mcp/test_session_repairs.mjs	1903	pass1	render after it
+mcp/test_session_repairs.mjs	2100	pass1	second effect
+mcp/test_session_repairs.mjs	2136	pass1	clear then write
+mcp/test_session_repairs.mjs	2146	pass1	write, clear, write: the write that stands
+mcp/test_session_repairs.mjs	2209	pass1	second field in a later call
+mcp/test_session_repairs.mjs	2228	pass1	two effects, one list
+mcp/test_session_repairs.mjs	2240	pass1	the write that stands names it
+mcp/test_session_repairs.mjs	2252	pass1	after reopening
+mcp/test_session_repairs.mjs	2259	pass1	environment passed on
+mcp/test_session_repairs.mjs	2283	pass1-identshaped	re-attributed
+mcp/test_session_repairs.mjs	2290	pass1	later environment edit
+mcp/test_session_repairs.mjs	2369	pass1	old card
+mcp/test_session_repairs.mjs	2392	pass1	two effects
+mcp/test_session_repairs.mjs	2397	pass1	one effect restated
+mcp/test_session_repairs.mjs	2410	pass1	the effect that stands names it
+mcp/test_short_line.mjs	15	pass1-identshaped	node:test
+mcp/test_short_line.mjs	136	pass1	words. Group A names its word
+mcp/test_song_form_check.mjs	2	pass1-identshaped	node:test
+mcp/test_song_form_recovery.mjs	2	pass1-identshaped	node:test
+mcp/test_song_form_recovery.mjs	64	pass1	five four three two one
+mcp/test_song_form_recovery.mjs	213	pass1-identshaped	no-such-song-form
+mcp/test_song_form_recovery.mjs	235	pass3-low	a b c
+mcp/test_song_form_recovery.mjs	235	pass1	a b c (d)
+mcp/test_song_form_recovery.mjs	235	pass1	a b c d e
+mcp/test_song_form_recovery.mjs	253	pass1	x x x x
+mcp/test_song_form_recovery.mjs	253	pass1	y x z z
+mcp/test_song_form_recovery.mjs	255	pass1	x x x y
+mcp/test_song_form_recovery.mjs	257	pass1	x x z y
+mcp/test_song_form_recovery.mjs	276	pass3-low-identshaped	epode-meter-contrast
+mcp/test_song_form_recovery.mjs	321	pass3-low	a b c
+mcp/test_song_form_recovery.mjs	325	pass3-low	a b c
+mcp/test_song_form_recovery.mjs	329	pass1	a b d
+mcp/test_song_form_recovery.mjs	368	pass3-low-identshaped	byr-a-thoddaid
+mcp/test_song_form_recovery.mjs	383	pass3-low-identshaped	opening-line-span
+mcp/test_song_form_recovery.mjs	458	pass3-low-identshaped	declared-textual-function
+mcp/test_spend_store.mjs	10	pass1-identshaped	spend-bad-
+mcp/test_spend_store.mjs	30	pass1-identshaped	node:test
+mcp/test_state_codec.mjs	182	pass1	not gzip
+mcp/test_statements.mjs	14	pass1-identshaped	node:test
+mcp/test_statements.mjs	204	pass3-low	Cannot be stated yet
+mcp/test_statements.mjs	445	pass1	def planned(x):
+mcp/test_statements.mjs	447	pass1	except Exception: return None
+mcp/test_statements.mjs	610	pass3-low	given a value
+mcp/test_statements.mjs	1399	pass1-identshaped	statements-
+mcp/test_statements.mjs	1537	pass1	A new song with the form specified.
+mcp/test_statements.mjs	1555	pass1	lines, and draw the rest.
+mcp/test_statements.mjs	1618	pass1-identshaped	creation-form-
+mcp/test_statements.mjs	1761	pass3-low	A new song.
+mcp/test_statements.mjs	1867	pass3-low	this call differs in
+mcp/test_statements.mjs	1910	pass3-low	corpus draw seed
+mcp/test_status_census.mjs	16	pass1-identshaped	node:test
+mcp/test_status_census.mjs	85	pass1	a sweep that accepted a seed
+mcp/test_status_census.mjs	91	pass1	a sweep whose every seed the planner refused for the seed’s own draw
+mcp/test_status_census.mjs	95	pass3-low	planner refused every seed
+mcp/test_status_census.mjs	102	pass1	a sweep the planner refused for the request itself
+mcp/test_status_census.mjs	106	pass3-low	planner refused every seed
+mcp/test_status_census.mjs	113	pass1	a sweep in which no planned seed held every predicate
+mcp/test_status_census.mjs	117	pass3-low	no seed kept
+mcp/test_status_census.mjs	123	pass1	a sweep whose arguments were turned down
+mcp/test_status_census.mjs	130	pass1	a word-check with no banned pair
+mcp/test_status_census.mjs	136	pass1	a word-check that names a banned pair
+mcp/test_status_census.mjs	142	pass1	a word-check that was refused
+mcp/test_status_census.mjs	155	pass1	a plan the planner refused
+mcp/test_status_census.mjs	161	pass1	a plan refused for the request itself
+mcp/test_status_census.mjs	167	pass1	a plan refused for what its seed drew
+mcp/test_status_census.mjs	174	pass1	a grade with nothing standing
+mcp/test_status_census.mjs	180	pass1	a grade with a flag standing
+mcp/test_status_census.mjs	186	pass1	a grade with a word that could not be judged
+mcp/test_status_census.mjs	197	pass1	a grade with a flag standing and a word that could not be judged
+mcp/test_status_census.mjs	209	pass1	a grade in which only a declaration could not be judged
+mcp/test_status_census.mjs	220	pass1	a grade that was refused with nothing measured
+mcp/test_status_census.mjs	226	pass1	a grade in which the engine died
+mcp/test_status_census.mjs	233	pass1	a check with nothing standing
+mcp/test_status_census.mjs	239	pass1	a check with a flag standing
+mcp/test_status_census.mjs	245	pass1	a check with a word that could not be judged
+mcp/test_status_census.mjs	256	pass1	a check that was refused
+mcp/test_status_census.mjs	263	pass1	pasted lyrics recovered whole
+mcp/test_status_census.mjs	269	pass1	pasted lyrics recovered with a coordinate left to declare
+mcp/test_status_census.mjs	275	pass1	a recovery that was refused
+mcp/test_status_census.mjs	281	pass1	a verified rewrite, accepted or not
+mcp/test_status_census.mjs	288	pass1	a revise waiting for an answer
+mcp/test_status_census.mjs	294	pass1	a revise stopped at its time limit
+mcp/test_status_census.mjs	300	pass1	a finished revise
+mcp/test_status_census.mjs	306	pass1	a revise that ended clean and uncertified
+mcp/test_status_census.mjs	312	pass1	a revise stopped with lines open
+mcp/test_status_census.mjs	318	pass1	a revise stopped on a whole-draft flag
+mcp/test_status_census.mjs	330	pass1	an uncertified revise stop with lines open
+mcp/test_status_census.mjs	342	pass1	an uncertified revise stop with no line open, a word unread
+mcp/test_status_census.mjs	354	pass1	an uncertified revise stop with no line open, a declaration refused
+mcp/test_status_census.mjs	366	pass1	a revise whose last proposal has an unknown outcome
+mcp/test_status_census.mjs	372	pass1	a revise whose journal is full
+mcp/test_status_census.mjs	378	pass1	a recovery export
+mcp/test_status_census.mjs	384	pass1	a revise that was refused
+mcp/test_status_census.mjs	390	pass1	a revise in which the engine died
+mcp/test_status_census.mjs	525	pass3-low	planner refused every seed
+mcp/test_status_census.mjs	584	pass3-low	planner refused every seed
+mcp/test_status_census.mjs	627	pass3-low	no seed kept
+mcp/test_status_census.mjs	644	pass3-low	Each predicate held on its own, of the
+mcp/test_status_census.mjs	650	pass3-low	None of the
+mcp/test_status_census.mjs	650	pass3-low	seed(s) swept was kept, so at most
+mcp/test_status_census.mjs	660	pass3-low	ask the person whether to state a length
+mcp/test_status_census.mjs	664	pass3-low	declare a target length
+mcp/test_status_census.mjs	683	pass3-low	no seed kept
+mcp/test_status_census.mjs	719	pass3-low	Across the windows swept in a row under this request, none of the
+mcp/test_status_census.mjs	719	pass3-low	seeds was kept: at most
+mcp/test_status_census.mjs	725	pass3-low	sweeping on is not offered
+mcp/test_status_census.mjs	761	pass3-low	no seed kept
+mcp/test_status_census.mjs	815	pass3-low	no seed kept
+mcp/test_status_census.mjs	871	pass3-low	ask the person whether to state a length
+mcp/test_status_census.mjs	929	pass3-low	no seed kept
+mcp/test_status_census.mjs	945	pass3-low	held on its own least often (
+mcp/test_status_census.mjs	1055	pass1	a stop in a session that does not carry the run: grade the rewritten draft
+mcp/test_status_census.mjs	1065	pass1	a stop the chat carries: the rewritten draft goes to the same run
+mcp/test_status_census.mjs	1075	pass1	a stop held uncertified: whether to go on here is the person’s
+mcp/test_status_census.mjs	1085	pass1	a proposal with an unknown outcome, whatever tool answers next
+mcp/test_status_census.mjs	1095	pass1	supplied lyrics: a check with a flag
+mcp/test_status_census.mjs	1105	pass1	supplied lyrics: a stop in a session that does not carry the run
+mcp/test_status_census.mjs	1115	pass1	supplied lyrics: a pending question
+mcp/test_status_census.mjs	1125	pass1	supplied lyrics: an uncertified stop is checked again
+mcp/test_status_census.mjs	1224	pass1-identshaped	census-sessions-
+mcp/test_status_census.mjs	1783	pass1	longest writer brief:
+mcp/test_status_census.mjs	1908	pass3-low	planner refused every seed
+mcp/test_turn_lifecycle.mjs	34	pass1-identshaped	offline-test
+mcp/test_turn_lifecycle.mjs	54	pass1-identshaped	configured-new-chat-model
+mcp/test_turn_lifecycle.mjs	57	pass1-identshaped	configured-new-chat-model
+mcp/test_turn_lifecycle.mjs	62	pass1-identshaped	unrelated-unknown-proposer
+mcp/test_turn_lifecycle.mjs	180	pass1-identshaped	google.rpc.RetryInfo
+mcp/test_turn_lifecycle.mjs	246	pass1	model replaced
+mcp/test_turn_lifecycle.mjs	300	pass1-identshaped	explicit-new
+mcp/test_turn_lifecycle.mjs	351	pass1	new accepted
+mcp/test_turn_lifecycle.mjs	405	pass1-identshaped	not-paid
+mcp/test_turn_lifecycle.mjs	485	pass1-identshaped	must-not-run
+mcp/test_verdict_view.mjs	5	pass1-identshaped	node:test
+mcp/test_verdict_view.mjs	79	pass1	more syllables than slots
+mcp/test_verdict_view.mjs	85	pass1	more syllables than slots
+mcp/test_verdict_view.mjs	101	pass1	measured, a flag stands
+mcp/test_verdict_view.mjs	307	pass1-identshaped	private-run-state
+mcp/test_verdict_view.mjs	325	pass1	undecided schema number
+mcp/test_verdict_view.mjs	327	pass1	the default relation remains unresolved in schema(s): chain rhyme (rap), holorhyme, internal rhyme
+mcp/test_verdict_view.mjs	362	pass3-low	ANCHOR : every word anchors as a declared token
+mcp/test_verdict_view.mjs	436	pass1-identshaped	private-run-state
+mcp/test_verdict_view.mjs	608	pass1-identshaped	private-run-state
+mcp/test_verdict_view.mjs	648	pass1	the; no dictionary reading listed: L
+mcp/test_verdict_view.mjs	800	pass1-identshaped	meter:draft
+mcp/test_verdict_view.mjs	802	pass1-identshaped	setting:draft
+mcp/test_verdict_view.mjs	803	pass1-identshaped	future:draft
+mcp/test_verdict_view.mjs	870	pass1-identshaped	setting:draft
+mcp/test_verdict_view.mjs	930	pass1-identshaped	meter:draft
+mcp/test_verdict_view.mjs	932	pass1-identshaped	setting:draft
+mcp/test_verdict_view.mjs	962	pass1	import json, sys
+mcp/test_verdict_view.mjs	966	pass1	from quality.revise import Reviser
+mcp/test_verdict_view.mjs	1016	pass1	The one contrast measured is the bridge against the verse.
+mcp/test_verdict_view.mjs	1026	pass1-identshaped	meter:draft
+mcp/test_verdict_view.mjs	1028	pass1-identshaped	setting:draft
+mcp/test_verdict_view.mjs	1045	pass3-low	section types were not checked: no section is declared as a verse, chorus or any other type, and a heading is only a label
+mcp/test_verdict_view.mjs	1054	pass1-identshaped	meter:draft
+mcp/test_verdict_view.mjs	1056	pass1-identshaped	setting:draft
+mcp/test_verdict_view.mjs	1225	pass1-identshaped	setting:draft
+mcp/test_verdict_view.mjs	1297	pass3-low	more than one reading
+mcp/test_verdict_view.mjs	1334	pass1	no section declares function 'chorus'
+mcp/test_verdict_view.mjs	1339	pass1	no section declares 'bridge'
+mcp/test_verdict_view.mjs	1340	pass3-low	no hook was declared, so no hook question was asked
+mcp/test_verdict_view.mjs	1351	pass1-identshaped	setting:draft
+mcp/test_verdict_view.mjs	1383	pass1	two lines of one group do not stand in the relation it requires
+mcp/test_verdict_view.mjs	1460	pass3-low	words with more than one reading
+scripts/capture_connection_reading_fixtures.py	45	pass1-identshaped	connection-backend-reading.json
+scripts/capture_connection_reading_fixtures.py	104	pass1	caller-owned second reading
+scripts/check_artifact_fresh.js	86	pass1-identshaped	codex-fresh-
+scripts/check_artifact_fresh.js	133	pass1	codex.html: committed copy missing
+scripts/check_artifact_fresh.js	134	pass1	codex.html: fresh build missing
+scripts/check_artifact_fresh.js	136	pass1	codex.html: committed (
+scripts/check_atlas_focus_browser.js	74	pass1	information panel returns focus
+scripts/check_atlas_focus_browser.js	89	pass1	list receives initial focus
+scripts/check_atlas_focus_browser.js	97	pass1	returns to a visible opener
+scripts/check_atlas_focus_browser.js	129	pass1	opener uses a visible fallback
+scripts/check_atlas_publish.js	43	pass1-identshaped	Gemfile.lock
+scripts/check_atlas_publish.js	46	pass1	Jekyll excludes top-level
+scripts/check_atlas_publish.js	106	pass1	atlas tile overview
+scripts/check_atlas_publish.js	107	pass1	atlas tile manifest
+scripts/check_atlas_publish.js	177	pass1-identshaped	atlas-publish-
+scripts/check_atlas_publish.js	213	pass1	image fixture
+scripts/check_atlas_tiles_browser.js	187	pass1-identshaped	retry-always
+scripts/check_atlas_tiles_browser.js	193	pass1-identshaped	repeat-once
+scripts/check_atlas_tiles_browser.js	218	pass1-identshaped	late-batch
+scripts/check_atlas_tiles_browser.js	264	pass1-identshaped	late-batch
+scripts/check_atlas_tiles_browser.js	269	pass1-identshaped	repeat-once
+scripts/check_atlas_tiles_browser.js	269	pass1-identshaped	retry-always
+scripts/check_build_closure.js	143	pass1-identshaped	reads.txt
+scripts/check_chat_counter.js	149	pass3-low-identshaped	chat-count-sr
+scripts/check_cli_output.js	186	pass1-identshaped	cli-out-
+scripts/check_cli_output.js	187	pass1-identshaped	ref.bin
+scripts/check_cli_output.js	217	pass1	exit want
+scripts/check_cli_stderr.js	60	pass1-identshaped	json-why
+scripts/check_cli_stderr.js	61	pass1-identshaped	why-json
+scripts/check_cli_stderr.js	62	pass1-identshaped	json-why-json
+scripts/check_cli_stderr.js	64	pass1-identshaped	absent-json
+scripts/check_cli_stderr.js	66	pass1-identshaped	filtered-why-json
+scripts/check_cli_stderr.js	67	pass1-identshaped	absent-json-why-json
+scripts/check_cli_stderr.js	68	pass1-identshaped	filtered-prefaces-json
+scripts/check_cli_stderr.js	344	pass1-identshaped	mutation.cjs
+scripts/check_cli_stderr.js	349	pass1-identshaped	json-why-json
+scripts/check_cli_stderr.js	350	pass1-identshaped	json-why-json
+scripts/check_cli_stderr.js	397	pass1-identshaped	change-note
+scripts/check_cli_stderr.js	397	pass1-identshaped	delete-note
+scripts/check_cli_stderr.js	399	pass1	for (const note of notes) console.error(note);
+scripts/check_cli_stderr.js	401	pass1-identshaped	delete-note
+scripts/check_cli_stderr.js	403	pass1	for (const note of notes) console.error(note.replace('not printed', 'CHANGED TEXT'));
+scripts/check_connection_acceptance_browser.js	41	pass1-identshaped	reader-mode
+scripts/check_connection_acceptance_browser.js	41	pass1-identshaped	require-arrows
+scripts/check_connection_acceptance_browser.js	187	pass1-identshaped	acceptance-
+scripts/check_connection_acceptance_browser.js	257	pass3-low	all pages loaded
+scripts/check_connection_acceptance_browser.js	310	pass3-low-identshaped	path.lib-mk-head
+scripts/check_connection_acceptance_browser.js	315	pass3-low-identshaped	path.lib-mk-head
+scripts/check_connection_acceptance_browser.js	318	pass1-identshaped	path:not(.lib-mk-head):not(.lib-mk-gap)
+scripts/check_connection_acceptance_browser.js	334	pass1	directed (
+scripts/check_connection_acceptance_browser.js	445	pass1	role-swapped replay
+scripts/check_connection_acceptance_browser.js	550	pass1	keyboard: the views are in phone layout here (view width
+scripts/check_connection_acceptance_browser.js	550	pass1	px), so the desktop matrix and its arrow keys are not reachable at this viewport
+scripts/check_connection_acceptance_browser.js	603	pass3-low	all pages loaded
+scripts/check_connection_acceptance_browser.js	662	pass3-low	all pages loaded
+scripts/check_connection_layout_browser.js	466	pass1-identshaped	outside-open
+scripts/check_connection_layout_browser.js	474	pass1-identshaped	outside-open
+scripts/check_connection_layout_browser.js	529	pass1	WWW punctuation?!
+scripts/check_connector_contract.js	258	pass1-identshaped	test.properties.properties
+scripts/check_connector_contract.js	259	pass1-identshaped	test.properties.properties.anyOf
+scripts/check_connector_contract.js	694	pass1	tape ribbon fuzz underwater
+scripts/check_deploy_memory.js	76	pass3-low-identshaped	production-config.json
+scripts/check_doc_behaviors.js	232	pass3-low	humbucker electric guitar
+scripts/check_doc_behaviors.js	255	pass1	note: --swap-variant descriptor(s) not printed in the
+scripts/check_doc_behaviors.js	294	pass1	is not in the recipe, so --swap-variant
+scripts/check_doc_behaviors.js	294	pass1	was not applied (
+scripts/check_doc_behaviors.js	339	pass1	is JSON
+scripts/check_doc_behaviors.js	431	pass1	note: --swap-variant
+scripts/check_doc_behaviors.js	431	pass1	was replaced by a later --swap-variant for the same part (
+scripts/check_doc_behaviors.js	514	pass1	is read, so --
+scripts/check_doc_behaviors.js	696	pass1	projecting, chest-resonance-low-mid, vibrato-rich, late-Romantic-onward, ringing, blues-shouter, characteristic-cry, choir-blendable
+scripts/check_doc_paths.js	136	pass1-identshaped	check-ignore
+scripts/check_docs.js	56	pass1-identshaped	with-audits
+scripts/check_docs.js	57	pass1-identshaped	with-smoke
+scripts/check_docs.js	97	pass1-identshaped	CHANGELOG.md
+scripts/check_docs.js	639	pass1	smoke.js failed to run:
+scripts/check_engine_codec.js	78	pass1	tokens against
+scripts/check_engine_codec.js	80	pass1	counts differ (first:
+scripts/check_engine_codec.js	87	pass1	lists differ (first:
+scripts/check_engine_codec.js	141	pass1	shuffled (seed
+scripts/check_engine_codec.js	189	pass1	an id constructor
+scripts/check_engine_codec.js	194	pass1	a token prototype
+scripts/check_engine_codec.js	204	pass1	a DF token constructor
+scripts/check_engine_codec.js	209	pass3-low	an empty list
+scripts/check_engine_codec.js	214	pass1	an id with a dot
+scripts/check_engine_codec.js	219	pass1	an id with a space
+scripts/check_engine_codec.js	224	pass1	a DF token with a comma
+scripts/check_engine_codec.js	229	pass3-low	a zero count
+scripts/check_engine_codec.js	234	pass1	a fractional count
+scripts/check_engine_codec.js	254	pass1	a DF remainder token the vocabulary holds
+scripts/check_engine_codec.js	259	pass1	one fewer signature list than ids
+scripts/check_engine_codec.js	264	pass1	one fewer DF count than the vocabulary
+scripts/check_engine_codec.js	269	pass1	an index past the dictionary
+scripts/check_engine_codec.js	277	pass3-low	a zero count
+scripts/check_engine_codec.js	282	pass1	a count parseInt would half-read
+scripts/check_engine_codec.js	287	pass1	a zero-padded count
+scripts/check_engine_codec.js	292	pass1	a DF remainder count written as a string
+scripts/check_engine_codec.js	297	pass1	a fractional DF remainder count
+scripts/check_engine_codec.js	306	pass3-low	a missing line
+scripts/check_env_advice.mjs	131	pass1	documented order.ran
+scripts/check_env_advice.mjs	133	pass1	documented order.WARNED
+scripts/check_env_advice.mjs	134	pass1	documented order
+scripts/check_env_advice.mjs	172	pass1	documented order.ran
+scripts/check_env_advice.mjs	181	pass1	documented order.ran
+scripts/check_everynoise_pilot.js	11	pass1-identshaped	everynoise-pilot.json
+scripts/check_file_protocol_browser.js	111	pass1-identshaped	codex-embedded-
+scripts/check_genre_bound_iconic.js	33	pass3-low-identshaped	four-on-floor
+scripts/check_genre_bound_iconic.js	34	pass3-low	four-on-the-floor kick
+scripts/check_genre_bound_iconic.js	35	pass1	Four on the floor
+scripts/check_genre_bound_iconic.js	36	pass1	four-to-the-floor stomp
+scripts/check_genre_bound_iconic.js	37	pass1	four-on-floor kick drum
+scripts/check_genre_bound_iconic.js	38	pass3-low	two-step shuffle
+scripts/check_genre_bound_iconic.js	46	pass1	four layer system
+scripts/check_genre_bound_iconic.js	47	pass1	four voice polyphonic
+scripts/check_genre_bound_iconic.js	48	pass1	clip on
+scripts/check_genre_bound_iconic.js	52	pass1	four of the floors
+scripts/check_genre_bound_iconic.js	62	pass1	four layer system
+scripts/check_genre_bound_iconic.js	63	pass1	four voice polyphonic
+scripts/check_genre_bound_iconic.js	64	pass1	clip on
+scripts/check_genre_focus_browser.js	62	pass1	result chip
+scripts/check_genre_focus_browser.js	66	pass1	result chip
+scripts/check_genre_hydration_browser.js	125	pass1-identshaped	gp-tab-instruments
+scripts/check_genre_hydration_browser.js	176	pass1-identshaped	genre-hydration-
+scripts/check_genre_press_across_prose.js	91	pass1-identshaped	gp-tab-instruments
+scripts/check_genre_transition_browser.js	188	pass3-low-identshaped	data-gp-id
+scripts/check_genre_transition_browser.js	219	pass3-low-identshaped	data-gp-id
+scripts/check_genre_transition_browser.js	276	pass3-low-identshaped	data-gp-id
+scripts/check_genre_transition_browser.js	363	pass3-low-identshaped	data-gp-id
+scripts/check_genre_transition_browser.js	427	pass3-low-identshaped	data-gp-id
+scripts/check_genre_transition_browser.js	490	pass3-low-identshaped	data-gp-id
+scripts/check_genre_transition_browser.js	508	pass1-identshaped	results.json
+scripts/check_genre_transition_races.js	95	pass1-identshaped	about:blank
+scripts/check_genre_transition_races.js	208	pass1-identshaped	races-
+scripts/check_genre_transition_races.js	211	pass1-identshaped	results.json
+scripts/check_glyph_skin.js	48	pass1	any store
+scripts/check_glyph_skin.js	78	pass1	control: moving
+scripts/check_glyph_skin.js	78	pass1	first-paint reference(s) and nothing else; the check saw
+scripts/check_layout_geometry.js	68	pass1	Move test panel
+scripts/check_layout_geometry.js	70	pass1	Move test panel
+scripts/check_layout_geometry.js	72	pass1	Resize test panel
+scripts/check_layout_geometry.js	74	pass1	Move test panel
+scripts/check_layout_geometry.js	76	pass1-identshaped	codex-layout:test
+scripts/check_layout_geometry.js	78	pass1	Move test panel
+scripts/check_layout_geometry.js	79	pass1-identshaped	codex-layout:test
+scripts/check_layout_usability.js	191	pass1	px tree focus,
+scripts/check_layout_usability.js	243	pass3-low-identshaped	data-card-id
+scripts/check_layout_usability.js	341	pass1	the preface Clear button is named
+scripts/check_layout_usability.js	355	pass3-low-identshaped	data-fan-preface-id
+scripts/check_layout_usability.js	362	pass1	a suggestion chip pick keeps focus on that chip:
+scripts/check_layout_usability.js	369	pass1	an open section says so
+scripts/check_layout_usability.js	370	pass3-low-identshaped	data-pref-cat
+scripts/check_layout_usability.js	377	pass1	collapsing a section keeps focus on its head, which says it is collapsed
+scripts/check_layout_usability.js	382	pass3-low-identshaped	preface-modal-live
+scripts/check_layout_usability.js	391	pass1	each section head is named with its count as words
+scripts/check_layout_usability.js	402	pass1	every preface chip is described by its note
+scripts/check_layout_usability.js	411	pass1	a Browse pick returns focus to Browse on the redrawn card:
+scripts/check_layout_usability.js	415	pass1	the focused control after a Browse pick is Browse
+scripts/check_layout_usability.js	439	pass1	the section buttons expose which section is shown
+scripts/check_layout_usability.js	444	pass1	focus stays on the section button after it re-renders the editor
+scripts/check_layout_usability.js	446	pass1	Tab reaches a part row header
+scripts/check_layout_usability.js	448	pass1	a closed part row header says it is collapsed
+scripts/check_layout_usability.js	454	pass1	Enter opens the part row and focus stays on its header:
+scripts/check_layout_usability.js	460	pass1	Tab from the header reaches the row's options:
+scripts/check_layout_usability.js	467	pass1	every variant option exposes whether it is chosen:
+scripts/check_layout_usability.js	483	pass1	variant option names separate their tags
+scripts/check_layout_usability.js	492	pass1	a chosen variant keeps focus and reads as chosen:
+scripts/check_layout_usability.js	499	pass1	Tab reaches an environment row header
+scripts/check_layout_usability.js	509	pass1	Enter opens an environment row, and its chosen option reads as chosen
+scripts/check_layout_usability.js	515	pass1	a closed stage says so
+scripts/check_layout_usability.js	522	pass1	Enter on a chain stage keeps focus on it:
+scripts/check_layout_usability.js	532	pass1	the open stage options are a group named by its heading
+scripts/check_layout_usability.js	543	pass1	Tab from an open stage enters its options:
+scripts/check_layout_usability.js	552	pass1	the open stage panel stays below every stage
+scripts/check_layout_usability.js	561	pass1	chain option names separate the name from its tags
+scripts/check_layout_usability.js	564	pass1	Tab reaches the effects
+scripts/check_layout_usability.js	573	pass1	toggling an effect keeps focus and flips its pressed state:
+scripts/check_layout_usability.js	581	pass1	the character search is named
+scripts/check_layout_usability.js	595	pass1	Output shows the recipe format and has no switcher of its own:
+scripts/check_layout_usability.js	602	pass3-low-identshaped	modal-recipe-stack
+scripts/check_layout_usability.js	607	pass3-low-identshaped	modal-recipe-stack
+scripts/check_layout_usability.js	620	pass1	the full recipe format button keeps focus and reads as pressed
+scripts/check_layout_usability.js	627	pass3-low-identshaped	modal-recipe-stack
+scripts/check_layout_usability.js	634	pass1	the dialog delayed first focus does not take focus placed inside it
+scripts/check_layout_usability.js	637	pass3-low-identshaped	modal-recipe-stack
+scripts/check_layout_usability.js	638	pass3-low-identshaped	modal-recipe-stack
+scripts/check_layout_usability.js	639	pass3-low-identshaped	modal-recipe-stack
+scripts/check_layout_usability.js	644	pass3-low-identshaped	modal-recipe-stack
+scripts/check_layout_usability.js	647	pass1	a dialog closed before its first focus takes no focus
+scripts/check_layout_usability.js	1026	pass3-low-identshaped	ly-f-lines-help
+scripts/check_layout_usability.js	1224	pass1	Keyboard check
+scripts/check_layout_usability.js	1543	pass1	add a fiddle
+scripts/check_layout_usability.js	1631	pass1-identshaped	probe-return
+scripts/check_layout_usability.js	1631	pass1-identshaped	probe-target
+scripts/check_layout_usability.js	1637	pass1-identshaped	probe-return
+scripts/check_layout_usability.js	1673	pass1	Probe timed
+scripts/check_layout_usability.js	1674	pass1-identshaped	probe-return
+scripts/check_layout_usability.js	1677	pass1-identshaped	probe-return
+scripts/check_layout_usability.js	1695	pass1-identshaped	probe-target
+scripts/check_layout_usability.js	1698	pass1-identshaped	probe-return
+scripts/check_layout_usability.js	1709	pass1	Probe twice
+scripts/check_layout_usability.js	1710	pass1-identshaped	probe-return
+scripts/check_layout_usability.js	1714	pass1	Replaced again
+scripts/check_layout_usability.js	1723	pass1-identshaped	probe-field
+scripts/check_layout_usability.js	1725	pass1	Probe field
+scripts/check_layout_usability.js	1736	pass1	Probe error
+scripts/check_layout_usability.js	1755	pass1	Probe plain error
+scripts/check_layout_usability.js	1817	pass1	Here is a dusty Delta blues recipe.
+scripts/check_layout_usability.js	1819	pass1	classic Delta blues, worn acoustic guitar, bottleneck slide, stomping foot, small wooden room, ribbon microphone, tape saturation.
+scripts/check_layout_usability.js	1853	pass1	dusty delta blues
+scripts/check_layout_usability.js	2126	pass1	Probe error
+scripts/check_layout_usability.js	2217	pass1-identshaped	Emulation.setCPUThrottlingRate
+scripts/check_layout_usability.js	2246	pass1-identshaped	Emulation.setCPUThrottlingRate
+scripts/check_layout_usability.js	2264	pass3-low-identshaped	ui-route-note
+scripts/check_layout_usability.js	2282	pass3-low-identshaped	ui-route-note
+scripts/check_layout_usability.js	2296	pass3-low-identshaped	ui-route-note
+scripts/check_layout_usability.js	2313	pass3-low-identshaped	ui-route-note
+scripts/check_layout_usability.js	2321	pass3-low-identshaped	ui-route-note
+scripts/check_layout_usability.js	2538	pass3-low-identshaped	gp-inst-dest
+scripts/check_layout_usability.js	2539	pass3-low-identshaped	gp-inst-dest-note
+scripts/check_layout_usability.js	2554	pass3-low-identshaped	gp-inst-dest-note
+scripts/check_layout_usability.js	2717	pass1-identshaped	genre-navigation-
+scripts/check_layout_usability.js	2859	pass3-low-identshaped	save-name-error
+scripts/check_layout_usability.js	2876	pass3-low-identshaped	save-name-error
+scripts/check_layout_usability.js	2963	pass1	Delta blues, brooding voice.
+scripts/check_layout_usability.js	2964	pass1	Delta blues, brooding voice, slide guitar, tin roof.
+scripts/check_layout_usability.js	3132	pass1-identshaped	Emulation.setEmulatedMedia
+scripts/check_layout_usability.js	3139	pass3-low	chip variant-chip
+scripts/check_layout_usability.js	3402	pass3-low-identshaped	data-toggle-part
+scripts/check_lazy_app.js	232	pass1-identshaped	codex-layout:genre-view
+scripts/check_lazy_app.js	240	pass1-identshaped	mobile-list
+scripts/check_lazy_app.js	241	pass1-identshaped	deep-starter
+scripts/check_lazy_app.js	243	pass1-identshaped	deep-unknown
+scripts/check_lazy_app.js	245	pass1-identshaped	restored-list
+scripts/check_lazy_app.js	246	pass1-identshaped	instrument-route
+scripts/check_lazy_app.js	573	pass1-identshaped	about:blank
+scripts/check_lazy_app.js	887	pass1-identshaped	room-ambience
+scripts/check_lazy_app.js	890	pass1-identshaped	zz-not-a-descriptor
+scripts/check_lazy_app.js	891	pass1-identshaped	qq-absent-token
+scripts/check_lazy_app.js	892	pass1-identshaped	unheard-of-timbre
+scripts/check_lazy_app.js	893	pass1-identshaped	xx-missing
+scripts/check_lazy_app.js	894	pass1-identshaped	nonexistent-word
+scripts/check_lazy_app.js	1199	pass1-identshaped	Engine.ready()
+scripts/check_lazy_app.js	1200	pass1-identshaped	Engine.misses()
+scripts/check_lazy_app.js	1201	pass1-identshaped	Engine.misses()
+scripts/check_lazy_app.js	1301	pass1-identshaped	mobile-list
+scripts/check_lazy_app.js	1301	pass1-identshaped	restored-list
+scripts/check_lazy_app.js	1307	pass1-identshaped	restored-list
+scripts/check_lazy_app.js	1347	pass1	await Engine.whenReady(); return true;
+scripts/check_lazy_app.js	1352	pass1	prose after engine
+scripts/check_lazy_app.js	1366	pass1	optional after engine
+scripts/check_lazy_app.js	1387	pass1-identshaped	Engine.misses()
+scripts/check_lazy_app.js	1391	pass3-low	await Engine.ensure(); return true;
+scripts/check_lazy_app.js	1468	pass1-identshaped	Engine.state()
+scripts/check_lazy_app.js	1469	pass1-identshaped	Engine.misses()
+scripts/check_lazy_app.js	1487	pass1	engine early (paint)
+scripts/check_lazy_app.js	1493	pass1-identshaped	Engine.ready()
+scripts/check_lazy_app.js	1493	pass1	never ready
+scripts/check_lazy_app.js	1495	pass1-identshaped	Engine.state()
+scripts/check_lazy_app.js	1512	pass1-identshaped	Engine.misses()
+scripts/check_lazy_app.js	1523	pass1	engine early (instrument page)
+scripts/check_lazy_app.js	1540	pass1-identshaped	Engine.ready()
+scripts/check_lazy_app.js	1540	pass1	never ready
+scripts/check_lazy_app.js	1559	pass1	engine early (action)
+scripts/check_lazy_app.js	1565	pass1-identshaped	Engine.ready()
+scripts/check_lazy_app.js	1565	pass1	never ready
+scripts/check_lazy_app.js	1567	pass1-identshaped	Engine.state()
+scripts/check_lazy_app.js	1601	pass3-low-identshaped	codex-workbench-recovery
+scripts/check_lazy_app.js	1603	pass1	legacy workspace
+scripts/check_lazy_app.js	1607	pass1	legacy study
+scripts/check_lazy_app.js	1609	pass3-low-identshaped	codex-workbench-recovery
+scripts/check_lazy_app.js	1609	pass1	empty recovery first
+scripts/check_lazy_app.js	1610	pass1	empty autosave first
+scripts/check_lazy_app.js	1612	pass1	cards not a list
+scripts/check_lazy_app.js	1823	pass1-identshaped	Engine.ready()
+scripts/check_lazy_app.js	1824	pass1-identshaped	Engine.misses()
+scripts/check_lazy_app.js	1931	pass1	branch-only roots
+scripts/check_lazy_app.js	1967	pass1	proseFailed never set
+scripts/check_lazy_app.js	2079	pass3-low	add a genre
+scripts/check_lazy_app.js	2080	pass1	add an instrument on its own
+scripts/check_lazy_app.js	2082	pass1	add an instrument to the featured genre
+scripts/check_lazy_app.js	2086	pass1	import a session file
+scripts/check_lazy_app.js	2088	pass1	open a saved session
+scripts/check_lazy_app.js	2093	pass1	the AI writer's Use recipe
+scripts/check_lazy_app.js	2104	pass1	inspect an instrument
+scripts/check_lazy_app.js	2154	pass1	add an instrument to the featured genre
+scripts/check_lazy_app.js	2225	pass1-identshaped	Engine.state()
+scripts/check_lazy_app.js	2233	pass1	await Engine.whenReady(); return Engine.state();
+scripts/check_lazy_app.js	2407	pass1	await Engine.whenReady(); await Catalog.whenProse();
+scripts/check_lazy_app.js	2494	pass1	the Add-to destination
+scripts/check_lazy_app.js	2715	pass1	another merge digest
+scripts/check_lazy_app.js	2715	pass1	the page as built
+scripts/check_lazy_app.js	2731	pass1-identshaped	Engine.ready()
+scripts/check_lazy_app.js	2747	pass3-low	the plan for
+scripts/check_lazy_app.js	2893	pass3-low-identshaped	ly-export-session
+scripts/check_lazy_app.js	2918	pass1-identshaped	card(s)
+scripts/check_lazy_app.js	2919	pass1	engine read(s)
+scripts/check_lazy_app.js	2925	pass3-low	the page reads
+scripts/check_lazy_app.js	2957	pass3-low	a genre's detail
+scripts/check_lazy_app.js	2995	pass1	uiNavigate('genre'); document.getElementById('btn-traditions').click()
+scripts/check_lazy_app.js	3008	pass1	the tree has no
+scripts/check_lazy_app.js	3011	pass1-identshaped	Engine.ready()
+scripts/check_lazy_app.js	3204	pass1	no boot-error
+scripts/check_lazy_app.js	3239	pass1	proseFailed never set
+scripts/check_lazy_app.js	3461	pass1	engine failure
+scripts/check_lazy_app.js	3540	pass3-low	adding an instrument
+scripts/check_lazy_app.js	3541	pass1	await uiImport(file);
+scripts/check_lazy_app.js	3630	pass1	engine failure
+scripts/check_lazy_app.js	3780	pass3-low	the Instrument page
+scripts/check_lazy_app.js	3821	pass1	cut short before its last table
+scripts/check_lazy_app.js	3850	pass1	line lost
+scripts/check_lazy_app.js	3865	pass1	an empty body
+scripts/check_lazy_app.js	3869	pass1	one instrument fewer
+scripts/check_lazy_app.js	3881	pass1	an index field filled in
+scripts/check_lazy_app.js	3891	pass1	other index fields
+scripts/check_lazy_app.js	3907	pass1	written by another codec
+scripts/check_lazy_app.js	3953	pass1	a refused instrument data file (
+scripts/check_lazy_app.js	4022	pass1	rendered surfaces,
+scripts/check_lazy_app.js	4030	pass1	stored states
+scripts/check_lazy_app.js	4037	pass1	the window before the prose and the instrument data (W-tree: the genre tree's descriptions held, released, failed)
+scripts/check_lazy_app.js	4045	pass1	clicks with no read
+scripts/check_lazy_app.js	4046	pass1	actions wait then match
+scripts/check_lazy_app.js	4049	pass1	direct reads, each in the function listed
+scripts/check_lazy_app.js	4058	pass1	the instrument data held (
+scripts/check_library_no_decompression.js	37	pass1	cym alun strict
+scripts/check_library_no_decompression.js	38	pass3-low	This browser cannot read the Library data
+scripts/check_library_no_decompression.js	47	pass1	a failed load stays cached
+scripts/check_library_no_decompression.js	52	pass3-low	Failed to fetch
+scripts/check_library_no_decompression.js	52	pass1	the refusal is a generic error
+scripts/check_library_no_decompression.js	180	pass3-low	The Library catalog did not load
+scripts/check_library_overcap_offer.js	4	pass1-identshaped	node:test
+scripts/check_library_overcap_offer.js	36	pass1	Small selected excerpt
+scripts/check_library_overcap_offer.js	66	pass1-identshaped	fixture.txt
+scripts/check_library_overcap_offer.js	70	pass1-identshaped	work:fixture
+scripts/check_library_overcap_offer.js	71	pass1-identshaped	edition:fixture
+scripts/check_library_overcap_offer.js	85	pass1-identshaped	collection:fixture
+scripts/check_library_overcap_offer.js	119	pass1	synthetic reading remains visible
+scripts/check_library_overcap_offer.js	323	pass1	drop receiver-refusal fallback download
+scripts/check_library_overcap_offer.js	326	pass1	void envelope;
+scripts/check_library_overcap_offer.js	332	pass1	truncate receiver-refusal fallback text
+scripts/check_library_overcap_offer.js	341	pass1	exempt selected excerpts from transfer cap
+scripts/check_library_overcap_offer.js	350	pass1	bypass size guard
+scripts/check_library_overcap_offer.js	362	pass1	drop bundle download
+scripts/check_library_overcap_offer.js	365	pass1	void encoded;
+scripts/check_library_overcap_offer.js	372	pass3-low	or select an excerpt.
+scripts/check_library_overcap_offer.js	372	pass1	or try again.
+scripts/check_library_overcap_offer.js	383	pass1	dispatch excerpt as whole
+scripts/check_library_overcap_offer.js	384	pass3-low	return handoff(false);
+scripts/check_library_overcap_offer.js	384	pass3-low	return handoff(true);
+scripts/check_library_overcap_offer.js	389	pass1	reject exactly-at-cap envelope
+scripts/check_library_page.js	44	pass1-identshaped	snapshot-check-library-page
+scripts/check_library_page.js	124	pass3-low-identshaped	access-control-allow-origin
+scripts/check_library_page.js	125	pass3-low-identshaped	access-control-allow-credentials
+scripts/check_library_page.js	126	pass3-low-identshaped	access-control-allow-headers
+scripts/check_library_page.js	126	pass1	content-type, idempotency-key, if-match
+scripts/check_library_page.js	127	pass3-low	GET, POST, DELETE, OPTIONS
+scripts/check_library_page.js	127	pass3-low-identshaped	access-control-allow-methods
+scripts/check_library_page.js	242	pass1-identshaped	check-library-page-
+scripts/check_library_page.js	308	pass3-low-identshaped	access-control-allow-origin
+scripts/check_library_page.js	309	pass3-low-identshaped	access-control-allow-credentials
+scripts/check_library_page.js	424	pass1-identshaped	connection-test
+scripts/check_library_page.js	469	pass1-identshaped	connection-test
+scripts/check_library_page.js	479	pass3-low	not yet computed
+scripts/check_library_page.js	480	pass3-low	does not hold
+scripts/check_library_page.js	500	pass3-low	all pages loaded
+scripts/check_library_page.js	542	pass3-low	no longer exists
+scripts/check_library_page.js	546	pass3-low	no longer exists
+scripts/check_library_page.js	564	pass3-low	Connection views unavailable
+scripts/check_library_page.js	1732	pass1	Form lens
+scripts/check_library_page.js	1840	pass3-low	under the current one
+scripts/check_library_page.js	1908	pass1-identshaped	library-retained
+scripts/check_library_page.js	1917	pass1	the fixture copy is not the pinned
+scripts/check_library_page.js	1925	pass1	generations.json names
+scripts/check_library_page.js	1928	pass1	differs from the pinned copy
+scripts/check_library_page.js	1932	pass1	pinned copy (generation expired)
+scripts/check_library_page.js	1932	pass1	shipped (and pinned copy)
+scripts/check_library_page.js	2021	pass3-low	under the current one
+scripts/check_library_page.js	2162	pass3-low-identshaped	access-control-allow-origin
+scripts/check_library_page.js	2163	pass3-low-identshaped	access-control-allow-credentials
+scripts/check_library_page.js	2227	pass3-low-identshaped	access-control-allow-origin
+scripts/check_library_page.js	2228	pass3-low-identshaped	access-control-allow-credentials
+scripts/check_library_page.js	2358	pass1-identshaped	keys-other-field
+scripts/check_library_page.js	2368	pass1-identshaped	keys-other-field
+scripts/check_library_page.js	2597	pass1-identshaped	Accessibility.getFullAXTree
+scripts/check_library_page.js	2675	pass1-identshaped	about:blank
+scripts/check_library_perf.js	108	pass1-identshaped	synthetic-modelled
+scripts/check_library_perf.js	214	pass1-identshaped	ms'),
+scripts/check_library_perf.js	261	pass1-identshaped	Network.enable
+scripts/check_library_perf.js	262	pass1-identshaped	Network.setCacheDisabled
+scripts/check_library_perf.js	263	pass1-identshaped	Network.emulateNetworkConditions
+scripts/check_library_perf.js	269	pass1-identshaped	Emulation.setCPUThrottlingRate
+scripts/check_library_perf.js	312	pass1	outside the viewport (box
+scripts/check_library_perf.js	382	pass1-identshaped	synthetic-modelled
+scripts/check_library_perf.js	385	pass1-identshaped	synthetic-modelled
+scripts/check_library_perf.js	480	pass1	the sides used different modes (
+scripts/check_library_perf.js	486	pass1	request(s) its fixture does not hold
+scripts/check_library_perf.js	519	pass1	ms or a run missed it
+scripts/check_library_perf.js	532	pass1	improvement needs a calibration record)
+scripts/check_library_perf.js	540	pass1	ms and a CI below zero)
+scripts/check_library_perf.js	547	pass1	run(s) did not respond within
+scripts/check_library_perf.js	579	pass1-identshaped	library-perf-
+scripts/check_library_perf.js	583	pass1-identshaped	data.json
+scripts/check_library_perf.js	585	pass1-identshaped	old.html
+scripts/check_library_perf.js	590	pass1-identshaped	new.html
+scripts/check_library_perf.js	619	pass1	a probe failed
+scripts/check_library_perf.js	621	pass1	mode labels missing
+scripts/check_library_perf.js	622	pass1	no comparison or CI
+scripts/check_library_perf.js	623	pass1	unexpected failures:
+scripts/check_library_perf.js	628	pass1-identshaped	scroller.html
+scripts/check_library_perf.js	642	pass1	a painted later match was ignored because the first match is off-screen
+scripts/check_library_perf.js	645	pass1-identshaped	fixture.json
+scripts/check_library_perf.js	656	pass1-identshaped	old.html
+scripts/check_library_perf.js	671	pass1	the fixture recorded no unmatched request
+scripts/check_library_perf.js	673	pass1	a run with an unmatched fixture request was not refused
+scripts/check_library_perf.js	675	pass1	the improvement threshold was not refused
+scripts/check_library_perf.js	683	pass1-identshaped	synthetic-modelled
+scripts/check_library_perf.js	694	pass1	mixed modes were compared
+scripts/check_library_perf.js	708	pass1-identshaped	delays.json
+scripts/check_library_poll_schedule.js	9	pass1-identshaped	node:test
+scripts/check_library_poll_schedule.js	88	pass1-identshaped	job-
+scripts/check_library_poll_schedule.js	105	pass1-identshaped	poll-test
+scripts/check_library_poll_schedule.js	353	pass3-low	The analysis service is unavailable. We couldn’t confirm the current status.
+scripts/check_library_poll_schedule.js	354	pass1	Service unavailable
+scripts/check_library_poll_schedule.js	642	pass1	Analysis request rejected.
+scripts/check_library_private_cache.js	48	pass1-identshaped	synthetic-catalog
+scripts/check_library_private_cache.js	49	pass1	Unexpected network request:
+scripts/check_library_private_cache.js	122	pass1-identshaped	private-job-sentinel
+scripts/check_library_private_cache.js	123	pass1-identshaped	revision-fixture
+scripts/check_library_private_cache.js	125	pass1-identshaped	private-page-sentinel
+scripts/check_library_private_cache.js	162	pass1-identshaped	revision-fixture
+scripts/check_library_private_cache.js	162	pass1-identshaped	unit-fixture
+scripts/check_library_private_cache.js	163	pass1-identshaped	unit-fixture:revision-fixture
+scripts/check_library_private_cache.js	164	pass1-identshaped	interpretation:unit-fixture:revision-fixture
+scripts/check_library_private_cache.js	210	pass1	synthetic declaration
+scripts/check_library_private_cache.js	324	pass1	delete retains evidence
+scripts/check_library_private_cache.js	327	pass1	delete: manifest dropped
+scripts/check_library_private_cache.js	332	pass1	authorization loss retains evidence
+scripts/check_library_private_cache.js	340	pass1	cursor retained
+scripts/check_library_private_cache.js	348	pass1	page records retained
+scripts/check_library_private_cache.js	356	pass1	credentialed memory persisted
+scripts/check_library_private_cache.js	359	pass1	stored interpretation has exact allowed shape
+scripts/check_library_private_cache.js	364	pass1	wrong interpretation key
+scripts/check_library_private_cache.js	367	pass1	exact device key
+scripts/check_library_private_cache.js	372	pass1	delete leaves stale rendered evidence
+scripts/check_library_private_cache.js	375	pass1	delete: rendered private evidence removed
