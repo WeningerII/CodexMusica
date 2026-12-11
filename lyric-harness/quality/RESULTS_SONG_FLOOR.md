@@ -1302,7 +1302,8 @@ profile with no negative class may not sound like one"* — selected its
 population with a literal four-code tuple that did not contain
 PREDICTABLE_RHYME. A list that is short looks exactly like a list that is
 complete, and here the short list was in the guard rather than in the thing
-guarded. Worse, its fixture (`anaphoric.txt`, 221 tokens, 26 lines) fires
+guarded. Worse, its fixture (`anaphoric.txt`, 221 tokens, 26 lines; removed 2026-12-11:
+nothing read it) fires
 exactly ONE of the five, so every `all(...)` under it was quantifying over a
 single finding while reading as though it covered the profile.
 

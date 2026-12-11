@@ -1,5 +1,5 @@
 {
-  "_note": "Constructed fixture (doctrine 94): built purely to check that song_from_blueprint reads declared function/hooks/title fields correctly -- not a song, no lyric grading depends on its text.",
+  "_note": "Constructed fixture (doctrine 94): built purely to check that song_from_blueprint reads declared function fields correctly (the file declares no hooks and no title; test_grid draws both into its own copy) -- not a song, no lyric grading depends on its text.",
   "title": "",
   "hooks": [],
   "sections": [
