@@ -20,6 +20,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sealArchive, openArchive } from '../scripts/battery_archive.mjs';
+import { drawLines } from './corpus_lines.mjs';
+
+// The retained and original drafts and the history padding are lines drawn by seed
+// from the song collection (LYRIC_DRAW_SEED); the checkpoint only has to be big
+// (HISTORY_CHARS of history) and carry two distinct drafts.
+const HISTORY_CHARS = 23 * 3300;
+const [RETAINED, ORIGINAL, PAD] = drawLines({
+  n: 3,
+  tag: 'battery-storage',
+  words: '3-8',
+}).lines.map((d) => d.line);
+if (new Set([RETAINED, ORIGINAL, PAD]).size !== 3)
+  throw new Error('PREMISE: the three drawn lines are not distinct');
 
 const cli = fileURLToPath(new URL('../scripts/flash_battery.mjs', import.meta.url));
 const MIB = 1024 * 1024;
@@ -96,9 +109,9 @@ async function fixture(handler, fn) {
 }
 
 const checkpoint = {
-  history: [{ role: 'model', parts: [{ text: 'retained lyric history '.repeat(3300) }] }],
+  history: [{ role: 'model', parts: [{ text: `${PAD} `.repeat(Math.ceil(HISTORY_CHARS / (PAD.length + 1))).slice(0, HISTORY_CHARS) }] }],
   workspace: null,
-  lyric: { draft: ['The retained lyric'], replay_draft: ['The original lyric'] },
+  lyric: { draft: [RETAINED], replay_draft: [ORIGINAL] },
   sig: 'a'.repeat(64),
 };
 const finished = {
@@ -154,7 +167,7 @@ test('480 identical recovery polls retain a full checkpoint without inflating th
         request_id: requestId,
         state: complete ? 'completed' : 'pending',
         checkpoint,
-        progress: { status: 'accepted', accepted_lines: ['The retained lyric'] },
+        progress: { status: 'accepted', accepted_lines: [RETAINED] },
         build: { commit: 'fixture' },
         response: complete ? { status: 200, body: finished } : null,
       });

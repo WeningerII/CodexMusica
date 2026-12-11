@@ -2,10 +2,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { acceptedRepairs, recordRepairs } from '../scripts/battery_repairs.mjs';
 import { sha256 } from '../scripts/battery_verdict.mjs';
+import { drawLines } from './corpus_lines.mjs';
+
+// The draft lines are drawn by seed from the song collection (LYRIC_DRAW_SEED).
+// The checks compare drafts by digest, so any three distinct lines serve.
+const [NEW_LINE, ORIGINAL_LINE, ALTERED_LINE] = drawLines({
+  n: 3,
+  tag: 'battery-repairs',
+  words: '3-8',
+}).lines.map((d) => d.line);
+if (new Set([NEW_LINE, ORIGINAL_LINE, ALTERED_LINE]).size !== 3)
+  throw new Error('PREMISE: the three drawn draft lines are not distinct');
 
 const digest = (draft) => sha256(JSON.stringify(draft));
 function kitchen(patch = {}, callPatch = {}) {
-  const final = ['A verified new line'];
+  const final = [NEW_LINE];
   return {
     name: 'lyric_revise',
     writer: 'kitchen',
@@ -23,7 +34,7 @@ function kitchen(patch = {}, callPatch = {}) {
         members: [1],
         accepted: true,
         applied: true,
-        before_draft_sha256: digest(['Original line']),
+        before_draft_sha256: digest([ORIGINAL_LINE]),
         after_draft_sha256: digest(final),
         applied_draft_sha256: digest(final),
         ...patch,
@@ -59,7 +70,7 @@ test('verified but unapplied, rejected, and unchanged proposals do not prove an 
     accepted: false,
     applied: false,
     applied_draft_sha256: undefined,
-    before_draft_sha256: digest(['A verified new line']),
+    before_draft_sha256: digest([NEW_LINE]),
   });
   assert.equal(acceptedRepairs([noop]), 0);
   assert.equal(acceptedRepairs([kitchen({}, { verified_outcomes: [] })]), 0);
@@ -71,12 +82,12 @@ test('missing or malformed kitchen evidence refuses instead of being reported as
     kitchen({}, { verified_outcomes: null, verified_outcomes_error: 'malformed native receipt' }),
     kitchen({}, { journal_id: null }),
     kitchen({}, { journal_id: 'malformed-journal' }),
-    kitchen({}, { final_draft: ['altered after verification'] }),
+    kitchen({}, { final_draft: [ALTERED_LINE] }),
     kitchen({ accepted: 'true' }),
     kitchen({ applied: true, accepted: false }),
     kitchen({ applied_draft_sha256: 'e'.repeat(64) }),
     kitchen({ members: [2] }),
-    kitchen({ before_draft_sha256: digest(['A verified new line']) }),
+    kitchen({ before_draft_sha256: digest([NEW_LINE]) }),
   ])
     assert.throws(() => acceptedRepairs([call]), /evidence|record/i);
 });

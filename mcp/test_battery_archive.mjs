@@ -17,6 +17,16 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { sealArchive, openArchive, safeSummary } from '../scripts/battery_archive.mjs';
 import { projectRecord } from '../scripts/battery_inspect.mjs';
+import { drawLines } from './corpus_lines.mjs';
+
+// The accepted-lyric text is a line drawn by seed from the song collection (LYRIC_DRAW_SEED).
+// The tests only need a line no archive or summary may reveal; any line serves.
+const ACCEPTED = drawLines({ n: 1, tag: 'battery-archive-accepted', words: '4-8' }).lines[0].line;
+const FILLER = drawLines({ n: 1, tag: 'battery-archive-filler', words: '3-6' }).lines[0].line;
+const PREMISE = (ok, why) => {
+  if (!ok) throw new Error(`PREMISE: ${why}`);
+};
+PREMISE(ACCEPTED !== FILLER && ACCEPTED.length > 8, 'the drawn lines are distinct and long enough to be found by substring');
 
 const withDir = async (fn) => {
   const dir = mkdtempSync(join(tmpdir(), 'battery-seal-test-'));
@@ -34,7 +44,7 @@ const source = (dir) => {
     join(src, 'run.json'),
     JSON.stringify({ request_id: 'private-request-capability', sig: 'private-signed-envelope' })
   );
-  writeFileSync(join(src, 'nested', 'draft.txt'), 'Private accepted lyric\n');
+  writeFileSync(join(src, 'nested', 'draft.txt'), `${ACCEPTED}\n`);
   return src;
 };
 
@@ -44,7 +54,8 @@ test('inspection classifies the real plan count refusal and groups exact repeate
       process.env.PYTHON || 'python3',
       [
         '-c',
-        'from quality.plan import fill_plan, PlanRefused\ntry:\n fill_plan({"total_lines": 22}, ["private lyric"] * 20)\nexcept PlanRefused as e:\n print(e)',
+        'import json, sys\nfrom quality.plan import fill_plan, PlanRefused\ntry:\n fill_plan({"total_lines": 22}, [json.loads(sys.argv[1])] * 20)\nexcept PlanRefused as e:\n print(e)',
+        JSON.stringify(FILLER),
       ],
       { cwd: new URL('../lyric-harness/', import.meta.url), encoding: 'utf8' }
     );
@@ -236,7 +247,7 @@ test('the archive summary CLI exposes diagnostics after encrypted restore withou
     assert.equal(report.inspection.version, 2);
     assert.equal(report.inspection.songs[0].turns[0].tools[0].refusal.category, 'unclassified');
     assert.ok(!result.stdout.includes('private unknown refusal'));
-    assert.ok(!result.stdout.includes('Private accepted lyric'));
+    assert.ok(!result.stdout.includes(ACCEPTED));
   }));
 
 test('archive round trip preserves every byte and restores private permissions', () =>
@@ -250,7 +261,7 @@ test('archive round trip preserves every byte and restores private permissions',
     for (const word of [
       'private-request-capability',
       'private-signed-envelope',
-      'Private accepted lyric',
+      ACCEPTED,
       secret,
     ]) {
       assert.ok(!wire.includes(word));
@@ -296,7 +307,7 @@ test('seal refuses symlink sources and leaves prior archive and plaintext intact
     symlinkSync(join(dir, 'external-secret'), join(src, 'linked'));
     assert.throws(() => sealArchive({ source: src, out: archive, key: secret }));
     assert.deepEqual(readFileSync(archive), previous);
-    assert.equal(readFileSync(join(src, 'nested/draft.txt'), 'utf8'), 'Private accepted lyric\n');
+    assert.equal(readFileSync(join(src, 'nested/draft.txt'), 'utf8'), `${ACCEPTED}\n`);
   }));
 
 test('restore refuses existing destinations and symlinked ancestors', () =>
