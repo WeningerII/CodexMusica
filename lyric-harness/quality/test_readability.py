@@ -41,14 +41,22 @@ single work or a single artist (section 4 now checks the same engine
 property on drawn runs; section 8 measures its class over the whole
 collection). The run prints its seed; `LYRIC_DRAW_SEED` draws other lines.
 
-NOT YET CONVERTED, and said so here: the typed lines of sections 1, 3 and
-13 (the constructed `zzzqx` case and the readable pair beside it, whose
-pins include the exact score 1.0), the tripwire's demo block in section 3
-(its six pair scores are the engine's own measured output on those four
-lines, so no rule of this file can compute them), the comparator words of
-sections 14-16 (pinned scores again), and the checks of section 12 that
-test one declared row of one file's bracket tables, which name their file
-by its path and find their line by its printed content. Section 11's were
+CONVERTED 11 Dec 2026 (sections 1, 3, 13-16). Section 1's constructed
+case is built from drawn lines: a drawn closed rhyme pair on drawn carriers
+with a drawn non-word written after each end word (`_oov_lines`). Section
+3's tripwire reads that drawn pair; its demo block is four drawn carriers
+ending on a drawn consonance pair and a drawn rhyme pair, judged against
+the cut READ from the declaration, and its syllable map is checked on
+drawn lines against the dictionary's own count. Section 14 runs over EVERY
+pair of the raw dictionary's open one-syllable words, no draw, and states
+the explicit "gift" score against the score with the evidence left out
+(the owner's ruling b); sections 15 and 16 read a drawn assonance pair on
+different codas. STILL TYPED, and said so here: the `screen now why` check
+of section 14 (its conversion found a defect, reported, so it was not
+made), the near-only verdict fixture of section 16 (its words are labels
+in a hand-built record), and the checks of section 12 that test one
+declared row of one file's bracket tables, which name their file by its
+path and find their line by its printed content. Section 11's were
 drawn on 10 Dec 2026: its markup, ligature and supplied-letter lines are
 drawn raw sung lines, and its follow-table mutation reads every English
 file the table declares.
@@ -250,14 +258,115 @@ def _vowelless_words():
     return sorted(w for w, rs in readings.items()
                   if not any(p[-1].isdigit() for r in rs for p in r))
 
-#: The constructed case. `zzzqx` is not in CMUdict and is not going to be. The
-#: rhyme the harness can SEE is cat/hat, one token in from the end -- which is
-#: exactly the trap: a path that takes the last word it could read reports
-#: cat/hat and calls it the end rhyme.
-OOV_A = "i saw the cat zzzqx"
-OOV_B = "i wore the hat zzzqx"
-OK_A = "i saw the cat"
-OK_B = "i wore the hat"
+@functools.lru_cache(maxsize=1)
+def _raw_cmudict():
+    """-> {word: set of readings}, every reading, read straight from the
+    staged cmudict.dict with no loader in between."""
+    out = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for raw in f:
+            parts = raw.split("#")[0].split()
+            if len(parts) < 2 or raw.startswith(";;;"):
+                continue
+            out.setdefault(re.sub(r"\(\d+\)$", "", parts[0]).lower(),
+                           set()).add(tuple(parts[1:]))
+    return out
+
+
+def _one_syllable(w):
+    """-> (onset, vowel, stress digit, coda) of the word's ONE raw reading
+    when it has exactly one and that reading holds one vowel (ASCII letters
+    only), else None. Stress marks are off the vowel."""
+    rs = _raw_cmudict().get(w) if w.isascii() and w.isalpha() else None
+    if not rs or len(rs) != 1:
+        return None
+    r, = rs
+    vs = [i for i, p in enumerate(r) if p[-1].isdigit()]
+    if len(vs) != 1:
+        return None
+    at = vs[0]
+    return tuple(r[:at]), r[at][:-1], r[at][-1], tuple(r[at + 1:])
+
+
+def _lexicon_reads_raw(w):
+    """THE PREMISE a derived or drawn word is held to: the lexicon's readings
+    of `w` are exactly the dictionary file's (it also adds readings the file
+    does not list, a Scots vowel among them, and such a word is left out)."""
+    return ({tuple(p) for p in LEX.pronunciation_variants(w)}
+            == _raw_cmudict().get(w))
+
+
+def _stressed_mono(w):
+    """THE RULE for a one-syllable word this file pairs by its sounds: one
+    raw reading, one vowel, primary stress on it, and the lexicon reads it
+    so (`_lexicon_reads_raw`)."""
+    s = _one_syllable(w)
+    return s is not None and s[2] == "1" and _lexicon_reads_raw(w)
+
+
+def _closed_mono(w):
+    """`_stressed_mono` with a coda: a closed rhyme word."""
+    return _stressed_mono(w) and bool(_one_syllable(w)[3])
+
+
+@functools.lru_cache(maxsize=1)
+def _rhyme_words():
+    """-> a DRAWN closed rhyme pair (`CL.draw_word_pairs`, relation "rhyme",
+    both words `_closed_mono`): the same vowel and coda, different onsets,
+    so a perfect rhyme by the dictionary, judged without the engine."""
+    (a, b), = CL.draw_word_pairs(1, f"{TAG}/closed-rhyme", "rhyme",
+                                 where=_closed_mono)
+    return a, b
+
+
+@functools.lru_cache(maxsize=1)
+def _rhyme_lines():
+    """-> two DRAWN carrier lines (`_clean_end`) with their end words
+    written over by the drawn closed rhyme pair (`_rhyme_words`, `_swap`)."""
+    carriers = _drawn(2, "closed-rhyme-carriers", _clean_end)
+    if len(carriers) != 2:
+        raise AssertionError(
+            f"PREMISE: two drawn carrier lines the lexicon reads as the "
+            f"dictionary file does (seed {CL.seed()}); got {len(carriers)}")
+    return tuple(_swap(c, -1, w) for c, w in zip(carriers, _rhyme_words()))
+
+
+@functools.lru_cache(maxsize=1)
+def _assonance_words():
+    """-> a DRAWN assonance pair on different codas: the first of 20 drawn
+    assonance pairs (`CL.draw_word_pairs`, relation "assonance", both words
+    `_closed_mono`) whose raw codas differ -- the same stressed vowel and
+    another consonant after it, by the dictionary, without the engine."""
+    for a, b in CL.draw_word_pairs(20, f"{TAG}/assonance", "assonance",
+                                   where=_closed_mono):
+        if _one_syllable(a)[3] != _one_syllable(b)[3]:
+            return a, b
+    raise AssertionError(
+        f"PREMISE: one of 20 drawn closed assonance pairs (seed "
+        f"{CL.seed()}) ends on two different codas")
+
+
+def _append(line, new):
+    """`line` with `new` written after its last word, its punctuation kept
+    after the new end word."""
+    m = list(_WORD_RUN.finditer(line))[-1]
+    return line[:m.end()] + " " + new + line[m.end():]
+
+
+@functools.lru_cache(maxsize=1)
+def _oov_lines():
+    """THE CONSTRUCTED CASE, built from drawn lines: the two rhyme lines
+    (`_rhyme_lines`) with one drawn non-word (`_nonword`) written after
+    their end words. The rhyme the harness can SEE is the drawn pair, one
+    token in from the end -- which is exactly the trap: a path that takes the
+    last word it could read reports that pair and calls it the end rhyme."""
+    nw, unread = _nonword("oov-end")
+    if not unread:
+        raise AssertionError(
+            f"PREMISE: the drawn non-word {nw!r} (seed {CL.seed()}) is one "
+            f"the lexicon leaves unread")
+    a, b = _rhyme_lines()
+    return _append(a, nw), _append(b, nw), nw
 
 
 def check(name, cond, detail=""):
@@ -272,16 +381,23 @@ def check(name, cond, detail=""):
 def test_constructed_oov_final():
     print("\n1. the constructed case: an unreadable end word is REFUSED, and "
           "the preceding word is not promoted in its place")
+    # BUILT FROM DRAWN LINES (`_oov_lines`): a drawn closed rhyme pair on
+    # two drawn carrier lines, a drawn non-word written after each end word.
+    oov_a, oov_b, nw = _oov_lines()
+    ok_a, ok_b = _rhyme_lines()
+    seen = _rhyme_words()
+    print(f"  built: {oov_a!r} / {oov_b!r}")
 
-    ancs, last, oov = line_anchors(LEX, OOV_A)
+    ancs, last, oov = line_anchors(LEX, oov_a)
     check("line_anchors yields no anchor", ancs == [],
           "an anchor here would have to be invented")
     check("the end word reported is the RAW final token, not the last "
-          "readable one", last == "zzzqx", f"last={last!r}")
-    check("raw_final_token agrees", raw_final_token(OOV_A) == "zzzqx")
-    check("the OOV word is in the third return value", oov == ["zzzqx"])
+          "readable one", last == nw, f"last={last!r}; built end {nw!r}")
+    check("raw_final_token agrees", raw_final_token(oov_a) == nw)
+    check("the OOV word is in the third return value", oov == [nw],
+          f"{oov!r}")
 
-    rec = line_readability(LEX, OOV_A)
+    rec = line_readability(LEX, oov_a)
     check("the record says the line is unreadable",
           rec["final_unreadable"] and not rec["readable"])
     check("the record names the instrument, not the poet",
@@ -290,53 +406,46 @@ def test_constructed_oov_final():
     check("the record refuses a G2P fallback in so many words",
           "no G2P fallback" in rec["reason"])
 
-    s = best_score(*[line_anchors(LEX, t)[0] for t in (OOV_A, OOV_B)],
-                   DECL, "zzzqx", "zzzqx")
+    s = best_score(*[line_anchors(LEX, t)[0] for t in (oov_a, oov_b)],
+                   DECL, nw, nw)
     check("the comparator refuses rather than scoring",
           s["relations"] == frozenset({"NO_ANCHOR"}))
-    check("even two IDENTICAL unreadable words are not called REPEAT",
-          "REPEAT" not in s["relations"],
-          "REPEAT would assert the sounds are equal, which is unknown")
+    # REMOVED 2026-12-11: the REPEAT check repeated the NO_ANCHOR pin just above (relations == {NO_ANCHOR} admits no REPEAT).
 
-    res = check_scheme(LEX, [OOV_A, OOV_B], "AA", DECL)
-    check("check_scheme does NOT call it a violation", res["violations"] == [],
-          "it used to read 'below theta_rhyme=0.75', i.e. 'these do not rhyme'")
-    check("check_scheme records a refusal instead", len(res["refusals"]) == 1)
-    check("the refusal names the unreadable word",
-          res["refusals"][0]["unreadable"] == ["zzzqx", "zzzqx"])
-    check("the denominator for a rate is stated and is zero here",
-          res["pairs_mandated"] == 1 and res["pairs_judged"] == 0
-          and res["pairs_refused"] == 1)
+    res = check_scheme(LEX, [oov_a, oov_b], "AA", DECL)
+    # REMOVED 2026-12-11: the violation, refusal-count, refusal-names and denominator checks here repeated §2 (no violation, pairs_refused 1, pairs_judged 0) and §4 (every refused pair recorded and named, judged + refused == mandated); the per-line record below is asserted nowhere else and stays.
     check("a per-line readability record is attached",
           len(res["readability"]) == 2
           and all(r["final_unreadable"] for r in res["readability"]))
 
-    g = rhyme_graph(LEX, [OOV_A, OOV_B], DECL)
+    g = rhyme_graph(LEX, [oov_a, oov_b], DECL)
     check("rhyme_graph names the unreadable nodes rather than dropping them",
           [u["line"] for u in g["unreadable_nodes"]] == [1, 2],
           "the node used to go silent: no edge, no oov, no trace")
     check("rhyme_graph names the refused edge",
           len(g["refused_edges"]) == 1 and g["pairs_judged"] == 0)
 
-    ch = infer_chains(LEX, [OK_A, OOV_A, OK_B], DECL)
+    ch = infer_chains(LEX, [ok_a, oov_a, ok_b], DECL)
     fillers = [f for c in ch for f in c["fillers"]]
     unread = [u for c in ch for u in c["unreadable"]]
     check("the unreadable line lands as a FILLER, as it always did",
-          fillers == [(2, "zzzqx")])
+          fillers == [(2, nw)], f"{fillers!r}")
     check("and its unreadability is now recorded there",
           len(unread) == 1 and unread[0]["role"] == "filler"
           and unread[0]["line"] == 2,
           "the per-chain oov field used to cover MEMBERS only, so it "
           "systematically missed the one role an unreadable line can take")
     check("the chain's oov field covers fillers too",
-          any(c["oov"] == ["zzzqx"] for c in ch))
+          any(c["oov"] == [nw] for c in ch))
 
-    q = check_qafiya(LEX, [OOV_A, OOV_B], DECL)
+    q = check_qafiya(LEX, [oov_a, oov_b], DECL)
     endwords = [ew for _, ew, _ in q["audit"]]
-    check("check_qafiya does NOT report 'cat' as the rhyme word",
-          "cat" not in endwords and "hat" not in endwords,
-          f"reported {endwords} -- this is relations.py's "
-          f"_loci('line_final_token') bug, and the shipped file had it")
+    check("check_qafiya does NOT report the readable word before the end "
+          "word as the rhyme word",
+          not any(str(ew).lower() in seen for ew in endwords),
+          f"reported {endwords}, the seen pair {seen} -- this is "
+          f"relations.py's _loci('line_final_token') bug, and the shipped "
+          f"file had it")
     check("check_qafiya refuses and says so", q["lines_refused"] == 2
           and all("REFUSED" in d[0] for _, _, d in q["audit"]))
     check("a refused line contributes nothing to the established profile",
@@ -347,8 +456,8 @@ def test_constructed_oov_final():
           not any("licensed" in d for _, _, ds in q["audit"] for d in ds),
           "None used to mean 'radif/refrain line: licensed'")
 
-    check("no pronunciation was invented for zzzqx",
-          LEX.transcribe_word("zzzqx") == ([], True))
+    check("no pronunciation was invented for the drawn non-word",
+          LEX.transcribe_word(nw) == ([], True))
 
 
 # ---------------------------------------------------------------------------
@@ -420,21 +529,70 @@ def test_real_corpus_line():
 
 
 # ---------------------------------------------------------------------------
+@functools.lru_cache(maxsize=1)
+def _consonance_words():
+    """-> a DRAWN consonance pair: 200 song end words drawn by seed
+    (`CL.draw_words`) that are `_closed_mono`, grouped by their raw coda; a
+    coda held by two different vowels is picked by seed, and a word of each.
+    The same coda on different vowels: consonance by the dictionary, judged
+    without the engine."""
+    by = {}
+    for d in CL.draw_words(200, f"{TAG}/consonance", where=_closed_mono):
+        _, v, _, coda = _one_syllable(d["word"])
+        by.setdefault(coda, {}).setdefault(v, []).append(d["word"])
+    codas = sorted(c for c, vs in by.items() if len(vs) >= 2)
+    if not codas:
+        raise AssertionError(
+            f"PREMISE: 200 drawn closed one-syllable end words (seed "
+            f"{CL.seed()}) hold a coda on two different vowels")
+    rng = random.Random(f"{CL.seed()}/{TAG}/consonance")
+    v1, v2 = rng.sample(sorted(by[rng.choice(codas)].items()), 2)
+    return rng.choice(v1[1]), rng.choice(v2[1])
+
+
+def _syllables_settled(line):
+    """THE RULE for a line whose syllable count the dictionary settles: a
+    `_plain` line of two words or more, no hyphen, every word read by the
+    dictionary file, every raw reading of a word holding the same number of
+    vowels, and the lexicon's readings of it holding that number too."""
+    ws = _words(line) if _plain(line) else []
+    if len(ws) < 2 or any("-" in w for w in ws):
+        return False
+    for w in ws:
+        k = _fold(w).lower()
+        counts = {sum(p[-1].isdigit() for p in r)
+                  for r in _raw_cmudict().get(k, ())}
+        counts |= {sum(p[-1].isdigit() for p in r)
+                   for r in LEX.pronunciation_variants(k)}
+        if len(counts) != 1:
+            return False
+    return True
+
+
+#: How many drawn lines the syllable-map tripwire reads.
+SYLLABLE_MAP_LINES = 50
+
+
 def test_readable_pairs_are_untouched():
     print("\n3. TRIPWIRE: where every word is readable, nothing moves")
+    # DRAWN (`_rhyme_lines`): a closed rhyme pair by the dictionary on two
+    # drawn carrier lines.
+    ok_a, ok_b = _rhyme_lines()
+    wa, wb = _rhyme_words()
+    print(f"  drawn: {ok_a!r} / {ok_b!r}")
 
-    aa, _, _ = line_anchors(LEX, OK_A)
-    bb, _, _ = line_anchors(LEX, OK_B)
-    s = best_score(aa, bb, DECL, "cat", "hat")
-    check("cat/hat still scores exactly 1.0 and stands in RHYME (and "
-          "ASSONANCE and CONSONANCE — a perfect rhyme is all three)",
+    aa, _, _ = line_anchors(LEX, ok_a)
+    bb, _, _ = line_anchors(LEX, ok_b)
+    s = best_score(aa, bb, DECL, wa, wb)
+    check("a drawn closed rhyme pair scores exactly 1.0 and stands in RHYME "
+          "(and ASSONANCE and CONSONANCE — a perfect rhyme is all three)",
           s["total"] == 1.0
           and s["relations"] == frozenset({"RHYME", "ASSONANCE",
                                            "CONSONANCE"})
           and s["flags"] == [],
-          f"{s['total']} {sorted(s['relations'])} {s['flags']}")
+          f"{wa}/{wb}: {s['total']} {sorted(s['relations'])} {s['flags']}")
 
-    res = check_scheme(LEX, [OK_A, OK_B], "AA", DECL)
+    res = check_scheme(LEX, [ok_a, ok_b], "AA", DECL)
     check("a readable mandated pair has no violation and no refusal",
           res["violations"] == [] and res["refusals"] == [])
     check("every mandated pair was judged",
@@ -443,87 +601,64 @@ def test_readable_pairs_are_untouched():
           all(r["readable"] and r["reason"] is None
               for r in res["readability"]))
 
-    # The demo's planted-failure block. These six numbers are the shipped
-    # behaviour of the comparator and the band. E-5 removes empty-coda
-    # evidence: dawn/silt changed from 0.620 to 0.576 on 2026-09-15.
-    demo = ["The river took the bridge at dawn",
-            "and no one saw the water again",
-            "the cattle waded through the silt",
-            "past every fence the county rebuilt"]
+    # The demo's planted-failure block, BUILT FROM DRAWN LINES: four drawn
+    # carriers (`_clean_end`) ending, under AABB, on a drawn consonance pair
+    # (`_consonance_words`: the same coda on different vowels) and a drawn
+    # closed rhyme pair. The cut is READ from the declaration the engine
+    # uses (`DECL.theta_by_relation`), never typed: whether the consonance
+    # pair violates a declared scalar door is decided by its own score
+    # against that cut, and the check states both branches.
+    # REMOVED 2026-12-11: the demo's six pinned pair scores (a measured snapshot of the engine's own output on four typed lines; the E-5 score move it recorded is audit_register.py D18's, run in CI by `audit_register.py --check`).
+    carriers = _drawn(4, "demo-carriers", _clean_end)
+    if len(carriers) != 4:
+        raise AssertionError(
+            f"PREMISE: four drawn carrier lines the lexicon reads as the "
+            f"dictionary file does (seed {CL.seed()}); got {len(carriers)}")
+    (r1, r2), = CL.draw_word_pairs(1, f"{TAG}/demo-rhyme", "rhyme",
+                                   where=_closed_mono)
+    c1, c2 = _consonance_words()
+    demo = [_swap(c, -1, w) for c, w in zip(carriers, (c1, c2, r1, r2))]
+    print(f"  demo ends: {c1}/{c2} (consonance), {r1}/{r2} (rhyme)")
     d = check_scheme(LEX, demo, "AABB", DECL)
-    # REPINNED 2026-09-22 (N-relation model), measured: each pair lists
-    # EVERY relation it stands in — coarse and registry schema — so
-    # silt/rebuilt is RHYME and ASSONANCE and CONSONANCE and nine schemas,
-    # and the two NO_RELATION pairs are empty sets.
-    got = [(p["lines"], p["score"],
-            sorted(r for r in p["relations"] if r.isupper()))
-           for p in d["pair_scores"]]
-    # REPINNED AGAIN 2026-09-24, measured on this tree: again/silt and
-    # again/rebuilt (2,3) and (2,4) were ~~["ASSONANCE"]~~ and are now [].
-    # Cause: `nucleus_agreement` became "licensed" (#375) the same day the
-    # pin above was measured; EH~IH is a NEAR vowel, and under the licensed
-    # shape ASSONANCE means the stressed vowels agree. Under a declared
-    # `nucleus_agreement="scalar"` both pairs still read ["ASSONANCE"] at
-    # the same 0.748; every score is unchanged.
-    want = [((1, 2), 0.729, ["CONSONANCE"]), ((1, 3), 0.576, []),
-            ((1, 4), 0.477, []), ((2, 3), 0.748, []),
-            ((2, 4), 0.748, []),
-            ((3, 4), 1.0, ["ASSONANCE", "CONSONANCE", "RHYME"])]
-    check("the demo scores and COARSE relation sets reproduce (E-5: "
-          "dawn/silt 0.620 -> 0.576)", got == want, f"{got}")
     _p34 = next(p for p in d["pair_scores"] if p["lines"] == (3, 4))
     _p12 = next(p for p in d["pair_scores"] if p["lines"] == (1, 2))
+    cut = DECL.theta_by_relation.get("CONSONANCE", DECL.theta_rhyme)
+    # A door judges each relation at that relation's OWN best total
+    # (`relation_totals`: a `best_score` search keeps, per relation, the
+    # best comparison supporting it), which need not be the pair's score.
+    # Read here from the comparator on the same two lines, so the branch is
+    # the door's input, not its verdict.
+    import lyric_harness as _LH
+    _s12 = best_score(line_anchors(LEX, demo[0])[0],
+                      line_anchors(LEX, demo[1])[0], DECL, c1, c2)
+    cons = _LH.relation_totals(_s12).get("CONSONANCE")
+    check("CONTROL: the comparator on the two lines gives the pair's "
+          "reported score and a CONSONANCE total",
+          _s12["total"] == _p12["score"] and cons is not None,
+          f"{_s12['total']} / {_p12['score']}; CONSONANCE {cons}")
+    under = cons is not None and cons < cut
+    print(f"  {c1}/{c2} scores {_p12['score']}, its CONSONANCE total {cons} "
+          f"against the CONSONANCE cut {cut}: "
+          f"{'under' if under else 'at or over'} it")
     check("...and every pair's relations include the SCHEMAS it stands in, "
-          "not only the coarse ones: silt/rebuilt stands in `perfect rhyme` "
-          "and `assonance` and `consonance`; dawn/again in `consonance`",
+          "not only the coarse ones: the rhyme pair stands in `perfect "
+          "rhyme` and `assonance` and `consonance`; the consonance pair in "
+          "`consonance` and not `perfect rhyme`",
           {"perfect rhyme", "assonance", "consonance"} <= set(_p34["relations"])
           and "consonance" in _p12["relations"]
           and "perfect rhyme" not in _p12["relations"],
           f"{_p34['relations']} / {_p12['relations']}")
-    # RESTATED 2026-08-18: the refusal now NAMES the declared door — the
-    # admit set (`Declaration.admit`) a near relation could have entered
-    # through. Same verdict, same score, same relation; only the sentence
-    # grew the coordinate that governs it.
-    # SAME PAIR, SAME SCORE, SAME COUNT — A DIFFERENT REASON, and the new
-    # one is the more fundamental (2026-08-23, doctrine 17). This pinned
-    # ~~"CONSONANCE not rhyme (conjunctive band; not in the declared admit
-    # set)"~~, which was the answer while the default door held only the two
-    # rhyme relations: the pair cleared nothing and was refused on the
-    # RELATION. The door widened to all four on 2026-08-22 (M-59), so
-    # CONSONANCE is admitted now and the relation no longer refuses
-    # anything here. The pair still violates, and it violates on the
-    # SCALAR: 0.729 is under theta_rhyme 0.75.
-    #
-    # THAT IS THE DISTINCTION WORTH KEEPING, and it is finer than the first
-    # draft of this comment claimed. That draft said the demo's verdict is
-    # "door-invariant" and asserted the whole violation tuple was
-    # byte-identical under a narrowed door. MEASURED, it is not: narrowing
-    # to ("RHYME", "RIME_RICHE") puts the reason back to "CONSONANCE not
-    # rhyme (... not in the declared admit set)". So `admits()`'s two
-    # clauses BOTH refuse this pair and the RELATION clause is the one that
-    # answers first when it applies.
-    #
-    # What IS door-invariant is the PAIR: (1, 2) violates at 0.729 under
-    # every declared door, because 0.729 is under theta_rhyme and no admit
-    # set widens past a scalar. What moves is WHICH clause says so, and
-    # that is worth an assertion of its own rather than a claim of
-    # sameness — the reason string is what a writer acts on.
-    # REPINNED AGAIN 2026-08-25 (M-116): under the whole-vocabulary
-    # DEFAULT the pair no longer violates at all — dawn/again stand in the
-    # consonance schema, judged categorically, and the rescue moves the
-    # pair to `pairs_schema_satisfied` with the schemas that answered. The
-    # scalar-vs-relation distinction the ladder above records is still
-    # real and is now measured where it still exists: under DECLARED
-    # doors, which the rescue does not override
-    # (`lyric_harness.admit_is_default`, doctrine 1). A 3-relation
-    # narrowing that still admits CONSONANCE refuses on the SCALAR; the
-    # 2-relation rhyme-only door refuses on the RELATION.
-    check("under the whole-vocabulary DEFAULT the demo's old violation is "
-          "SATISFIED, and the pair's schema record names the schemas it "
-          "stands in",
+    # Under the whole-vocabulary DEFAULT a pair standing in the consonance
+    # schema is satisfied (M-116): under its cut by the rescue, which names
+    # the schemas that answered; at or over it by the cut itself.
+    check("under the whole-vocabulary DEFAULT the consonance pair is "
+          "SATISFIED, and under its cut the pair's schema record names the "
+          "schemas it stands in",
           d["violations"] == []
-          and any(s["lines"] == (1, 2) and "consonance" in s["satisfied_by"]
-                  for s in d["pairs_schema_satisfied"]),
+          and (not under
+               or any(s["lines"] == (1, 2)
+                      and "consonance" in s["satisfied_by"]
+                      for s in d["pairs_schema_satisfied"])),
           str(d["violations"]) + " :: "
           + str(d.get("pairs_schema_satisfied")))
     from lyric_harness import Declaration as _Decl
@@ -531,34 +666,45 @@ def test_readable_pairs_are_untouched():
                          _Decl(admit=("CONSONANCE", "RHYME", "RIME_RICHE")))
     _narrow = check_scheme(LEX, demo, "AABB",
                            _Decl(admit=("RHYME", "RIME_RICHE")))
-    check("...and under a DECLARED door the SAME pair still violates at "
-          "the SAME score, with WHICH clause refusing it set by the door — "
-          "relation under a rhyme-only door, scalar under one that admits "
-          "CONSONANCE; a writer acts on the reason, so the two are not one "
-          "answer, and neither is silently overridden by the default's "
-          "rescue (doctrine 1)",
-          [v[:3] for v in _narrow["violations"]]
-          == [v[:3] for v in _scal["violations"]]
-          == [(1, 2, 0.729)]
+    want = [(1, 2, _p12["score"])]
+    check("...and under a DECLARED door the consonance pair is judged by the "
+          "door: a rhyme-only door refuses it on the RELATION at its score; "
+          "a door that admits CONSONANCE refuses it on the SCALAR exactly "
+          "when its score is under the cut read from the declaration, and "
+          "admits it otherwise; neither is silently overridden by the "
+          "default's rescue (doctrine 1)",
+          [v[:3] for v in _narrow["violations"]] == want
           and "is in the declared admit set" in _narrow["violations"][0][3]
-          and "below the cut of every admitted relation it stands in: "
-              "CONSONANCE 0.729 < 0.75" in _scal["violations"][0][3],
-          f"narrowed: {_narrow['violations'][0][3]!r}; "
-          f"scalar-door: {_scal['violations'][0][3]!r}")
+          and ([v[:3] for v in _scal["violations"]] == (want if under else [])
+               and (not under
+                    or "below the cut of every admitted relation it stands "
+                       f"in: CONSONANCE {cons} < {cut}"
+                       in _scal["violations"][0][3])),
+          f"narrowed: {_narrow['violations']!r}; "
+          f"scalar-door: {_scal['violations']!r}")
     check("the demo refuses nothing", d["pairs_refused"] == 0)
 
-    g = rhyme_graph(LEX, demo, DECL)
-    check("the demo graph is unchanged (its one edge labelled with EVERY "
-          "relation it stands in)",
-          g["edges"] == [(2, 3, 1.0, "ASSONANCE+CONSONANCE+RHYME")]
-          and g["cliques"] == [[2, 3]]
-          and g["pairs_refused"] == 0)
+    # REMOVED 2026-12-11: the demo graph snapshot (one edge, one clique, typed from the engine's own output); the rhyme pair's RHYME+ASSONANCE+CONSONANCE standing is the tripwire check at the top of this section.
 
     # word_syllable_map must not have moved for readable text: it feeds
     # internal_matches, rhyme_density, consonant_skeleton and cynghanedd.
-    m = word_syllable_map(LEX, "the cattle waded through the silt")
-    check("word_syllable_map is unchanged on readable text",
-          [x["word"] for x in m][-1] == "silt" and len(m) == 8, f"{len(m)}")
+    # DRAWN lines whose syllable count the dictionary settles
+    # (`_syllables_settled`); the count expected is the dictionary's
+    # (`CL.syllables`), never the code under test's.
+    lines = _drawn(SYLLABLE_MAP_LINES, "syllable-map", _syllables_settled,
+                   spare=SYLLABLE_MAP_LINES)
+    check(f"CONTROL: {SYLLABLE_MAP_LINES} drawn lines whose words the "
+          f"lexicon reads as the dictionary file does",
+          len(lines) == SYLLABLE_MAP_LINES, f"{len(lines)} kept")
+    off = []
+    for line in lines:
+        m = word_syllable_map(LEX, line)
+        last = _fold(m[-1]["word"]).lower().strip("'\".,;:!?()[]") if m else None
+        if len(m) != CL.syllables(line) or last != _fold(_words(line)[-1]).lower():
+            off.append((line, len(m), CL.syllables(line), last))
+    check("word_syllable_map is unchanged on readable text: one entry per "
+          "dictionary syllable, the last on the line's end word",
+          not off, f"{len(off)} of {len(lines)} off: {off[:3]!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -2443,59 +2589,129 @@ def test_a_wordless_score_says_identity_was_not_asked():
           and s2["flags"] == [])
 
 
+@functools.lru_cache(maxsize=1)
+def _open_monos():
+    """-> (sorted words, passed over): EVERY headword of the raw dictionary
+    with one reading, of one syllable, its vowel primary-stressed and LAST
+    (an open, vowel-final word: no coda), DERIVED from the file with no
+    draw. Words the lexicon reads otherwise than the file are passed over
+    (`_lexicon_reads_raw`), and counted."""
+    kept, passed = [], 0
+    for w in sorted(_raw_cmudict()):
+        s = _one_syllable(w)
+        if s is None or s[2] != "1" or s[3]:
+            continue
+        if _lexicon_reads_raw(w):
+            kept.append(w)
+        else:
+            passed += 1
+    return kept, passed
+
+
+def _open_pairs():
+    """-> (same, different): every pair of `_open_monos` words, split by the
+    rule: the same vowel on different onsets (a rhyme by the dictionary: the
+    `see`/`free` premise) and different vowels (the `now`/`why` premise)."""
+    ws, _ = _open_monos()
+    same, diff = [], []
+    for i, a in enumerate(ws):
+        oa, va = _one_syllable(a)[:2]
+        for b in ws[i + 1:]:
+            ob, vb = _one_syllable(b)[:2]
+            if va != vb:
+                diff.append((a, b))
+            elif oa != ob:
+                same.append((a, b))
+    return same, diff
+
+
 def test_empty_coda_evidence_is_omitted():
     print("\n14. E-5: absent coda evidence is omitted; agreement survives")
-    # Historical gift=0.902 is retained as an explicit replay coordinate.
+    # DERIVED, NO DRAW (owner's ruling b, 2026-12-11): every pair of the raw
+    # dictionary's open one-syllable words (`_open_pairs`). The pins this
+    # section held on now/why (0.850 with evidence left out, 0.902 under the
+    # explicit "gift") become the relation between the two settings on the
+    # same pair, with the coda weight READ from the declaration the engine
+    # scores with: leaving out an empty/empty coda renormalises the other
+    # channels, so gift == w + (1 - w) * left-out, to the 3-place rounding
+    # of each total. The 0.850 itself is `audit_register.py` D18's.
     import lyric_harness as _LH
 
-    def _w(x):
-        p, _, _ = LEX.transcribe(x)
-        return _LH.anchor(_LH.syllabify(p))
-    s = _LH.score(_w("now"), _w("why"), DECL, "now", "why")
-    # UPDATED 2026-09-24: the RELATION half of this check moved with the
-    # N-relation model (#375), the SCORE half (E-5's point) did not. AW~AY
-    # is a near vowel (vowel_sim 0.805): under the shipped `licensed`
-    # nucleus it carries no RHYME/ASSONANCE, so now/why stands in no coarse
-    # relation (was ~~RHYME and ASSONANCE~~); under a declared `scalar`
-    # nucleus it still stands in exactly those two, at the same 0.850.
-    s_sc = _LH.score(_w("now"), _w("why"),
-                     _LH.Declaration(nucleus_agreement="scalar"),
-                     "now", "why")
-    check("now/why scores 0.850 with absent coda evidence omitted, and "
-          "stands in no coarse relation under the licensed nucleus (RHYME "
-          "and ASSONANCE under a declared scalar one; never CONSONANCE, no "
-          "coda consonant)",
-          s["total"] == 0.850 and s["relations"] == frozenset()
-          and s_sc["total"] == 0.850
-          and s_sc["relations"] == frozenset({"RHYME", "ASSONANCE"}),
-          f"licensed {s['total']} {sorted(s['relations'])}; scalar "
-          f"{s_sc['total']} {sorted(s_sc['relations'])}")
-    legacy = _LH.score(_w("now"), _w("why"),
-                       _LH.Declaration(coda_empty_evidence="gift"), "now", "why")
-    check("explicit gift reproduces historical 0.902",
-          legacy["total"] == 0.902 and legacy["relations"] == s["relations"], legacy)
-    _cf = [f for f in s["flags"] if f.startswith("coda: no evidence")]
-    check("disclosure names historical contribution and the adopted rule",
-          len(_cf) == 1 and "0.350 of the historical gift total" in _cf[0]
-          and "NOT scored here" in _cf[0] and "cannot_tell" in _cf[0]
-          and "1 of 1 syllable" in _cf[0], s["flags"])
-    c = _LH.score(_w("cat"), _w("hat"), DECL, "cat", "hat")
-    check("control: cat/hat — codas heard on both sides — carries no such "
-          "flag and is still a clean 1.0 RHYME",
-          c["total"] == 1.0 and "RHYME" in c["relations"] and c["flags"] == [],
-          f"{c['total']} {sorted(c['relations'])} {c['flags']}")
-    # THE AGREEMENT SIDE IS UNTOUCHED: `see`/`free` is a rhyme because
-    # `coda_agrees` on empty/empty is CORRECT, and the disclosure rides
-    # beside that verdict rather than against it.
-    f = _LH.score(_w("see"), _w("free"), DECL, "see", "free")
-    check("see/free is still 1.0 RHYME (the agreement side is correct and "
-          "untouched) and carries the same disclosure",
-          f["total"] == 1.0 and "RHYME" in f["relations"]
-          and any(x.startswith("coda: no evidence") for x in f["flags"]),
-          f"{f['total']} {sorted(f['relations'])} {f['flags']}")
+    ws, passed = _open_monos()
+    same, diff = _open_pairs()
+    print(f"  {len(ws)} open one-syllable words ({passed} passed over: the "
+          f"lexicon reads them otherwise than the file); {len(same)} "
+          f"same-vowel pairs, {len(diff)} different-vowel pairs")
+    check("CONTROL: the raw dictionary holds open one-syllable words of both "
+          "kinds of pair", same and diff, f"{len(same)} / {len(diff)}")
+    anc = {}
+    for w in ws:
+        p, _, _ = LEX.transcribe(w)
+        anc[w] = _LH.anchor(_LH.syllabify(p))
+    gift = _LH.Declaration(coda_empty_evidence="gift")
+    w_coda = DECL.channel_weights["coda"]
+    rule = DECL.coda_empty_evidence
+    cuts = {r: DECL.theta_by_relation.get(r, DECL.theta_rhyme)
+            for r in ("RHYME", "ASSONANCE")}
+    print(f"  read from the declaration: coda weight {w_coda}, rule "
+          f"{rule!r}, nucleus {DECL.nucleus_agreement!r}, cuts {cuts}")
+    off_gift, related, undisclosed, over = [], [], [], []
+    for a, b in diff:
+        s = _LH.score(anc[a], anc[b], DECL, a, b)
+        g = _LH.score(anc[a], anc[b], gift, a, b)
+        if abs(g["total"] - (w_coda + (1 - w_coda) * s["total"])) > 0.001:
+            off_gift.append((a, b, s["total"], g["total"]))
+        if s["relations"]:
+            related.append((a, b, sorted(s["relations"])))
+        cf = [f for f in s["flags"] if f.startswith("coda: no evidence")]
+        if not (len(cf) == 1
+                and f"{w_coda:.3f} of the historical gift total" in cf[0]
+                and "NOT scored here" in cf[0] and rule in cf[0]
+                and "1 of 1 syllable" in cf[0]):
+            undisclosed.append((a, b, s["flags"]))
+        if s["total"] >= min(cuts.values()):
+            over.append((a, b, s["total"]))
+    # A pair of different vowels scoring at or over a coarse cut is REPORTED
+    # (ruling b), never asserted away: under the licensed nucleus it stands
+    # in no coarse relation (the check below), whatever its score.
+    print(f"  REPORT: {len(over)} of {len(diff)} different-vowel pairs score "
+          f"at or over the lower coarse cut {min(cuts.values())} with the "
+          f"evidence left out, e.g. {over[:3]!r}")
+    check("every different-vowel open pair: the evidence is LEFT OUT — its "
+          "total is the explicit-gift total with the coda weight read from "
+          "the declaration taken out (gift = w + (1 - w) * left-out)",
+          not off_gift, f"{len(off_gift)} of {len(diff)}: {off_gift[:3]!r}")
+    check("...and stands in no coarse relation under the licensed nucleus "
+          "(never CONSONANCE: no coda consonant on either side)",
+          DECL.nucleus_agreement == "licensed" and not related,
+          f"{len(related)} of {len(diff)}: {related[:3]!r}")
+    check("...and carries ONE disclosure naming the coda weight it would "
+          "have been given, that it is NOT scored here, and the adopted "
+          "rule read from the declaration",
+          not undisclosed, f"{len(undisclosed)} of {len(diff)}: "
+                           f"{undisclosed[:3]!r}")
+    # REMOVED 2026-12-11: the cat/hat no-flag control repeated §3's tripwire (a drawn closed rhyme pair at 1.0 with flags == []) and §13's worded best_score with no flag.
+    # THE AGREEMENT SIDE IS UNTOUCHED: an open same-vowel pair is a rhyme
+    # because `coda_agrees` on empty/empty is CORRECT, and the disclosure
+    # rides beside that verdict rather than against it.
+    bad = []
+    for a, b in same:
+        f = _LH.score(anc[a], anc[b], DECL, a, b)
+        if not (f["total"] == 1.0 and "RHYME" in f["relations"]
+                and any(x.startswith("coda: no evidence")
+                        for x in f["flags"])):
+            bad.append((a, b, f["total"], sorted(f["relations"]), f["flags"]))
+    check("every same-vowel open pair on different onsets is still 1.0 "
+          "RHYME (the agreement side is correct and untouched) and carries "
+          "the same disclosure", not bad,
+          f"{len(bad)} of {len(same)}: {bad[:3]!r}")
     # The screen reads the grade's verdict, which now CARRIES the
     # comparator's flags (`quality/revise.py` grade verdicts, `flags`), so
     # a CLEAN row can say what part of it is unsupported.
+    # NOT CONVERTED 2026-12-11: the `screen now why` check below stays typed.
+    # Its conversion to derived open pairs found screen rows of two
+    # vowel-final words with `coda_no_evidence` False and the `consonance`
+    # schema (a semirhyme alignment; e.g. thy/cue), reported as a finding.
     rows = _LH.screen_pairs(["now", "why"], lex=LEX, decl=DECL)
     check("`screen now why`: the row is CLEAN (why None, no ban) AND "
           "`coda_no_evidence` is set from the verdict's carried flags",
@@ -2504,11 +2720,12 @@ def test_empty_coda_evidence_is_omitted():
           and any(x.startswith("coda: no evidence")
                   for x in rows[0]["flags"]),
           f"{rows[0]['relations']} {rows[0]['score']} {rows[0]['flags']}")
-    rows = _LH.screen_pairs(["cat", "hat"], lex=LEX, decl=DECL)
-    check("control: `screen cat hat` sets no `coda_no_evidence` and its "
-          "verdict-carried flags are empty",
+    wa, wb = _rhyme_words()
+    rows = _LH.screen_pairs([wa, wb], lex=LEX, decl=DECL)
+    check("control: the screen of a drawn closed rhyme pair sets no "
+          "`coda_no_evidence` and its verdict-carried flags are empty",
           rows[0]["coda_no_evidence"] is False and rows[0]["flags"] == [],
-          f"{rows[0]['flags']}")
+          f"{wa}/{wb}: {rows[0]['flags']}")
 
 
 def test_the_assonance_profile_says_the_band_is_off():
@@ -2524,29 +2741,24 @@ def test_the_assonance_profile_says_the_band_is_off():
     def _w(x):
         p, _, _ = LEX.transcribe(x)
         return _LH.anchor(_LH.syllabify(p))
-    a = _LH.score(_w("sun"), _w("much"), DECL, "sun", "much",
-                  profile="assonance")
-    check("sun/much under the assonance profile is still 1.0 RHYME "
-          "(M-136's measured row, not moved)",
-          a["total"] == 1.0 and "RHYME" in a["relations"],
-          f"{a['total']} {sorted(a['relations'])}")
-    check("...with the band-off disclosure on its flags",
+    wa, wb = _assonance_words()
+    print(f"  drawn: {wa}/{wb}")
+    # REMOVED 2026-12-11: the verdict halves (sun/much 1.0 RHYME under the assonance profile, ASSONANCE 0.772 under the default, RHYME with the band declared off) repeat test_band.py §2 and its profile checks; the flag halves stay, on a drawn pair.
+    a = _LH.score(_w(wa), _w(wb), DECL, wa, wb, profile="assonance")
+    check("a drawn assonance pair on different codas, under the assonance "
+          "profile, carries the band-off disclosure on its flags",
           any(f.startswith("conjunctive band: off (profile coda weight 0.0")
               for f in a["flags"]), a["flags"])
-    d = _LH.score(_w("sun"), _w("much"), DECL, "sun", "much")
-    check("control: the default profile still types sun/much ASSONANCE "
-          "0.772 and carries no band-off flag",
-          d["total"] == 0.772 and d["relations"] == frozenset({"ASSONANCE"})
-          and not any("band: off" in f for f in d["flags"]),
-          f"{d['total']} {sorted(d['relations'])} {d['flags']}")
-    off = _LH.score(_w("sun"), _w("much"),
-                    Declaration(conjunctive_band=False), "sun", "much")
+    d = _LH.score(_w(wa), _w(wb), DECL, wa, wb)
+    check("control: under the default profile the same pair carries no "
+          "band-off flag",
+          not any("band: off" in f for f in d["flags"]), d["flags"])
+    off = _LH.score(_w(wa), _w(wb),
+                    Declaration(conjunctive_band=False), wa, wb)
     check("control: a DECLARATION that switches the band off is not a "
           "profile switching it off — no flag, the declared coordinate "
           "speaks for itself (doctrine 1)",
-          "RHYME" in off["relations"]
-          and not any("band: off" in f for f in off["flags"]),
-          f"{sorted(off['relations'])} {off['flags']}")
+          not any("band: off" in f for f in off["flags"]), off["flags"])
 
 
 def test_the_default_doors_are_priced_where_they_answer():
@@ -2687,18 +2899,25 @@ def test_the_default_doors_are_priced_where_they_answer():
     # and the M-136 (1) disclosure reaches a verdict only when identity was
     # not asked — production passes the words, so on a real pair it is
     # absent, which is the control this pin is worth.
-    rows = _LH.screen_pairs(["home", "alone"], lex=LEX, decl=DECL)
+    # DRAWN (`_assonance_words`): the same stressed vowel on different
+    # codas, the property the typed pair stood for. What the rule settles is
+    # asserted: no RHYME or CONSONANCE among the admitted coarse relations
+    # (the codas differ), and the `assonance` schema (the vowels agree).
+    wa, wb = _assonance_words()
+    rows = _LH.screen_pairs([wa, wb], lex=LEX, decl=DECL)
     check("the grade's verdict carries `flags` and, with the words in "
           "hand, no `identity: not asked` — production asks; the row lists "
-          "EVERY relation (coarse ASSONANCE and the `assonance` schema)",
+          "EVERY relation (its admitted coarse ones and the `assonance` "
+          "schema), no RHYME or CONSONANCE, and the pair is not refused",
           isinstance(rows[0]["flags"], list)
           and not any("not asked" in f for f in rows[0]["flags"])
-          and rows[0]["coarse_relations"] == ["ASSONANCE"]
+          and not {"RHYME", "CONSONANCE"} & set(rows[0]["coarse_relations"])
           and "assonance" in rows[0]["schema_relations"]
           and set(rows[0]["relations"]) == (set(rows[0]["coarse_relations"])
                                             | set(rows[0]["schema_relations"]))
           and rows[0]["why"] is None,
-          f"{rows[0]['relations']} {rows[0]['flags']}")
+          f"{wa}/{wb}: {rows[0]['relations']} {rows[0]['flags']} "
+          f"why={rows[0]['why']!r}")
 
 
 # The complete pre-sharding runner inventory, in its original order.
