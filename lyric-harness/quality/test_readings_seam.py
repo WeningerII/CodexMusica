@@ -24,28 +24,37 @@ them spent the uncertainty on the way past:
     _rd_phones(u)      tuple(onset) + (nucleus,) + tuple(coda)
 
 `tuple()` over a set of readings does not fail. It produces ONE cluster whose
-members are the readings — `Readings({('S',), ('Z',)})`, the coda of `close`,
-arrives as `(('S',), ('Z',))` — and `_set_agree` then compares that for
-equality and answers a definite **False**. A representation built to say "we
-cannot tell" was converted into a wrong certainty by its own consumer, three
-lines below `_rd_nucleus`, which returns its channel raw and is the only
-reason the `wind`/`find` case worked at all.
+members are the readings — a coda the dictionary reads two ways,
+`Readings({c1, c2})`, arrives as `(c1, c2)` — and `_set_agree` then compares
+that for equality and answers a definite **False**. A representation built to
+say "we cannot tell" was converted into a wrong certainty by its own consumer,
+three lines below `_rd_nucleus`, which returns its channel raw and is the only
+reason a word read with two VOWELS worked at all.
 
-    BEFORE   Agree(coda('close'), coda('rose')).value  ->  False
-    AFTER    Agree(coda('close'), coda('rose')).value  ->  None
+The words below are ROLES, not typed words: each is drawn by seed from the
+song collection's line-ending words (`quality/corpus_lines.py`, seed in
+`LYRIC_DRAW_SEED`), by the shape the comment headed THE HAND-BUILT SYLLABLES
+states. CODA is a word whose two readings are alike but for the coda;
+CODA_RHYME has one reading, on CODA's second coda.
+
+    BEFORE   Agree(coda(CODA), coda(CODA_RHYME)).value  ->  False
+    AFTER    Agree(coda(CODA), coda(CODA_RHYME)).value  ->  None
 
 A NOTE ON THE EXAMPLE, because the patch note that sent this cell got it
-wrong and the error is instructive. That note gives
+wrong and the error is instructive. That note takes the `phones` of a word
+read with two vowels (NUC: two readings alike but for the vowel) against the
+`phones` of a word of one reading on another onset, one of NUC's vowels and
+NUC's coda (NUC_RHYME), and says
 
-    phones(wind) = ('W', Readings({'AY','IH'}), 'N', 'D')
-    Agree(that, ('F','AY','N','D')).value  ->  False        # should be None
+    Agree(phones(NUC), phones(NUC_RHYME)).value  ->  False  # should be None
 
-and the comment is mistaken: `phones` carries the ONSET, W and F disagree
-under every reading of `wind`, and False is the correct answer both before
-and after. The defect is real and section 3 pins it on `wind`/`wined`, where
-the sequences genuinely overlap without settling. A fix aimed at making the
-`find` case None would have been a fix that OVER-refuses, and it is exactly
-the fix a flat `return None` on any uncertain channel produces.
+and the comment is mistaken: `phones` carries the ONSET, the two onsets
+disagree under every reading of NUC, and False is the correct answer both
+before and after. The defect is real and section 3 pins it on NUC against
+NUC's first reading alone, where the sequences genuinely overlap without
+settling. A fix aimed at making the NUC/NUC_RHYME case None would have been a
+fix that OVER-refuses, and it is exactly the fix a flat `return None` on any
+uncertain channel produces.
 
 TWO SHAPES OF FIX, AND THE SECOND IS NOT THE OBVIOUS ONE
 
@@ -55,7 +64,8 @@ cluster, so the set passes THROUGH exactly as the nucleus does.
 `consonants` and `phones` DERIVE a sequence by concatenation and have no
 pass-through: a tuple with a frozenset spliced into it is one value to
 `_set_agree`. The cheap patch is to refuse — return None — and it is wrong in
-a second way: `phones(wind)` against `phones(sand)` is a perfectly good False
+a second way: `phones(NUC)` against `phones(NUC_FAR)` — one reading, another
+onset, a vowel NUC never has — is a perfectly good False
 under EVERY reading, and a flat refusal throws that decision away. So they
 return the PRODUCT: the set of sequences the readings permit. The tri-state
 stays whole in both directions, which is the entire point of the tri-state.
@@ -63,11 +73,11 @@ stays whole in both directions, which is the entire point of the tri-state.
 WHAT THE PRODUCT INHERITS, STATED BECAUSE IT IS A REAL LOSS (section 5)
 
 `merge_readings` folds PER CHANNEL, so the correlation between channels is
-already gone by the time a reader sees the syllable. `or` is /AO R/ and /ER/;
-merged, it is nucleus {AO, ER} and coda {('R',), ()}, and the product of those
-is FOUR sequences, two of which no pronunciation declares (SIX since the
-2026-10-30 accent readings add AO and AH: nucleus {AO, ER, AH}, still two
-undeclared). That is
+already gone by the time a reader sees the syllable. A one-syllable word
+whose readings differ in BOTH the vowel and the coda merges to a set of vowels
+and a set of codas, and the product of those two sets holds every vowel with
+every coda: more sequences than the word has readings, the extra ones declared
+by no pronunciation. Section 5 counts them. That is
 `Syllable.readings()`'s own behaviour and not something a reader can undo —
 the information is not on the unit. It is conservative in the safe direction:
 a superset of readings can only turn a verdict into a refusal, never a refusal
