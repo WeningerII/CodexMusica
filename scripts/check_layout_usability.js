@@ -27,16 +27,21 @@ const RELATIONS_DRAFT = `[Verse]\n${RELATIONS_DRAW.lines[0]}\n${RELATIONS_DRAW.l
 
 // THE TYPED WORDS OF THIS SCRIPT ARE DRAWN OR READ (the owner's ruling, 11 Dec
 // 2026: no typed English words, lines or names in tests).
-//  - Chat texts, save names and the stub writer's reply are lines drawn by seed
-//    from the song collection; each step uses one variable for the typing and
+//  - Chat texts, the draft line and the stub writer's reply are lines drawn by
+//    seed from the song collection (the writing side); the recipe side's save
+//    names, toast texts and action label are names drawn by seed from the
+//    catalog (RECIPE_FILLER). Each step uses one variable for the typing and
 //    the check, and reads the box or the log, never the words.
 //  - Genres, instruments, prefaces and recipes come from the shipped catalog by
 //    a stated rule and the same seed (LYRIC_DRAW_SEED): ids and names are read
 //    from api/browse.json, labels from api/instruments/, the recipe text from
 //    api/all.json, preface ids from references/07_preface_lexicon.js.
-//  - Left typed on purpose, each with its reason where it stands: the map
-//    place whose stack opens the location chooser, and the instrument whose
-//    folded name is shorter than its id.
+//  - The map place whose stack opens the location chooser is drawn from the
+//    places in data/geo.json whose traditions lie closer together on the map
+//    (data/atlas-geo.json) than any zoom shows apart; the instrument whose
+//    folded name is shorter than its id, and the two searches that read its
+//    ranking, are derived from api/instruments/index.json by the stated rule
+//    at INST_RANK below.
 const CHAT_DRAW = drawnLines({
   n: 400,
   tag: 'layout-usability/chat-texts',
@@ -45,29 +50,15 @@ const CHAT_DRAW = drawnLines({
   bare: true,
 });
 assert.ok(
-  CHAT_DRAW.lines.length >= 18,
+  CHAT_DRAW.lines.length >= 7,
   `PREMISE: the chat draw gave too few lines (draw seed=${CHAT_DRAW.seed} tag=layout-usability/chat-texts)`
 );
-const [
-  CHAT_FIRST,
-  CHAT_HELD,
-  CHAT_BUSY,
-  CHAT_REPLY,
-  CHAT_REPLY_NARROW,
-  SAVE_NAME,
-  SAVE_COPY_NAME,
-  DRAFT_LINE,
-  ARCHIVED_ASK,
-  TOAST_TIMED,
-  TOAST_FOCUS,
-  TOAST_TWICE,
-  TOAST_FIELD,
-  TOAST_ERROR,
-  TOAST_PLAIN,
-  TOAST_REPLACED,
-  TOAST_SHORT,
-  ACTION_LABEL,
-] = CHAT_DRAW.lines;
+// Only the writing side draws from the song collection: the chat's texts, the
+// stub writer's reply, the draft line and the archived question. What the
+// recipe side types (save names, toast texts, an action label) is drawn from
+// the catalog's names further down (RECIPE_FILLER).
+const [CHAT_FIRST, CHAT_HELD, CHAT_BUSY, CHAT_REPLY, CHAT_REPLY_NARROW, DRAFT_LINE, ARCHIVED_ASK] =
+  CHAT_DRAW.lines;
 const readApi = (file) => JSON.parse(fs.readFileSync(path.join(root, 'api', file), 'utf8'));
 const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // A small seeded generator keyed by the draw's seed and a tag, so a seed picks
@@ -111,6 +102,43 @@ const NAMEABLE = BROWSE.items.filter(
     typeof g.description === 'string' &&
     g.description.length > 0
 );
+// RECIPE_FILLER: eleven distinct stand-in texts for the recipe side (save names,
+// toast texts, an action label), drawn by seed from the names of the
+// catalog's genres in api/browse.json: plain letters, 5-22 characters, and no
+// one a part of another, so a check that a toast holds its own text cannot be
+// met by a neighbour's.
+const RECIPE_FILLER = (() => {
+  const pool = BROWSE.items.map((g) => g.name).filter((n) => /^[A-Za-z]{5,22}$/.test(n));
+  const next = seededPick('layout-usability/recipe-filler');
+  const picked = [];
+  const taken = new Set();
+  while (picked.length < 11 && pool.length) {
+    const name = pool.splice(Math.floor(next() * pool.length), 1)[0];
+    const low = name.toLowerCase();
+    if ([...taken].some((t) => t.includes(low) || low.includes(t))) continue;
+    taken.add(low);
+    picked.push(name);
+  }
+  assert.equal(
+    picked.length,
+    11,
+    'PREMISE: the catalog gave fewer than eleven unrelated plain names for the recipe-side filler'
+  );
+  return picked;
+})();
+const [
+  SAVE_NAME,
+  SAVE_COPY_NAME,
+  TOAST_TIMED,
+  TOAST_FOCUS,
+  TOAST_TWICE,
+  TOAST_FIELD,
+  TOAST_ERROR,
+  TOAST_PLAIN,
+  TOAST_REPLACED,
+  TOAST_SHORT,
+  ACTION_LABEL,
+] = RECIPE_FILLER;
 // GENRE_A: a genre with a Voice card (the tests that open the Voice card).
 const GENRE_A = drawOne(
   NAMEABLE.filter((g) => g.instruments.includes('voice')),
@@ -186,7 +214,90 @@ const NO_MATCH = (() => {
   }
   throw new Error('PREMISE: no drawn letter string was absent from the catalog text');
 })();
-const DRAW_SAID = `${RELATIONS_SAID}; chat seed=${CHAT_DRAW.seed}; genres ${GENRE_A.id}, ${GENRE_B.id}; prefaces ${PREFACE_TYPED}, ${PREFACE_SEARCHED}; instrument words ${INSTRUMENT_WORD}, ${INSTRUMENT_TYPED}; no-match ${NO_MATCH}`;
+// MAP_PLACE: a place label (data/geo.json) with two or more placed traditions
+// whose display points (data/atlas-geo.json) lie within STACK_KM of one another
+// and no other placed tradition within ISOLATED_KM of them. Declared premise:
+// points under a kilometre apart are one dot at the depth a chosen result is
+// shown at, and with nothing else within 300 km the dot is not folded into a
+// numbered bubble of other pins. The page's own chooser is then asked to list
+// every member; a page that does not is reported as a failed PREMISE.
+const STACK_KM = 1;
+const ISOLATED_KM = 300;
+const GEO_PLACES = JSON.parse(fs.readFileSync(path.join(root, 'data', 'geo.json'), 'utf8'));
+const kmApart = (p, q) => {
+  const rad = Math.PI / 180;
+  const a =
+    Math.sin(((q[0] - p[0]) * rad) / 2) ** 2 +
+    Math.cos(p[0] * rad) * Math.cos(q[0] * rad) * Math.sin(((q[1] - p[1]) * rad) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(a));
+};
+const BROWSE_IDS = new Set(BROWSE.items.map((g) => g.id));
+const PLACE_MEMBERS = new Map();
+for (const [id, row] of Object.entries(GEO_PLACES)) {
+  if (!PLACED[id] || !BROWSE_IDS.has(id)) continue;
+  if (!PLACE_MEMBERS.has(row[2])) PLACE_MEMBERS.set(row[2], []);
+  PLACE_MEMBERS.get(row[2]).push(id);
+}
+const TIGHT_PLACES = [...PLACE_MEMBERS.entries()]
+  .filter(
+    ([label, ids]) =>
+      /^[A-Za-z]{4,}$/.test(label) &&
+      ids.length >= 2 &&
+      ids.every((a) => ids.every((b) => kmApart(PLACED[a], PLACED[b]) <= STACK_KM)) &&
+      Object.keys(PLACED).every(
+        (other) => ids.includes(other) || kmApart(PLACED[ids[0]], PLACED[other]) >= ISOLATED_KM
+      )
+  )
+  .sort((a, b) => (a[0] < b[0] ? -1 : 1));
+const [MAP_PLACE, MAP_PLACE_IDS] = drawOne(
+  TIGHT_PLACES,
+  'layout-usability/map-place',
+  'place of two or more traditions within a kilometre'
+);
+const BROWSE_NAME_OF = new Map(BROWSE.items.map((g) => [g.id, g.name]));
+// INST_RANK: the catalogue search ranks a name that starts with the letters
+// before one whose id alone does, and both before any match further inside.
+// The case the rule exists for is an instrument whose id (one word, spelt in
+// the Latin alphabet) is NOT found in its own folded name, and whose folded
+// name's first word is the start of some other instrument's id: the first
+// query is that id, the second that first word. "Folded" is the page's own
+// stated fold: lower case, accents and modifier letters dropped, dashes read
+// as spaces. The instrument is read from the catalog index by this rule.
+const INSTRUMENTS = readApi('instruments/index.json').items;
+const foldName = (text) =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\p{M}\p{Lm}]/gu, '')
+    .replace(/[-–—]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+const spacedId = (i) => i.id.replace(/_/g, ' ');
+const rankTiers = (query) => {
+  const byName = INSTRUMENTS.filter((i) => foldName(i.name).startsWith(query));
+  const byIdOnly = INSTRUMENTS.filter(
+    (i) => !foldName(i.name).startsWith(query) && spacedId(i).startsWith(query)
+  );
+  return { byName, byIdOnly };
+};
+const RANK_CASES = INSTRUMENTS.flatMap((i) => {
+  const folded = foldName(i.name);
+  const id = spacedId(i);
+  const word = folded.split(/[ (]/)[0];
+  if (!/^[a-z]{3,}$/.test(id) || folded.includes(id) || word.length < 2) return [];
+  const second = rankTiers(word);
+  if (!second.byName.includes(i) || !second.byIdOnly.length) return [];
+  if (!rankTiers(id).byName.length) return [];
+  return [{ instrument: i, first: id, second: word }];
+});
+const RANK_CASE = drawOne(
+  RANK_CASES,
+  'layout-usability/rank-case',
+  'instrument whose id is not in its folded name'
+);
+const RANK_FIRST = rankTiers(RANK_CASE.first);
+const RANK_SECOND = rankTiers(RANK_CASE.second);
+const DRAW_SAID = `${RELATIONS_SAID}; chat seed=${CHAT_DRAW.seed}; genres ${GENRE_A.id}, ${GENRE_B.id}; prefaces ${PREFACE_TYPED}, ${PREFACE_SEARCHED}; instrument words ${INSTRUMENT_WORD}, ${INSTRUMENT_TYPED}; no-match ${NO_MATCH}; map place ${MAP_PLACE} (${MAP_PLACE_IDS.join(', ')}); rank case ${RANK_CASE.instrument.id} (${RANK_CASE.first}, ${RANK_CASE.second})`;
 // Fill the genre search and press the genre's own Add button, whose name is
 // "Add <name>" as the page words it; a name the page does not offer fails by
 // name rather than waiting out a timeout.
@@ -1592,29 +1703,65 @@ async function editorKeyboard(page, where) {
       await page.goto(base + '/atlas.html');
       await page.locator('.rowbtn').first().waitFor({ state: 'attached' });
       // The location chooser: each row is a named button inside a list item.
-      // LEFT TYPED (11 Dec 2026): Iqaluit is a place label from the map's own
-      // location table (data/geo.json), and what the step needs, a stack of pins
-      // that is still one dot at this zoom, comes from the map's spread and zoom
-      // code, not from the catalog: no rule over the data states it without
-      // copying that code.
-      // Iqaluit's dots stack at the zoom a 1024px+ canvas reaches; narrower
-      // canvases fly in closer, where they split apart instead.
+      // The place is drawn (MAP_PLACE): its traditions lie within a kilometre, so one
+      // click on the dot is a click on all of them; the page's own chooser must
+      // list every one, each row a button named by its tradition and its place.
+      // The canvas flies in closer below 1024px, where the page may lay the
+      // sheet over the click point: this step reads the docked layout only.
       if (width >= 1024) {
-        await page.getByLabel('Search traditions').fill('Iqaluit');
-        await page.locator('#results button[data-tid]').first().click();
+        await page.getByLabel('Search traditions').fill(MAP_PLACE);
+        const offered = page.locator(
+          MAP_PLACE_IDS.map((id) => `#results button[data-tid="${id}"]`).join(', ')
+        );
+        try {
+          await offered.first().waitFor({ timeout: 10000 });
+        } catch {
+          throw new Error(
+            `PREMISE: the map's search for ${MAP_PLACE} offers none of its traditions (${MAP_PLACE_IDS.join(', ')})`
+          );
+        }
+        await offered.first().click();
         await page.waitForTimeout(2500);
         await page.keyboard.press('Escape');
         const canvas = await page.locator('canvas').first().boundingBox();
         await page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
-        await page.locator('#stack-list [data-tid]').first().waitFor();
+        try {
+          await page.locator('#stack-list [data-tid]').first().waitFor({ timeout: 10000 });
+        } catch {
+          throw new Error(
+            `PREMISE: a click on the dot of ${MAP_PLACE} did not open the location chooser (${MAP_PLACE_IDS.join(', ')})`
+          );
+        }
         const stack = page.locator('#stack');
         const stackRows = await page.locator('#stack-list [data-tid]').count();
-        assert.ok(stackRows > 1, 'Map: the Iqaluit location opens a chooser');
-        assert.equal(
-          await stack.getByRole('button', { name: /Iqaluit/ }).count(),
-          stackRows,
-          'Map: every location chooser row is a button named by its tradition'
-        );
+        const rowIds = await page
+          .locator('#stack-list [data-tid]')
+          .evaluateAll((rows) => rows.map((r) => r.dataset.tid));
+        for (const id of MAP_PLACE_IDS)
+          assert.ok(
+            rowIds.includes(id),
+            `Map: the location chooser lists ${id}, a tradition at ${MAP_PLACE} (rows: ${rowIds.join(', ')})`
+          );
+        for (const id of rowIds) {
+          const row = stack.locator(`[data-tid="${id}"]`);
+          assert.equal(
+            await stack
+              .getByRole('button', { name: BROWSE_NAME_OF.get(id) })
+              .and(row)
+              .count(),
+            1,
+            `Map: the location chooser row for ${id} is a button named by its tradition`
+          );
+        }
+        for (const id of MAP_PLACE_IDS)
+          assert.equal(
+            await stack
+              .getByRole('button', { name: MAP_PLACE })
+              .and(stack.locator(`[data-tid="${id}"]`))
+              .count(),
+            1,
+            `Map: the location chooser row for ${id} is named by its place, ${MAP_PLACE}`
+          );
         assert.equal(
           await stack.getByRole('listitem').count(),
           stackRows,
@@ -3493,52 +3640,64 @@ async function editorKeyboard(page, where) {
       await page.goto(base + '/codex.html#instrument');
       await page.locator('#instrument-search').waitFor();
       await page.waitForFunction(() => document.querySelector('#instrument-body .ip-list'));
-      // LEFT TYPED (11 Dec 2026): oud / ud are one instrument's id and the folded
-      // spelling of its non-English name (ʿŪd), which is the case the ranking
-      // rule exists for; the first-three and first-place checks also depend on how
-      // many names start with the two letters, which no stated rule over the
-      // catalog fixes without restating the ranker.
-      await page.fill('#instrument-search', 'oud');
-      await settle(page);
+      // The ranking rule is stated over the catalog's names (INST_RANK): a name
+      // that starts with the query leads, an instrument matched only by its id
+      // follows those, and both come before anything matching further inside.
+      // The page's visible order is read and compared with the sets the rule
+      // names from api/instruments/index.json.
       const instSel = '#instrument-body .cm-tile-name, #instrument-body .ip-row-main';
-      assert.match(
-        (await first(instSel)) || '',
-        /^Oud\b/,
-        `Search at ${width}px: "oud" lists an Oud first`
-      );
-      // ʿŪd's folded name reads "ud"; its id "oud" ranks it with the names
-      // that start with the query (Jony, #519).
-      assert.ok(
-        await page.evaluate(() =>
-          [...document.querySelectorAll('#instrument-body [data-ui="instrument-inspect"]')]
-            .filter((e) => e.getClientRects().length)
-            .slice(0, 3)
-            .some((e) => e.dataset.id === 'oud')
-        ),
-        `Search at ${width}px: "oud" lists ʿŪd (id oud) in the first three`
-      );
-      // Within a tier a name match leads an id match: "ud" no longer leads with
-      // an instrument whose id starts "udmurt" (Jony, #519), and ʿŪd stays near
-      // the top with the names that start "ud".
-      await page.fill('#instrument-search', 'ud');
+      const visibleIds = (count) =>
+        page.evaluate(
+          (n) =>
+            [...document.querySelectorAll('#instrument-body [data-ui="instrument-inspect"]')]
+              .filter((e) => e.getClientRects().length)
+              .slice(0, n)
+              .map((e) => e.dataset.id),
+          count
+        );
+      const checkRank = async (query, tiers) => {
+        const names = new Set(tiers.byName.map((i) => i.id));
+        const idOnly = new Set(tiers.byIdOnly.map((i) => i.id));
+        const lead = names.size + idOnly.size;
+        const shown = await visibleIds(lead + 1);
+        const said = `Search at ${width}px: "${query}" shows ${JSON.stringify(shown)}`;
+        assert.deepEqual(
+          [...shown.slice(0, names.size)].sort(),
+          [...names].sort(),
+          `${said}; the names that start with it come first`
+        );
+        assert.deepEqual(
+          [...shown.slice(names.size, lead)].sort(),
+          [...idOnly].sort(),
+          `${said}; the instruments matched by id alone follow them`
+        );
+      };
+      await page.fill('#instrument-search', RANK_CASE.first);
       await settle(page);
-      const udIds = await page.evaluate(() =>
-        [...document.querySelectorAll('#instrument-body [data-ui="instrument-inspect"]')]
-          .filter((e) => e.getClientRects().length)
-          .slice(0, 3)
-          .map((e) => e.dataset.id)
-      );
       assert.ok(
-        udIds[0] !== 'udmurt_kubyz' && udIds.includes('oud'),
-        `Search at ${width}px: "ud" leads with name matches, ʿŪd among them: ` +
-          JSON.stringify(udIds)
+        foldName(((await first(instSel)) || '').trim()).startsWith(RANK_CASE.first),
+        `Search at ${width}px: "${RANK_CASE.first}" lists a name that starts with it first`
       );
-      await page.fill('#instrument-search', 'oud');
+      await checkRank(RANK_CASE.first, RANK_FIRST);
+      // Within a tier a name match leads an id match: the folded first word of
+      // the instrument's name leads with the names that start with it, the
+      // instrument among them, and an instrument whose id alone starts with it
+      // comes after them.
+      await page.fill('#instrument-search', RANK_CASE.second);
       await settle(page);
+      await checkRank(RANK_CASE.second, RANK_SECOND);
+      // ~~assert that the drawn instrument is among the names that start with the
+      // second query~~ (2026-12-11): deleted, the equality of the leading names with
+      // RANK_SECOND.byName above already holds it, since RANK_CASES keeps only an
+      // instrument that is in that set.
+      await page.fill('#instrument-search', RANK_CASE.first);
+      await settle(page);
+      const firstShown = ((await first(instSel)) || '').trim();
       await page.press('#instrument-search', 'ArrowDown');
-      assert.match(
-        await page.evaluate(() => document.activeElement?.textContent || ''),
-        /^Oud\b/,
+      assert.ok(
+        (await page.evaluate(() => document.activeElement?.textContent || ''))
+          .trim()
+          .startsWith(firstShown) && firstShown.length > 0,
         `Search at ${width}px: ArrowDown from Search instruments lands on the first result`
       );
       assert.deepEqual(errors, [], 'No browser errors');
