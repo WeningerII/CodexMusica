@@ -4185,7 +4185,9 @@ def line_anchors(lex, text, promote=False, endpoint_pronunciations=None,
     """All anchor readings of a line: the last word cycles through its
     dictionary pronunciation variants (homographs: live, wind, read).
     promote=True adds the metrically-promoted bare-final-syllable variant —
-    licensed only by a declared metrical template (verification mode).
+    licensed only by a declared metrical template (verification mode) — for
+    an UNSTRESSED final after a stressed syllable only (owner, 2026-12-11);
+    a final with its own stress is already an anchor of its own.
 
     On an unreadable end word this returns NO anchors -- it does not fall back
     to the preceding word. That much was always right (measured). What was
