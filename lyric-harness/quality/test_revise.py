@@ -2936,49 +2936,14 @@ def test_song_function_folds_into_the_same_finding_set():
           not res["accepted"] and (0, "HOOK_ABSENT") in res["new_flags"],
           res["reasons"])
 
-    # THE STALENESS PROOF: `_function_findings` must grade THIS DRAFT's
-    # words, never the blueprint's own stored text -- `compare_returns` and
-    # `hook_occurrences` both read `Line.text`, and a stale copy would
-    # silently stop reacting to every revision after the first one.
-    stale_hook_obj = {
-        "title": "T", "hooks": ["shine on"],
-        "sections": [{"name": "v", "bars": 4, "function": "verse",
-                     "meter": {"beats": 4, "unit": 4}},
-                    {"name": "c", "bars": 4, "function": "chorus",
-                     "meter": {"beats": 4, "unit": 4}}],
-        # the BLUEPRINT's own stored text carries the hook in the verse and
-        # nowhere else -- if this method ever reads THIS text instead of
-        # the draft handed to `inspect`, the assertions below invert.
-        "lines": [{"text": "shine on", "bar": 1, "section": "v"},
-                 {"text": "shine on", "bar": 2, "section": "v"},
-                 {"text": "a decoy line the blueprint stored", "bar": 5,
-                  "section": "c"},
-                 {"text": "another decoy the blueprint stored", "bar": 6,
-                  "section": "c"}]}
-    draft_with_hook_moved = [
-        "a brand new verse line with no hook in it",
-        "a second brand new verse line, still no hook",
-        "shine on", "shine on"]
-    dm = R.mandate_from_graph(draft_with_hook_moved)
-    moved = {w.code for w in
-             R.inspect(draft_with_hook_moved, dm,
-                      blueprint=stale_hook_obj)["whole"]}
-    check("the hook is found where THIS DRAFT put it, not where the "
-          "blueprint's stored text put it",
-          "HOOK_ABSENT" not in moved, sorted(moved))
-
-    draft_hook_removed = [
-        "a brand new verse line with no hook in it",
-        "a second brand new verse line, still no hook",
-        "a brand new chorus line, still no hook",
-        "a second brand new chorus line, still none"]
-    dr = R.mandate_from_graph(draft_hook_removed)
-    removed = {w.code for w in
-              R.inspect(draft_hook_removed, dr,
-                       blueprint=stale_hook_obj)["whole"]}
-    check("and REMOVING the hook from the draft is seen even though the "
-          "blueprint's own stored text still carries it verbatim",
-          "HOOK_ABSENT" in removed, sorted(removed))
+    # REMOVED 2026-12-11: the STALENESS PROOF's two checks. "the hook is
+    # found where THIS DRAFT put it, not where the blueprint's stored text
+    # put it" could not fail for its stated reason: the stored text held the
+    # hook too ("shine on", twice), so a grader reading it would also have
+    # found the hook. "and REMOVING the hook from the draft is seen even
+    # though the blueprint's own stored text still carries it verbatim"
+    # repeats "HOOK_ABSENT now fires, as a FLAG" above, on this section's
+    # drawn song.
 
 
 def test_blueprint_declared_says_whether_meter_was_asked():
