@@ -4181,10 +4181,11 @@ def test_stanza_lock_reaches_the_loop_not_only_the_grid_verb():
                        for i, (n, fn) in enumerate(secs)],
           "lines": [{"text": "", "bar": 1 + b, "beat": 1, "duration": 4,
                      "section": secs[b // 4][0]} for b in range(16)]}
-    lines = ["the wire hums low across the yard",
-             "a freight goes by and shakes the door",
-             "i counted every passing car",
-             "and never once got up for more"] * 4
+    # Four drawn lines, set down four times (drawn since 2026-12-11; they
+    # were typed): the locks are read off the declared grid, so no check
+    # here reads their words.
+    lines = [_bare(l) for l in CL.lines(4, "revise/stanza-lock",
+                                         where=_FILLER)] * 4
     SHAPE = {"METER_LOCKED", "SECTION_LENGTH_LOCKED", "QUATRAIN_LOCK",
              "DOWNBEAT_LOCKED", "UNIFORM_ANACRUSIS", "PHRASE_LENGTH_LOCKED"}
 
