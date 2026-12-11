@@ -4252,26 +4252,88 @@ def test_stanza_lock_reaches_the_loop_not_only_the_grid_verb():
 #: the mandate that makes both CLI verbs run rather than refuse. Small on
 #: purpose: test 37 runs the CLI as a SUBPROCESS twice, and the 16-line
 #: `fixtures/song.txt` costs ~16s a run against this one's ~5s.
-ABSENT_HOOK = "a phrase this draft does not contain anywhere"
-GAP_LINES = ["the wire hums low across the yard",
-             "a freight goes by and shakes the door",
-             "i counted every passing car",
-             "and never once got up for more"]
+#: DRAWN since 2026-12-11 (`gap_draft`); until then ~~`GAP_LINES`,
+#: `ABSENT_HOOK` and the title~~ were typed.
 GAP_SCHEME = "ABAB"
-GAP_BLUEPRINT = {
-    "_note": "Constructed (doctrine 94) for test 37: a blueprint whose "
-             "declared hook is absent from the draft, so HOOK_ABSENT — the "
-             "song-function layer's ONLY flag — is whole-draft and a FLAG.",
-    "title": "The Passing Car",
-    "hooks": [ABSENT_HOOK],
-    "sections": [
-        {"name": "verse", "bars": 2, "start_bar": 1, "function": "verse",
-         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
-        {"name": "chorus", "bars": 2, "start_bar": 3, "function": "chorus",
-         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
-    "lines": [{"text": t, "bar": i + 1, "beat": 1, "duration": 4,
-               "section": "verse" if i < 2 else "chorus"}
-              for i, t in enumerate(GAP_LINES)]}
+#: How many drawn drafts `_gap_draft` tries before it fails by name.
+GAP_TRIES = 12
+
+
+@functools.lru_cache(maxsize=1)
+def _gap_draft():
+    """-> (lines, hook, blueprint as JSON, moved): four drawn lines rhyming
+    ABAB, a drawn hook that stands in none of them, the blueprint declaring
+    it, and a drawn line on L3's end word that is not L3 (§56 moves the
+    hook line onto it).
+
+    The lines are two drawn rhyme pairs (`CL.draw_pairs`) of lines of eight
+    syllables the meter reader reads one way (`_metered`), so `song`
+    certifies its meter and answers rather than refusing. A draft is passed
+    over, and printed, when two of its lines are one line, when it carries
+    a flag under ABAB with no blueprint (`_flags`: the CONTROL that the one
+    flag the blueprint adds is HOOK_ABSENT), or when no other drawn line
+    ends on L3's end word. The hook is a drawn line whose words stand in no
+    line of the draft (`_holds`); the title is two drawn end words the hook
+    does not hold."""
+    metered = _metered(8)
+    pairs = CL.draw_pairs(2 * GAP_TRIES, "revise/gap/lines", "rhyme",
+                          metered)
+    for at in range(GAP_TRIES):
+        (l1, l3), (l2, l4) = pairs[2 * at], pairs[2 * at + 1]
+        lines = [_bare(l) for l in (l1, l2, l3, l4)]
+        why = None
+        if len(set(lines)) < 4:
+            why = "two of its lines are one line"
+        elif _flags(R.inspect(lines, GAP_SCHEME)):
+            why = f"it carries {_flags(R.inspect(lines, GAP_SCHEME))}"
+        moved = None
+        if why is None:
+            end = CL.words_of(lines[2])[-1]
+            try:
+                moved = _bare(CL.lines(
+                    1, f"revise/gap/moved/{at}", min_files=1,
+                    where=lambda l, end=end: _FILLER(l)
+                    and CL.words_of(l)[-1] == end
+                    and _bare(l) not in lines)[0])
+            except CL.PoolTooSmall:
+                why = f"no other drawn line ends on {end!r}"
+        if why:
+            print(f"  gap draft {at + 1} passed over: {why}")
+            continue
+        hook = _bare(CL.lines(1, f"revise/gap/hook/{at}", where=lambda l: (
+            _FILLER(l) and not any(_holds(x, CL.words_of(l))
+                                   for x in lines + [moved])))[0])
+        need = CL.words_of(hook)
+        title = " ".join(w["word"] for w in CL.draw_words(
+            2, f"revise/gap/title/{at}", where=lambda w: w not in need))
+        blueprint = {
+            "_note": "Drawn (doctrine 94) for test 37: a blueprint whose "
+                     "declared hook is absent from the draft, so HOOK_ABSENT "
+                     "— the song-function layer's ONLY flag — is whole-draft "
+                     "and a FLAG.",
+            "title": title,
+            "hooks": [hook],
+            "sections": [
+                {"name": "verse", "bars": 2, "start_bar": 1,
+                 "function": "verse",
+                 "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
+                {"name": "chorus", "bars": 2, "start_bar": 3,
+                 "function": "chorus",
+                 "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
+            "lines": [{"text": t, "bar": i + 1, "beat": 1, "duration": 4,
+                       "section": "verse" if i < 2 else "chorus"}
+                      for i, t in enumerate(lines)]}
+        return tuple(lines), hook, json.dumps(blueprint), moved
+    raise AssertionError(f"PREMISE: gap draft: none of {GAP_TRIES} drawn "
+                         f"drafts meets its premises "
+                         f"(LYRIC_DRAW_SEED={CL.seed()})")
+
+
+def gap_draft():
+    """-> (lines, hook, blueprint, moved): `_gap_draft` with a list and a
+    blueprint each caller owns."""
+    lines, hook, blueprint, moved = _gap_draft()
+    return list(lines), hook, json.loads(blueprint), moved
 
 
 def test_the_whole_draft_half_reaches_the_report():
@@ -4280,6 +4342,8 @@ def test_the_whole_draft_half_reaches_the_report():
           "nothing else, so five findings including a FLAG were computed and "
           "discarded on every `brief` and `song` run")
 
+    GAP_LINES, ABSENT_HOOK, GAP_BLUEPRINT, _moved = gap_draft()
+    print(f"    drawn: {GAP_LINES}; hook {ABSENT_HOOK!r}")
     found = R.inspect(GAP_LINES, GAP_SCHEME, blueprint=GAP_BLUEPRINT)
 
     # 1. THE MECHANISM, stated as an assertion rather than as prose.
@@ -4357,18 +4421,20 @@ def test_the_whole_draft_half_reaches_the_report():
     # on the interactive one) and would now FAIL if `song`'s exit code ever
     # leaked into `brief`.
     # REPINNED 2026-10-04, THE ANY-READING RULE reaches the meter (HANDBOOK.md
-    # standing rule 5): `wire` (L1) and `every` (L3) are judged on one whole
-    # reading, so nothing is left unjudged and `song` answers with its two
+    # standing rule 5): nothing is left unjudged and `song` answers with its
     # standing whole-draft flags. ~~(2,)~~ and ~~"EXIT 2 — required checks
     # remain unjudged"~~, which named meter:COUNT_IS_A_LOWER_BOUND:L1 and :L3.
-    # Writing additionally flags the evidenced door/more pair on L4; the
-    # two whole-draft flags remain separately reported, not hidden by it.
+    # RESTATED 2026-12-11 with the drawn draft: the typed draft's banner
+    # (one per-line flag on L4, two whole-draft flags, MODAL_RHYME) was a
+    # property of its typed words. What `song` owes any draft whose hook is
+    # absent is exit 3 -- answered, a flag standing -- and the code of the
+    # flag that stands, HOOK_ABSENT, in its whole-draft count.
     for verb, rc, out in (("brief", rc_b, out_b), ("song", rc_s, out_s)):
         answered = (0,) if verb == "brief" else (3,)
         check(f"`{verb}` keeps its exit contract on this incompletely specified draft (exit {' or '.join(map(str, answered))})",
               rc in answered and (verb != "song" or
-                                  "EXIT 3 — 1 FLAG finding(s) on 1 line(s) L4; 2 WHOLE-DRAFT FLAG(S)" in out
-                                  and "[FLAG] MODAL_RHYME" in out),
+                                  "WHOLE-DRAFT FLAG(S)" in out
+                                  and "[FLAG] HOOK_ABSENT" in out),
               f"rc {rc}")
         check(f"`{verb}` PRINTS HOOK_ABSENT — the whole point: this verb's "
               f"own banner says song-function joins the finding set, and "
@@ -6484,6 +6550,7 @@ def test_the_hook_is_read_from_the_slot_not_the_snapshot():
           "hook line is not HOOK_ABSENT; a blueprint naming only a phrase "
           "is graded exactly as before")
     import copy as _cp
+    GAP_LINES, _hook, GAP_BLUEPRINT, moved = gap_draft()
     before = list(GAP_LINES)
     # A blueprint whose `hooks` is a SNAPSHOT of L3 (the chorus's first
     # line), the shape `plan.fill_plan` writes.
@@ -6492,9 +6559,11 @@ def test_the_hook_is_read_from_the_slot_not_the_snapshot():
     bp_slot = _cp.deepcopy(bp_phrase)
     bp_slot["hook_slot"] = 3
     after = list(before)
-    after[2] = "we watched the quiet " + before[2].rsplit(" ", 1)[-1]
-    # Preserve the rhyme endpoint so this control reaches the hook diff
-    # without introducing a separate pronunciation-coverage regression.
+    # DRAWN since 2026-12-11 (a typed head was set before L3's end word): a
+    # drawn line on L3's own end word (`gap_draft`), so the rhyme endpoint
+    # is preserved and this control reaches the hook diff.
+    after[2] = moved
+    print(f"    drawn: {before}; L3 moved to {moved!r}")
     codes = lambda found: {f.code for f in found.get("whole", [])}  # noqa: E731
 
     f0 = R.inspect(before, GAP_SCHEME, blueprint=bp_slot)
