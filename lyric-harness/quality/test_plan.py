@@ -5735,8 +5735,9 @@ def test_a_rule_row_says_what_the_grader_accepts():
     # 0.5 ms a pair after 21 s of readings: some 3,600,000 s, projected from
     # a 1,000-pair sample. Line-final words alone (12,629, the 51,450 pairs
     # that neighbour in a kind's buckets and each word with itself) run in
-    # about 19 s, but each pair's expected answer is read off the grader's
-    # own anchors (`_word_readings`), so the draw is kept.
+    # about 19 s. The check's claim is that the printed rule row agrees with
+    # the grader, so both sides read the grader's own syllable readings
+    # (`_word_readings`) on purpose; the draw is kept for size.
     pool = rng.sample(words, RULE_WORDS)
     reads = {w: _word_readings(lex, w) for w in pool}
     reads = {w: r for w, r in reads.items() if r[0]}
@@ -13462,6 +13463,27 @@ def _run_on_chains():
     return out
 
 
+# PREMISE 2026-12-11: the shape under which the grader's documented
+# promoted final (`PLN.PROMOTED_FINAL_WORDS`) admits PROMOTED_RHYME on a
+# chain's words out of order, read on RAW `cmudict.dict` phones and never on
+# the grader's anchors.
+def _promoted_final_shape(chain):
+    """True when some reading of the chain's longest word has its last
+    UNSTRESSED vowel equal (stress mark dropped) to the stressed vowel that
+    ends some reading of its shortest word: the last vowel of the shortest
+    word, stressed by `_run_on_chains`' construction, is the chain's stressed
+    vowel. Every reading of each word in `cmudict.dict` (`_raw_readings`) is
+    read."""
+    shortest, longest = chain[0], chain[-1]
+    stressed = {[p for p in ph if p[-1].isdigit()][-1][:-1]
+                for ph in _raw_readings().get(shortest, ())
+                if any(p[-1].isdigit() for p in ph)}
+    last_weak = {[p for p in ph if p[-1] == "0"][-1][:-1]
+                 for ph in _raw_readings().get(longest, ())
+                 if any(p[-1] == "0" for p in ph)}
+    return bool(stressed & last_weak)
+
+
 def test_an_overhang_group_runs_on_further_line_by_line():
     """Bug hunt F21 (2026-11-21): a type whose rule asks the later member of
     each pair to run on past the rhyme, and the earlier not to, was read as
@@ -13482,16 +13504,36 @@ def test_an_overhang_group_runs_on_further_line_by_line():
     APOC = RL.REGISTRY["apocopated rhyme"]
     chains = _run_on_chains()
     grade_bad, order_bad = [], []
-    # Too big for a whole-population pass (2026-12-11): every run-on chain
-    # of three one-reading dictionary words (`_run_on_chains`), 2,591,
-    # 155.6 s. The claim is about words, not line ends, so it is not cut to
-    # line-final words; the 52 chains whose three words all end sung lines
-    # (2.9 s) do not all pass either: the out-of-order grade passes
-    # ee/equally/equal and piece/peacefully/peaceful, as it does 72 of the
-    # 2,591 (each a longest word whose last, unstressed vowel is the
-    # chain's stressed vowel, which the grader may hear as a promoted
-    # rhyme). The draw below is kept as it was.
-    for a, b, c in rng.sample(chains, 6):
+    # PREMISE 2026-12-11 (reviewer's agreement): ~~the draw below is kept as
+    # it was~~, `rng.sample(chains, 6)`, which failed about one seed in six.
+    # Every run-on chain (`_run_on_chains`, 2,591) is 155.6 s, so the check
+    # reads the chains whose three words all end sung lines of the English
+    # collection (`corpus_lines._end_words`), 52, about 2.9 s, WHOLE. The two
+    # in-order grades hold on all of them. The out-of-order grade fails
+    # except where the engine's documented promoted final admits
+    # PROMOTED_RHYME: the longest word's last unstressed vowel is the chain's
+    # stressed vowel, so the grader may anchor that word at its last
+    # syllable alone. Measured over all 2,591 chains: the out-of-order grade
+    # passes 72, every one of them of that shape; the shape
+    # (`_promoted_final_shape`, on raw phones) takes out 206 and leaves no
+    # pass among the other 2,385. Over the 52 it takes out 8 and keeps 44.
+    from quality import corpus_lines as CL
+    sung_ends = {w for ws in CL._end_words().values() for w in ws}
+    line_final = [ch for ch in chains if all(w in sung_ends for w in ch)]
+    promoted = [ch for ch in line_final if _promoted_final_shape(ch)]
+    print(f"  PREMISE: of {len(line_final)} line-final chains, "
+          f"{len(line_final) - len(promoted)} kept for the out-of-order "
+          f"grade, {len(promoted)} excluded (the longest word's last "
+          f"unstressed vowel is the chain's stressed vowel)")
+    check("PREMISE: some line-final chain is read by the out-of-order grade "
+          "(its longest word's last unstressed vowel is not the chain's "
+          "stressed vowel, on raw dictionary phones)",
+          len(line_final) > len(promoted),
+          f"{len(line_final)} line-final chains, {len(promoted)} excluded")
+    # The draw this replaced is still made and thrown away, so the plan
+    # seeds drawn below from the same `rng` are the seeds they were.
+    rng.sample(chains, 6)
+    for a, b, c in line_final:
         def judged(lines, rel):
             g = _round_trip_reviser().grade(list(lines), SC.mandate(
                 [["1", "2", "3"]], n_lines=3, default_relation=rel))
@@ -13502,16 +13544,21 @@ def test_an_overhang_group_runs_on_further_line_by_line():
         refused, violated = judged((c, b, a), "schema:apocopated rhyme")
         if refused or violated:
             grade_bad.append((c, b, a, refused, violated))
+        if (a, b, c) in promoted:
+            continue
         refused, violated = judged((a, c, b), "schema:semirhyme")
         if refused or not violated:
             order_bad.append((a, c, b, refused))
     check("the grader passes three words that run on one syllable further "
           "line by line as one semirhyme group, and the same words "
           "shortening line by line as one apocopated group; out of order "
-          "they fail",
-          len(chains) > 100 and not grade_bad and not order_bad,
-          f"{len(chains)} chains; failed {grade_bad[:2]}; out of order "
-          f"passed {order_bad[:2]}")
+          "they fail (every line-final chain; out of order, under the "
+          "PREMISE)",
+          len(chains) > 100 and line_final and not grade_bad
+          and not order_bad,
+          f"{len(chains)} chains, {len(line_final)} line-final, "
+          f"{len(promoted)} excluded out of order; failed {grade_bad[:2]}; "
+          f"out of order passed {order_bad[:2]}")
     size_bad, budget_bad = [], []
     for _ in range(6):
         seed = rng.randint(1, 100000)
