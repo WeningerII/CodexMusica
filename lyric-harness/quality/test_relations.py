@@ -981,9 +981,6 @@ def test_p7_project():
     # today"~~. A drawn line holding a word with an apostrophe inside it,
     # which the second surface below cuts in two.
     keep = _drawable()
-    TXT = CL.lines(1, "relations/p7", lambda l: keep(l) and any(
-        "'" in w for w in CL.words_of(l)))
-    print(f"        drawn: {TXT} ({CL.said()})")
 
     def apostrophe_splits(line):
         """Doctrine 65: the mark belongs to the DECLARATION. A second surface
@@ -995,6 +992,23 @@ def test_p7_project():
             parts = _re.findall(r"[^aeiouy]*[aeiouy]+[^aeiouy]*", w.lower())
             return [Syllable(text=p, onset=(), nucleus=p, coda=())
                     for p in (parts or [w])]
+
+    # PREMISE 2026-12-11: ~~any drawn line holding an apostrophe word~~.
+    # The draw keeps only a line holding at least one word (as `R.tokenise`
+    # cuts it, the tokens both surfaces below are built on) whose vowel-letter
+    # groups (`Graphemic`) are as many as its dictionary syllables (`ENG`):
+    # `_project` aligns a unit only where the two counts agree, so a line
+    # with no such word has no position to project, whatever the guard does.
+    # Measured over the 760 lines below: 758 kept, 2 excluded
+    # ("Columbia's glorious name.", "Hope's passionate farewell.").
+    def _aligns(line):
+        g = Graphemic()
+        return any(len(g.syllabify(t)) == len(ENG.syllabify(t))
+                   for t in R.tokenise(line))
+
+    TXT = CL.lines(1, "relations/p7", lambda l: keep(l) and any(
+        "'" in w for w in CL.words_of(l)) and _aligns(l))
+    print(f"        drawn: {TXT} ({CL.said()})")
 
     # WHOLE POPULATION 2026-12-11 (owner: "wherever possible") for the
     # refusal: ~~the drawn line above~~. Every sung line of three to eight
@@ -1021,20 +1035,45 @@ def test_p7_project():
           f"grapheme of the token before it, silently")
 
     # the guard is on DIVERGENCE, not on having a second surface at all.
-    # KEPT ON THE DRAWN LINE (2026-12-11): over every line above, two
-    # ("Columbia's glorious name.", "Hope's passionate farewell.") project
-    # nothing, because this fixture's graphemic syllables (vowel-letter
-    # groups) differ in number from the dictionary's on every word of them
-    # (`name`: two letter groups, one syllable), so no position aligns. A
-    # finding about the fixture, reported; the check keeps its draw.
-    agree = stream(TXT)
-    agree.alt["orthography"] = R.build_stream(
-        TXT, Graphemic(), declaration={"language": "eng-ortho"})
-    ok = [R.DEFAULT_CHANNELS.read(u, "grapheme", agree, "orthography")
-          for u in agree.units]
+    # PREMISE 2026-12-11: ~~KEPT ON THE DRAWN LINE: over every line above,
+    # two project nothing ... A finding about the fixture, reported; the
+    # check keeps its draw.~~ Over every line above, two ("Columbia's
+    # glorious name.", "Hope's passionate farewell.") project nothing,
+    # because this fixture's graphemic syllables (vowel-letter groups)
+    # differ in number from the dictionary's on every word of them (`name`:
+    # two letter groups, one syllable), so no position aligns. That is the
+    # claim's precondition, not its failure: the draw is narrowed to
+    # `_aligns` above, the drawn line is checked against it by name, and
+    # over the whole population the rule is shown to be exactly the
+    # precondition — every kept line projects, every excluded one does not.
+    check("PREMISE: the drawn line holds a word whose vowel-letter groups "
+          "are as many as its dictionary syllables, so some position aligns",
+          bool(TXT) and _aligns(TXT[0]), f"{TXT}")
+
+    def _projects(lines):
+        agree = stream(lines)
+        agree.alt["orthography"] = R.build_stream(
+            lines, Graphemic(), declaration={"language": "eng-ortho"})
+        return [R.DEFAULT_CHANNELS.read(u, "grapheme", agree, "orthography")
+                for u in agree.units]
+    ok = _projects(TXT)
     check("a surface that agrees on the tokenisation still projects",
           any(v is not None for v in ok),
           f"{ok}")
+    aligned = [line for line in apostrophe_lines if _aligns(line)]
+    unaligned = [line for line in apostrophe_lines if not _aligns(line)]
+    _counted("of them, lines holding a word the two surfaces syllabify "
+             "alike (kept by the draw)", len(aligned))
+    print(f"        excluded by the draw: {len(unaligned)} {unaligned[:4]}")
+    bad = ([("kept, projects nothing", line) for line in aligned
+            if all(v is None for v in _projects([line]))]
+           + [("excluded, projects", line) for line in unaligned
+              if any(v is not None for v in _projects([line]))])
+    check("...and over every such line the rule is exactly the projection's "
+          "precondition: each kept line projects, each excluded one does not",
+          bool(aligned) and not bad,
+          f"{len(aligned)} kept, {len(unaligned)} excluded; {len(bad)} fail: "
+          f"{bad[:3]}")
 
     # ── P7b. MISSING.md F-3 — dialect orthography is a per-dialect SYSTEM ──
     # Pinned rather than cited. The two readers disagree on EVERY such sung line
@@ -3784,7 +3823,8 @@ def test_orthography_surface_is_declarable():
     """X7. `eye rhyme` refused on every text under every declaration because
     nothing could build the surface it names. `declare_orthography` can.
 
-    NINE CHECKS. Three fail without the surface (the refusal stands, no
+    NINE CHECKS AND A PREMISE (2026-12-11: the feminine draw's). Three
+    fail without the surface (the refusal stands, no
     instance exists, the eye pair is not found); the rest are the contract:
     the rime rule is the CALLER'S, the surface is a projection of the primary
     segmentation, an empty rime rule is a VACUOUS surface and not a null, and
@@ -3889,18 +3929,37 @@ def test_orthography_surface_is_declarable():
         marks = [p[-1] for p in CL.cmudict().get(w, ()) if p[-1].isdigit()]
         return (w.isalpha() and w == w.lower() and DB.one_reading(w)
                 and len(marks) >= 2 and marks[-2:] == ["1", "0"]
-                and len(_groups(w)) == len(marks) and w[0] != "y")
+                and len(_groups(w)) == len(marks) and w[0] != "y"
+                and not w.endswith("ee"))
 
+    # PREMISE 2026-12-11: ~~KEPT AS A DRAW ... Reported, not narrowed.~~
+    # Over every plain dictionary word `_penult` admitted (49,303), 111
+    # words ending -ee (alcee, attlee, ahwahnee) carry another bare grapheme
+    # than `CL.spelled_end` reads, and 23 of them another anchored one than
+    # `_rime_at`: `lh.spelled_rime` folds a final all-e group as a silent e
+    # even when it is `ee` (committee -> `ittee`), where `CL.spelled_end` and
+    # `_groups` look past only one e after a consonant (committee -> `ee`).
+    # Every disagreement ends -ee and every -ee word disagrees, the same with
+    # the `spelled_end` of 0462aba11 (its change reads only words whose one
+    # vowel letter is a final e, none of them `_penult`'s). Two are line-final
+    # (committee, levee), so the draw was seed-fragile. `_penult` now takes
+    # no word ending -ee, and the check below names the premise the draw then
+    # stands on: on every line-final word it keeps, the two readers of the
+    # spelling agree, bare and anchored.
+    finals = {w for ws in CL._end_words().values() for w in ws}
+    pool = sorted(w for w in finals if _penult(w))
+    _counted("line-final words stressed on the syllable before the last "
+             "(no -ee end)", len(pool))
+    apart = [w for w in pool
+             if CL.spelled_end(w) != lh.spelled_rime(w)
+             or _rime_at(w, 2) != lh.spelled_rime(w, stress_from_end=2)]
+    check("PREMISE: on every word the feminine draw may take, corpus_lines "
+          "and lyric_harness spell the rime alike, bare and anchored",
+          bool(pool) and not apart,
+          f"{len(pool)} words read; {len(apart)} apart: {apart[:6]}")
     rimes = {}
-    for w in {w for ws in CL._end_words().values() for w in ws}:
-        if _penult(w):
-            rimes.setdefault(CL.spelled_end(w), set()).add(_rime_at(w, 2))
-    # KEPT AS A DRAW 2026-12-11 (owner: "wherever possible"): over every
-    # plain dictionary word `_penult` admits (49,303), 111 words ending -ee
-    # (alcee, attlee, ahwahnee) carry another bare grapheme than
-    # `CL.spelled_end` reads (`lh.spelled_rime` keeps more of an -ee end),
-    # and 23 of them another anchored one than `_rime_at`: corpus_lines and
-    # lyric_harness disagree on a spelled -ee rime. Reported, not narrowed.
+    for w in pool:
+        rimes.setdefault(CL.spelled_end(w), set()).add(_rime_at(w, 2))
     f1 = CL.draw_words(1, "relations/x7/feminine", where=lambda w: (
         _penult(w) and len(rimes.get(CL.spelled_end(w), ())) > 1))[0]["word"]
     f2 = CL.draw_words(1, "relations/x7/feminine-partner", where=lambda w: (
