@@ -26,3 +26,11 @@ UNMATCHED	eng_british_robert_browning.txt	167	=letters=. The reference is of cou
 UNMATCHED	eng_british_robert_herrick.txt	9606	Carlisle, Countess of, I. 78
 UNMATCHED	eng_british_robert_herrick.txt	9626	Herrick, Robert, Poem to his Nephew, I. 188
 UNMATCHED	eng_parlour_charles_carroll_sawyer.txt	8	WHEN THIS CRUEL WAR IS OVER
+
+# CORRECTION (cause check, read-only): the join above matched title_line only. The
+# labels and m25 apparatus records key their lines through files[].replacements, not
+# title_line. Checked by line: 11 of the 12 UNMATCHED items have a record in
+# english_apparatus_labels_2026-10-04.json (Fins: english_apparatus_m25_2026-10-04.json),
+# keyed to the lines after each title. eng_parlour_charles_carroll_sawyer.txt 8 has no
+# record in any file, as the documented note-only exclusion (no lyric lines) implies.
+# So the unmatched count is a join-key gap, not 12 uncovered items.
