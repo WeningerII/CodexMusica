@@ -25,8 +25,11 @@ Sections:
 Run: python3 quality/test_capacity.py
 """
 
+import functools
 import io
 import os
+import random
+import re
 import subprocess
 import sys
 
@@ -36,8 +39,9 @@ sys.path.insert(0, ROOT)
 
 from quality import capacity as CAP  # noqa: E402
 from quality import corpus_lines as CL  # noqa: E402
+from quality import frequency as FREQ  # noqa: E402
 from quality.revise import Reviser  # noqa: E402
-from lyric_harness import Declaration, Lexicon  # noqa: E402
+from lyric_harness import Declaration, Lexicon, _SCREEN_CARRIERS  # noqa: E402
 import quality.schemes as SC  # noqa: E402
 
 FAILURES = []
@@ -58,10 +62,289 @@ def fam(word):
     return CAP._rime_key(phones)
 
 
+# ---------------------------------------------------------------------------
+# THE WORDS ARE DRAWN, NOT TYPED (2026-12-11). Every word this file grades is
+# drawn by a stated rule, by seed (`CL.seed()`, set with the environment
+# variable named by `CL.SEED_ENV`), from the staged dictionary's own readings
+# and the song collection's line-final words. Each rule is checked as a
+# PREMISE before its claim is asked, so a draw that does not fit fails by
+# name instead of passing by luck. The two carrier lines are the program's
+# own screen carriers (`lyric_harness._SCREEN_CARRIERS`), read, not respelled.
+# ---------------------------------------------------------------------------
+
+#: A vowel the reader hears differently before an R that closes its syllable:
+#: the NEAR (IA), SQUARE (EA) and CURE (UA) vowels the rhyme key respells in
+#: place (M-322; section 11's eighteen-families check states the same
+#: inventory). Declared here, from that documentation, not read from the
+#: code it checks.
+HEARD_BEFORE_R = {"EH": "EA", "AE": "EA", "EY": "EA", "IH": "IA", "IY": "IA",
+                  "UH": "UA", "UW": "UA"}
+
+
+@functools.lru_cache(maxsize=1)
+def readings():
+    """-> {word: [phones, ...]}: every reading the staged `cmudict.dict`
+    lists for a word, in its order (`CL.cmudict` keeps the first alone)."""
+    out = {}
+    with open(os.path.join(CL.ROOT, "cmudict.dict"), encoding="utf-8") as f:
+        for line in f:
+            parts = line.split("#")[0].split()
+            if len(parts) < 2 or line.startswith(";;;"):
+                continue
+            w = re.sub(r"\(\d+\)$", "", parts[0]).lower()
+            r = tuple(parts[1:])
+            if r not in out.setdefault(w, []):
+                out[w].append(r)
+    return out
+
+
+def _vowels(ph):
+    return [i for i, p in enumerate(ph) if p[-1].isdigit()]
+
+
+def _anchor(ph):
+    """-> the index of the last prominent vowel: the last one stressed
+    (primary or secondary), else the last vowel."""
+    v = _vowels(ph)
+    if not v:
+        return None
+    return next((i for i in reversed(v) if ph[i][-1] in "12"), v[-1])
+
+
+def heard_key(ph):
+    """-> the rime a reading is heard on: its phones from the last prominent
+    vowel on, stress marks dropped, each vowel respelled by HEARD_BEFORE_R
+    when an R follows it and no vowel follows that R (the R closes the
+    syllable)."""
+    a = _anchor(ph)
+    if a is None:
+        return None
+    out = []
+    for i in range(a, len(ph)):
+        p = ph[i].rstrip("012")
+        if (ph[i][-1].isdigit() and i + 1 < len(ph) and ph[i + 1] == "R"
+                and not (i + 2 < len(ph) and ph[i + 2][-1].isdigit())):
+            p = HEARD_BEFORE_R.get(p, p)
+        out.append(p)
+    return tuple(out)
+
+
+def _coda(ph):
+    return tuple(ph[_vowels(ph)[-1] + 1:])
+
+
+def _onset(ph):
+    """-> the phone before the last prominent vowel ('' at a word's start
+    or after a vowel)."""
+    a = _anchor(ph)
+    return "" if a == 0 or ph[a - 1][-1].isdigit() else ph[a - 1]
+
+
+def _one(w):
+    """-> the word's one reading, or None when the dictionary lists another
+    or none."""
+    r = readings().get(w, [])
+    return r[0] if len(r) == 1 else None
+
+
+def _mono(w):
+    """A word of letters with one reading, of one stressed syllable."""
+    p = _one(w)
+    return (bool(p) and w.isalpha() and len(_vowels(p)) == 1
+            and p[_anchor(p)][-1] == "1")
+
+
+def tail(w):
+    """-> the word's letters from its one run of vowel letters to its end,
+    for a word of the letters a-z without y whose letters hold exactly one
+    run of a, e, i, o, u once a final e after a consonant is set aside
+    (that e stays in the result); None for every other word. Two words spelled the
+    same from the vowel on share it; this is the test's own spelling rule,
+    not the grader's `_spelled_rime`."""
+    if not re.fullmatch(r"[a-xz]+", w):
+        return None
+    core = (w[:-1] if len(w) > 2 and w[-1] == "e" and w[-2] not in "aeiou"
+            else w)
+    runs = re.findall(r"[aeiou]+", core)
+    if len(runs) != 1:
+        return None
+    return w[core.index(runs[0]):]
+
+
+def seen_as_partners(a, b):
+    """The song table has seen one of the two answer the other as its
+    line-final rhyme partner (`FREQ.LAYER.conditional`, the counts the
+    modal ban reads; a partner it has never seen cannot be in that ban's
+    head, `Reviser.modal_head_evidenced`)."""
+    def n(call, partner):
+        return FREQ.LAYER.conditional("eng-song", call,
+                                      scoring=FREQ.UNSEEN).get(partner, 0)
+    return n(a, b) > 0 or n(b, a) > 0
+
+
+@functools.lru_cache(maxsize=1)
+def population():
+    return frozenset(CAP.population(R.lex))
+
+
+def _rng(tag):
+    return random.Random(f"{CL.seed()}/capacity/{tag}")
+
+
+def _pairs(tag, first, partner):
+    """-> (a, b), ... : a from the collection's line-final words that
+    `first` keeps, in an order drawn by seed; b drawn from the words of the
+    OTHER files that `first` keeps and `partner(a, b)` accepts. Each a with
+    no partner is passed over."""
+    pool = CL._word_pool(first)
+    files = sorted(pool)
+    r = _rng(tag)
+    order = sorted((f, w) for f in files for w in pool[f])
+    r.shuffle(order)
+    for f, a in order:
+        cands = sorted({b for g in files if g != f for b in pool[g]
+                        if b != a and partner(a, b)})
+        if cands:
+            yield a, r.choice(cands)
+
+
+def _first(tag, first, partner):
+    for pair in _pairs(tag, first, partner):
+        return pair
+    raise CL.PoolTooSmall(f"{tag}: no line-final word has a partner")
+
+
+def _rhymes(a, b):
+    """The two one-reading words are heard on one rime, each after another
+    onset (so not one sound: no homophone, no rime riche)."""
+    pa, pb = _one(a), _one(b)
+    return heard_key(pa) == heard_key(pb) and _onset(pa) != _onset(pb)
+
+
+def _plain(w):
+    return _mono(w) and tail(w) is not None and w in population()
+
+
+def earned_pair(tag):
+    """-> two rhyming one-syllable words of the population, spelled
+    differently from the vowel on (`tail`), that the song table has never
+    seen answer each other."""
+    return _first(tag, _plain, lambda a, b: (
+        _rhymes(a, b) and tail(a) != tail(b) and not seen_as_partners(a, b)))
+
+
+def like_spelled_pair(tag):
+    """-> two rhyming one-syllable words of the population spelled the same
+    from the vowel on (`tail`)."""
+    return _first(tag, _plain, lambda a, b: _rhymes(a, b) and tail(a) == tail(b))
+
+
+def lookalike_pair(tag):
+    """-> two rhyming one-syllable words of the population spelled
+    differently from the vowel on, whose spellings differ only in their
+    vowel letters' first letter: everything after it is one string, and
+    the vowel runs differ (the shape of -aught/-ought)."""
+    def ok(a, b):
+        ta, tb = tail(a), tail(b)
+        return (_rhymes(a, b) and ta != tb and len(ta) == len(tb)
+                and ta[1:] == tb[1:] and len(ta) > 2)
+    return _first(tag, _plain, ok)
+
+
+def coda_only_pairs(tag):
+    """-> pairs of one-syllable line-final words that end on one consonant
+    sound after two different heard vowels, from two files."""
+    return _pairs(tag, lambda w: _mono(w) and bool(_coda(_one(w))),
+                  lambda a, b: (_coda(_one(a)) == _coda(_one(b))
+                                and heard_key(_one(a))[0]
+                                != heard_key(_one(b))[0]))
+
+
+def homograph_pair(tag):
+    """-> (h, p): h a line-final word every reading of which is one
+    syllable, read on two or more heard rimes; p a one-reading one-syllable
+    line-final word heard on the rime of one of h's later readings and not
+    its first, after another onset, and spelled the same as h from the
+    vowel on (`tail`)."""
+    words = sorted({w for ws in CL._end_words().values() for w in ws})
+    cases = []
+    for h in words:
+        rs = readings().get(h, [])
+        if (len(rs) < 2 or tail(h) is None
+                or any(len(_vowels(x)) != 1 for x in rs)
+                or len({heard_key(x) for x in rs}) < 2):
+            continue
+        later = {heard_key(x): _onset(x) for x in rs[1:]
+                 if heard_key(x) != heard_key(rs[0])}
+        for p in words:
+            if (p != h and _mono(p) and tail(p) == tail(h)
+                    and heard_key(_one(p)) in later
+                    and _onset(_one(p)) != later[heard_key(_one(p))]):
+                cases.append((h, p))
+    if not cases:
+        raise CL.PoolTooSmall(f"{tag}: no line-final homograph has a partner")
+    return _rng(tag).choice(sorted(cases))
+
+
+def secondary_anchor_pair(tag):
+    """-> (a, b): a a one-reading word of the dictionary whose last stressed
+    vowel is secondary and follows a primary; b a one-reading word heard on
+    the same rime from its own last stressed vowel, after another onset.
+    Drawn from the dictionary: when this was written the collection's
+    keyed line-final words (`CL._end_words`) held no such a with one
+    reading."""
+    words = sorted(w for w, rs in readings().items()
+                   if w.isalpha() and len(rs) == 1)
+    by = {}
+    for w in words:
+        by.setdefault(heard_key(_one(w)), []).append(w)
+
+    def secondary(w):
+        p = _one(w)
+        a = _anchor(p)
+        return (a is not None and p[a][-1] == "2"
+                and any(x[-1] == "1" for x in p[:a]))
+    r = _rng(tag)
+    order = [w for w in words if secondary(w)]
+    r.shuffle(order)
+    for a in order:
+        cands = [b for b in by[heard_key(_one(a))]
+                 if b != a and _onset(_one(b)) != _onset(_one(a))]
+        if cands:
+            return a, r.choice(cands)
+    raise CL.PoolTooSmall(f"{tag}: no secondary-stressed word has a partner")
+
+
+def two_lengths_pair(tag):
+    """-> (y, x, one): x a line-final word the dictionary reads both as one
+    syllable ending on a vowel and R (`one`, its first such reading) and as
+    two syllables; y a one-reading one-syllable line-final word ending on a
+    vowel and R, heard on another vowel than `one`."""
+    words = sorted({w for ws in CL._end_words().values() for w in ws
+                    if w.isalpha()})
+    xs = []
+    for w in words:
+        rs = readings().get(w, [])
+        ones = [x for x in rs if len(_vowels(x)) == 1 and x[-1] == "R"
+                and x[-2][-1].isdigit()]
+        if ones and any(len(_vowels(x)) == 2 for x in rs):
+            xs.append((w, ones[0]))
+    ys = [w for w in words if _mono(w) and _one(w)[-1] == "R"
+          and _one(w)[-2][-1].isdigit()]
+    cases = [(y, x, one) for x, one in xs for y in ys
+             if y != x and heard_key(_one(y))[0] != heard_key(one)[0]]
+    if not cases:
+        raise CL.PoolTooSmall(f"{tag}: no two-length word has a partner")
+    return _rng(tag).choice(sorted(cases))
+
+
+def carriers(a, b):
+    return [_SCREEN_CARRIERS[0].format(w=a), _SCREEN_CARRIERS[1].format(w=b)]
+
+
 def pair_verdict(a, b, reviser=None):
-    found = (reviser or R).inspect([f"we carry the evening to the {a}",
-                       f"and no one had to tell us about {b}"],
-                      SC.mandate([[1, 2]], n_lines=2))
+    found = (reviser or R).inspect(carriers(a, b),
+                                   SC.mandate([[1, 2]], n_lines=2))
     v = found["grade"]["verdicts"]
     codes = {f.code for fs in found["per_line"].values() for f in fs}
     return (v[0] if v else None), codes
@@ -69,33 +352,42 @@ def pair_verdict(a, b, reviser=None):
 
 def test_certification_uses_the_named_relation():
     print("\n8. certification asks the artifact's declared RHYME relation")
-    bad, drift = CAP._grade_group(R, ['bone', 'sown'])
-    check("a real earned rhyme is a valid certification witness", not bad and not drift)
-    bad, drift = CAP._grade_group(R, ['bone', 'bin'])
-    check("default consonance rescue cannot certify a RHYME witness", drift == {0, 1})
-    bad, drift = CAP._grade_group(R, ['wind', 'find'])
-    # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): `wind`
-    # read W AY1 N D rhymes with `find`, so the pair is no longer left
-    # undecided — and once it rhymes, the same-spelled ban (-ind) refuses it.
-    # superseded: "unresolved pronunciations cannot certify a RHYME
-    # witness", drift == {0, 1}.
-    check("wind/find cannot certify a RHYME witness: it rhymes under one of "
-          "wind's readings, and the same-spelled ban then refuses the edge",
+    a, b = earned_pair("certify/earned")
+    bad, drift = CAP._grade_group(R, [a, b])
+    check(f"a real earned rhyme ({a}/{b}: one heard rime, spelled apart, "
+          "never seen as partners in the song table) is a valid "
+          "certification witness", not bad and not drift, (bad, drift))
+    c, d = next(coda_only_pairs("certify/coda"))
+    bad, drift = CAP._grade_group(R, [c, d])
+    check(f"default consonance rescue cannot certify a RHYME witness "
+          f"({c}/{d}: one final consonant sound, two heard vowels)",
+          drift == {0, 1}, (bad, drift))
+    h, p = homograph_pair("certify/homograph")
+    bad, drift = CAP._grade_group(R, [h, p])
+    # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): a word
+    # read two ways rhymes with a partner of either reading, so the pair is
+    # not left undecided; once it rhymes, the same-spelled ban refuses it.
+    check(f"{h}/{p} cannot certify a RHYME witness: it rhymes under one of "
+          f"{h}'s readings, and the same-spelled ban then refuses the edge",
           bad == {frozenset({0, 1})} and not drift, (bad, drift))
-    bad, drift = CAP._grade_group(R, ['hair', 'chair'])
-    check("a satisfied relation cannot hide a same-spelling ban", bad == {frozenset((0, 1))} and not drift)
+    e, f = like_spelled_pair("certify/like")
+    bad, drift = CAP._grade_group(R, [e, f])
+    check(f"a satisfied relation cannot hide a same-spelling ban ({e}/{f})",
+          bad == {frozenset((0, 1))} and not drift, (bad, drift))
 
 
 def test_parts_cannot_reuse_an_old_judge():
     import tempfile
     from unittest.mock import patch
     from pathlib import Path
-    classes = {str(n): ['bone'] for n in range(CAP.CERTIFY_MIN_CLASSES)}
+    a, b = earned_pair("parts")
+    key = fam(a)
+    classes = {str(n): [a] for n in range(CAP.CERTIFY_MIN_CLASSES)}
     with tempfile.TemporaryDirectory() as temp, \
-            patch.object(CAP, 'families', return_value={('OW', 'N'): classes}), \
-            patch.object(CAP, 'certify', return_value=(['bone', 'sown'], 1)) as certify, \
+            patch.object(CAP, 'families', return_value={key: classes}), \
+            patch.object(CAP, 'certify', return_value=([a, b], 1)) as certify, \
             patch.object(CAP, 'certification_identity', return_value='old-judge') as identity:
-        Path(temp, 'OW-N.tsv').write_text('99\tuncertified stale words\n')
+        Path(temp, "-".join(key) + '.tsv').write_text('99\tuncertified stale words\n')
         first = CAP.derive(R, parts_dir=temp, log=lambda _: None)
         again = CAP.derive(R, parts_dir=temp, log=lambda _: None)
         check("unbound legacy parts are ignored; identical bound parts can resume",
@@ -138,9 +430,10 @@ def test_source_capsule_tracks_judge_helpers():
 def test_published_rows_retain_actual_proof_source():
     import tempfile
     from pathlib import Path
-    row = {"relation": CAP.ADOPTED_RELATION, "family": "OW-N", "words": 2,
-           "classes": 2, "chain_hi": 2, "certified": 1, "chain_lo": 2,
-           "witness": "bone sown", "examples": "bone sown"}
+    a, b = earned_pair("rows")
+    row = {"relation": CAP.ADOPTED_RELATION, "family": "-".join(fam(a)),
+           "words": 2, "classes": 2, "chain_hi": 2, "certified": 1,
+           "chain_lo": 2, "witness": f"{a} {b}", "examples": f"{a} {b}"}
     with tempfile.TemporaryDirectory() as temp:
         path = str(Path(temp, 'table.tsv'))
         try:
@@ -162,139 +455,176 @@ def test_published_rows_retain_actual_proof_source():
 def test_the_anchor():
     print("\n1. the family key mirrors the COMPARATOR's anchor (last "
           "prominent, secondary included)")
-    # gasoline/tambourine is the pair that caught the first draft of
-    # this file conflating the two anchors: the primary-first key split
-    # them while the judge heard the final -ine.
-    same = [("hair", "chair"), ("bone", "sown"), ("night", "quite"),
-            ("gasoline", "tambourine")]
-    ok = True
-    for a, b in same:
+    # A word whose last stressed vowel is SECONDARY is the kind that caught
+    # the first draft of this file conflating the two anchors: the
+    # primary-first key split it from its partner while the judge heard its
+    # final stressed syllable. It is drawn here beside an earned pair and a
+    # pair spelled alike.
+    for kind, (a, b) in (("earned", earned_pair("anchor/earned")),
+                         ("spelled alike", like_spelled_pair("anchor/like")),
+                         ("last stress secondary",
+                          secondary_anchor_pair("anchor/secondary"))):
+        check(f"PREMISE: {a}/{b} ({kind}) are heard on one rime from their "
+              "last prominent vowels, after two onsets",
+              _rhymes(a, b), f"{_one(a)} {_one(b)}")
         v, _ = pair_verdict(a, b)
-        if fam(a) != fam(b) or v is None or v["why"] is not None:
-            ok = False
-    check("the registered same-family anchor controls retain their actual "
-          "default relation verdicts; this does not certify all family pairs", ok)
-    # SPLIT 2026-08-23, because the two halves stopped having one answer
-    # (doctrine 17). This asserted `fam(a) != fam(b) AND the pair does not
-    # grade as satisfied` over both pairs at once, under the DEFAULT door.
-    # When the default widened to every admittable relation on 2026-08-22,
-    # `hair`/`hire` began SATISFYING as CONSONANCE 0.792 — correctly: the
-    # band types it, and doctrine 24 says a rule that would delete a category
-    # relabels instead. The family half never moved.
-    #
-    # The two pairs also fail for DIFFERENT reasons, which the merged check
-    # could not say: `bone`/`bin` fails on the SCALAR at 0.671 under every
-    # door, `hair`/`hire` fails only on the RELATION and only under a
-    # narrowed one. That distinction is the whole of `admits`'s two clauses.
-    ok = all(fam(a) != fam(b) for a, b in [("hair", "hire"), ("bone", "bin")])
-    check("clearly unrelated pairs sit in different FAMILIES — the key is "
-          "the judge's own equivalence and it does not depend on any "
-          "declared door",
-          ok,
-          f"hair={fam('hair')} hire={fam('hire')}; "
-          f"bone={fam('bone')} bin={fam('bin')}")
-    # REPINNED 2026-08-25 (M-116): under the whole-vocabulary DEFAULT the
-    # pair now SATISFIES — bone/bin stand in the consonance schema (coda N
-    # agrees) and the schema route is categorical, so the scalar 0.671 no
-    # longer decides at the bare door. The scalar claim is still true and
-    # is measured where admit sets exist: a DECLARED door (any narrowing,
-    # here one that still admits CONSONANCE so the relation clause cannot
-    # answer first) is not overridden by the rescue
-    # (`lyric_harness.admit_is_default`), and the pair then refuses on
-    # theta. The family half never moved: satisfied-by-schema does not put
-    # the two words in one family.
-    v_bin, _ = pair_verdict("bone", "bin")
-    check("under the whole-vocabulary DEFAULT `bone`/`bin` SATISFIES by "
-          "schema, and the rescue DISCLOSES which schemas answered — an "
-          "uncalibrated pass stays tellable from a scalar pass",
-          v_bin is not None and v_bin["why"] is None
-          and "consonance" in (v_bin.get("satisfied_by") or []),
-          str(v_bin and (v_bin["why"], v_bin.get("satisfied_by"))))
-    nr3 = Reviser(decl=Declaration(admit=("CONSONANCE", "RHYME",
-                                          "RIME_RICHE")))
-    f_bin = nr3.inspect(["we carry the evening to the bone",
-                         "and no one had to tell us about bin"],
-                        SC.mandate([[1, 2]], n_lines=2))
-    v_bin_n = (f_bin["grade"]["verdicts"] or [None])[0]
-    check("`bone`/`bin` does not grade as a satisfied rhyme under any "
-          "DECLARED door — it fails on the SCALAR, which no admit set can "
-          "widen past, and a declared narrowing is not overridden by the "
+        check(f"{a}/{b} ({kind}) sit in one family and keep their default "
+              "relation verdict; this does not certify all family pairs",
+              fam(a) == fam(b) and v is not None and v["why"] is None,
+              f"{fam(a)} {fam(b)} {v and v['why']}")
+    # THE KEY OVER THE WHOLE DICTIONARY (2026-12-11, replacing two typed
+    # pairs that sat in different families and one feminine pair). The
+    # family key is the judge's own equivalence and depends on no declared
+    # door: for every word the dictionary reads one way it is the heard
+    # rime (`heard_key`), so two such words share a family exactly when they
+    # are heard on one rime from their last prominent vowels. A feminine
+    # pair stressed on different vowels (finer than the graded band, which
+    # may still admit it) therefore sits in two families, and so does every
+    # pair of different heard vowels below.
+    words = sorted(w for w, rs in readings().items()
+                   if w.isalpha() and len(rs) == 1)
+    unread, off = 0, []
+    for w in words:
+        phones, oov = R.lex.transcribe_word(w)
+        if oov or not phones:
+            unread += 1
+            continue
+        if CAP._rime_key(phones) != heard_key(_one(w)):
+            off.append((w, CAP._rime_key(phones), heard_key(_one(w))))
+    check(f"every word the dictionary reads one way ({len(words) - unread} "
+          f"read; {unread} the reader leaves unread) has the heard rime of "
+          "that reading as its family key",
+          not off and len(words) - unread > 100000,
+          f"{len(off)} differ: {off[:6]}")
+    # REPINNED 2026-08-25 (M-116): under the whole-vocabulary DEFAULT a pair
+    # on one final consonant sound and two heard vowels SATISFIES by schema
+    # (the coda agrees), so its scalar no longer decides at the bare door.
+    # The scalar still decides where admit sets exist: a DECLARED door (any
+    # narrowing, here one that still admits CONSONANCE so the relation
+    # clause cannot answer first) is not overridden by the rescue
+    # (`lyric_harness.admit_is_default`). 2026-12-11: the pairs are drawn,
+    # until one scores under CONSONANCE's declared cut and one at or over
+    # it, and each is asked both ways — the score is read from the verdict,
+    # the cut from the Declaration.
+    d3 = Declaration(admit=("CONSONANCE", "RHYME", "RIME_RICHE"))
+    nr3 = Reviser(decl=d3)
+    cut3 = d3.theta_by_relation.get("CONSONANCE", d3.theta_rhyme)
+    rows, under, over = [], 0, 0
+    for c, d in coda_only_pairs("anchor/coda"):
+        v, _ = pair_verdict(c, d)
+        vn, _ = pair_verdict(c, d, nr3)
+        rows.append((c, d, v, vn))
+        if vn is not None and vn["score"] < cut3:
+            under += 1
+        else:
+            over += 1
+        if (under and over) or len(rows) >= 60:
+            break
+    check(f"PREMISE: the drawn pairs on one final consonant sound include "
+          f"one under CONSONANCE's declared cut {cut3} and one at or over it",
+          under and over, f"{under} under, {over} at or over, of {len(rows)}")
+    check("each such pair sits in two families",
+          all(fam(c) != fam(d) for c, d, _, _ in rows),
+          str([(c, d) for c, d, _, _ in rows if fam(c) == fam(d)]))
+    bare = [(c, d, v and (v["why"], v.get("satisfied_by")))
+            for c, d, v, _ in rows
+            if v is None or v["why"] is not None
+            or "consonance" not in (v.get("satisfied_by") or [])]
+    check("under the whole-vocabulary DEFAULT each SATISFIES by schema, and "
+          "the rescue DISCLOSES which schemas answered — an uncalibrated "
+          "pass stays tellable from a scalar pass", not bare, str(bare))
+    wrong = [(c, d, vn and (vn["score"], vn["why"])) for c, d, _, vn in rows
+             if vn is None
+             or (vn["score"] < cut3) != ("theta_rhyme" in (vn["why"] or ""))
+             or (vn["score"] >= cut3) != (vn["why"] is None)]
+    check("under a DECLARED door each is refused on theta exactly when its "
+          "score is under the cut, and holds otherwise — no admit set widens "
+          "past the scalar, and a declared narrowing is not overridden by the "
           "whole-vocabulary default (doctrine 1)",
-          v_bin_n is not None
-          and "theta_rhyme" in (v_bin_n["why"] or ""),
-          str(v_bin_n and v_bin_n["why"]))
-    unresolved = R.inspect(["we carry the evening to the hair",
-                            "and no one had to tell us about hire"],
-                           SC.mandate([[1, 2]], n_lines=2))["grade"]
+          not wrong, f"{[(c, d) for c, d, _, _ in rows]}; wrong: {wrong}")
     # 2026-10-01, THE ANY-READING RULE (CLAUDE.md standing rule 5): the
-    # obligation holds if ANY of hire's own readings holds it, and HH AY1 R
-    # stands in CONSONANCE with hair, which the default door admits.
-    # superseded: "unresolved hire readings refuse the default obligation"
-    # (refused 1, judged 0).
+    # obligation holds if ANY of a word's own readings holds it.
+    y, x, one = two_lengths_pair("anchor/two-lengths")
+    check(f"PREMISE: {x} is read as one syllable ({' '.join(one)}) and as "
+          f"two; {y} ({' '.join(_one(y))}) ends on R after another heard "
+          "vowel", len(readings()[x]) >= 2
+          and heard_key(_one(y))[0] != heard_key(one)[0])
+    unresolved = R.inspect(carriers(y, x),
+                           SC.mandate([[1, 2]], n_lines=2))["grade"]
     _vh = (unresolved["verdicts"] or [None])[0]
-    check("hire's two readings no longer refuse the default obligation: one "
-          "of them stands in CONSONANCE with hair, and that is enough",
+    cut = Declaration().theta_by_relation.get("CONSONANCE",
+                                              Declaration().theta_rhyme)
+    check(f"{x}'s readings of two lengths do not refuse the default "
+          f"obligation with {y}: the pair is judged and holds, and "
+          "CONSONANCE is among what holds it exactly when its score clears "
+          f"CONSONANCE's own cut ({cut})",
           unresolved["pairs_refused"] == 0 and unresolved["pairs_judged"] == 1
           and _vh is not None and _vh["why"] is None
-          and "CONSONANCE" in (_vh.get("satisfied_by") or []),
-          str(_vh and (_vh["why"], _vh.get("satisfied_by"))))
+          and ("CONSONANCE" in (_vh.get("satisfied_by") or []))
+          == (_vh["score"] >= cut),
+          str(_vh and (_vh["score"], _vh["why"], _vh.get("satisfied_by"))))
+    line = carriers(y, x)[1]
     lex = Lexicon(pronunciations=[{
-        "line": "and no one had to tell us about hire", "token": 9, "word": "hire",
-        "phones": ["HH", "AY1", "R"], "basis": "dictionary",
-        "source": "Capacity regression: explicit monosyllabic performance reading"}])
-    v_hair, _ = pair_verdict("hair", "hire", Reviser(lex=lex))
+        "line": line, "token": len(line.split()), "word": x,
+        "phones": list(one), "basis": "dictionary",
+        "source": "Capacity regression: the word's own one-syllable "
+                  "dictionary reading, chosen explicitly"}])
+    v_one, _ = pair_verdict(y, x, Reviser(lex=lex))
     narrow = Reviser(lex=lex, decl=Declaration(admit=("RHYME", "RIME_RICHE")))
-    f_n = narrow.inspect(["we carry the evening to the hair",
-                          "and no one had to tell us about hire"],
-                         SC.mandate([[1, 2]], n_lines=2))
+    f_n = narrow.inspect(carriers(y, x), SC.mandate([[1, 2]], n_lines=2))
     v_narrow = (f_n["grade"]["verdicts"] or [None])[0]
-    check("with explicit monosyllabic hire, `hair`/`hire` clears the scalar as CONSONANCE, so whether it "
-          "SATISFIES is entirely the declared door: the default admits it, "
-          "a rhyme-only declaration refuses it BY RELATION",
-          (v_hair is not None and v_hair["why"] is None
+    check(f"with {x} read explicitly as one syllable, {y}/{x} stands as "
+          "CONSONANCE, so whether it SATISFIES is entirely the declared door: "
+          "the default admits it, a rhyme-only declaration refuses it BY "
+          "RELATION",
+          (v_one is not None and v_one["why"] is None
            and v_narrow is not None
            # the narrowed door names the relation it refused on
            and "CONSONANCE" in (v_narrow["why"] or "")
            and "no admitted relation" in (v_narrow["why"] or "")),
-          f"default: {v_hair and (v_hair['relations'], v_hair['score'], v_hair['why'])}; "
+          f"default: {v_one and (v_one['relations'], v_one['score'], v_one['why'])}; "
           f"narrowed: {v_narrow and v_narrow['why']}")
-    # Families are strictly FINER than the graded band: silver/deliver
-    # sit in different perfect classes (the feminine anchors SIL vs LIV)
-    # while the band may still admit them — capacity states what a
-    # PERFECT chain sustains, and this pin keeps that scope honest.
-    check("silver/deliver: different families — perfect classes, finer "
-          "than the admitted band",
-          fam("silver") != fam("deliver"))
 
 
 def test_tier1():
     print("\n2. tier 1 is the grader's tier 1, not a re-implementation")
-    v_hc, codes = pair_verdict("hair", "chair")
+    a, b = like_spelled_pair("tier1/like")
+    v_ab, codes = pair_verdict(a, b)
     # 2026-10-27, D6 on #519: a pair that holds is not charged in a real
     # grade any more; capacity measures with `earned_pair_ban` directly.
-    check("a same-class pair is NOT charged in a REAL grade",
-          "HOMEOTELEUTON" not in codes, codes)
-    ban = R.earned_pair_ban(v_hc) if v_hc is not None else None
+    check(f"a same-class pair ({a}/{b}, both -{tail(a)}) is NOT charged in "
+          "a REAL grade", "HOMEOTELEUTON" not in codes, codes)
+    ban = R.earned_pair_ban(v_ab) if v_ab is not None else None
     check("...and `earned_pair_ban`, capacity's accessor, still classes it "
           "HOMEOTELEUTON", ban is not None and ban.code == "HOMEOTELEUTON",
           ban and ban.code)
-    _, codes = pair_verdict("bone", "sown")
-    check("different classes of one family do not (bone -one / sown "
-          "-own)", "HOMEOTELEUTON" not in codes)
+    c, d = earned_pair("tier1/earned")
+    v_cd, codes = pair_verdict(c, d)
+    ban = R.earned_pair_ban(v_cd) if v_cd is not None else None
+    check(f"different classes of one family do not ({c} -{tail(c)} / {d} "
+          f"-{tail(d)})", "HOMEOTELEUTON" not in codes
+          and (ban is None or ban.code != "HOMEOTELEUTON"),
+          f"{codes} {ban and ban.code}")
+    e, f = lookalike_pair("tier1/lookalike")
+    v_ef, codes_ef = pair_verdict(e, f)
+    ban = R.earned_pair_ban(v_ef) if v_ef is not None else None
     fams = CAP.families(R)
-    _, codes_tb = pair_verdict("taught", "thought")
-    check("capacity's classes ARE _spelled_rime values — hair/chair share "
-          "a class; bone's family splits -one from -own; and "
-          "taught/thought (-aught/-ought, an earned pair the grader "
-          "leaves unbanned) sit in DIFFERENT classes even though their "
-          "last letters agree, which is what separates the real spelled "
-          "rime from any suffix lookalike",
-          any("hair" in ws and "chair" in ws
-              for ws in fams[fam("hair")].values())
-          and "one" in fams[fam("bone")] and "own" in fams[fam("bone")]
-          and "HOMEOTELEUTON" not in codes_tb
-          and not any("taught" in ws and "thought" in ws
-                      for ws in fams[fam("taught")].values()))
+    off = [(w, cls) for classes in fams.values()
+           for cls, ws in classes.items() for w in ws
+           if R._spelled_rime(w) != cls]
+    check("capacity's classes ARE _spelled_rime values: every word of every "
+          "family sits in the class its own spelled rime names",
+          not off, f"{len(off)} words elsewhere: {off[:6]}")
+    check(f"...so {a}/{b} share a class; {c}/{d}'s family splits them; and "
+          f"{e}/{f} (-{tail(e)}/-{tail(f)}, an earned pair the grader leaves "
+          "unbanned) sit in DIFFERENT classes even though their last letters "
+          "agree, which is what separates the real spelled rime from any "
+          "suffix lookalike",
+          any(a in ws and b in ws for ws in fams[fam(a)].values())
+          and not any(c in ws and d in ws for ws in fams[fam(c)].values())
+          and "HOMEOTELEUTON" not in codes_ef
+          and (ban is None or ban.code != "HOMEOTELEUTON")
+          and not any(e in ws and f in ws for ws in fams[fam(e)].values()))
 
 
 #: THE CROWN'S SIX FAMILIES RUN IN PARALLEL, and the body lives here rather
@@ -494,9 +824,11 @@ def test_the_judge_is_recorded():
                                                      for c in v))
               for v in fp.values()), str(fp))
 
-    rows = [{"relation": CAP.ADOPTED_RELATION, "family": "AY", "words": 2,
-             "classes": 2, "chain_hi": 2,
-             "certified": 0, "chain_lo": "", "witness": "", "examples": "sky"}]
+    w = CL.draw_words(1, "capacity/judge-row",
+                      where=lambda w: w in population())[0]["word"]
+    rows = [{"relation": CAP.ADOPTED_RELATION, "family": "-".join(fam(w)),
+             "words": 2, "classes": 2, "chain_hi": 2,
+             "certified": 0, "chain_lo": "", "witness": "", "examples": w}]
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "t.tsv")
         CAP.emit_table(rows, path)
