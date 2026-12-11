@@ -4,6 +4,7 @@ const fs = require('node:fs'),
   path = require('node:path'),
   crypto = require('node:crypto');
 const { chromium } = require('playwright');
+const { drawnLines } = require('./_drawn_lines');
 const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 const bytes = fs.readFileSync(html);
@@ -12,9 +13,24 @@ fs.mkdirSync(out, { recursive: true });
 const baseline = process.env.TEST_BASELINE
   ? JSON.parse(fs.readFileSync(process.env.TEST_BASELINE, 'utf8'))
   : null;
-const text =
-  '[VERSE — 12 lines]\n' +
-  Array.from({ length: 12 }, (_, i) => `I sing the quiet song ${i + 1}`).join('\n');
+// THE DRAFT'S LINES ARE DRAWN (the owner's rule, 1 Dec 2026: no typed writing in
+// tests): short bare lines from the song collection (scripts/_drawn_lines.js).
+// Only the line count and that each row is short matter to the layout checks,
+// so the draw is capped at 24 characters a line and rows never wrap.
+const DRAW = drawnLines({
+  n: 400,
+  tag: 'lyrics-readable-lines/draft',
+  words: '3-5',
+  maxChars: 24,
+  bare: true,
+});
+const SAID = `draw seed=${DRAW.seed} tag=lyrics-readable-lines/draft`;
+if (DRAW.lines.length < 12)
+  throw new Error(`PREMISE: the draw gave ${DRAW.lines.length} lines, 12 needed (${SAID})`);
+const lines = DRAW.lines.slice(0, 12);
+const text = `[VERSE — 12 lines]\n` + lines.join('\n');
+// The workspace name is a drawn line (its value is irrelevant; the check reads it back).
+const NAME = lines[1];
 const errors = [],
   results = [];
 const check = (ok, label) => {
@@ -126,14 +142,14 @@ function chromiumPath() {
           await p.goto('http://127.0.0.1/codex.html#lyrics');
           await p.waitForFunction(() => typeof LY !== 'undefined' && LY.model && UI.ready);
           await p.evaluate(
-            ({ text }) => {
-              app.workspaceName = 'I8 workspace';
+            ({ text, name }) => {
+              app.workspaceName = name;
               lyDraft().value = text;
               uiSaveLyrics();
               pushHistory();
               lyRefresh(true);
             },
-            { text, scale }
+            { text, scale, name: NAME }
           );
           if (scale === 2) {
             record.textScale = await p.evaluate(() => {
@@ -201,7 +217,7 @@ function chromiumPath() {
             await p.locator('#lyrics-draft').focus();
             await p.evaluate(
               (start) => lyDraft().setSelectionRange(start, start),
-              text.indexOf('I sing') + 1
+              text.indexOf(lines[0]) + 1
             );
             await p.keyboard.press('ArrowRight');
           }
@@ -238,7 +254,7 @@ function chromiumPath() {
           const workspace = await p.locator('#ly-workspace').isVisible();
           check(
             workspace ||
-              /I8 workspace/.test((record.opener.label || '') + ' ' + record.opener.description),
+              ((record.opener.label || '') + ' ' + record.opener.description).includes(NAME),
             label + ' workspace information available'
           );
           check(

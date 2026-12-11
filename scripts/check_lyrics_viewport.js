@@ -4,13 +4,29 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { drawnLines, wordsOf } = require('./_drawn_lines');
 const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const out = process.env.TEST_EVIDENCE || '/tmp/ui-three-evidence';
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 fs.mkdirSync(out, { recursive: true });
-const text =
-  '[VERSE — 40 lines]\n' +
-  Array.from({ length: 40 }, (_, i) => `I sing the quiet song ${i + 1}`).join('\n');
+// THE DRAFT'S LINES ARE DRAWN (the owner's rule, 1 Dec 2026: no typed writing in
+// tests): short bare lines from the song collection (scripts/_drawn_lines.js).
+// Only the line count and that each row is short matter to the layout checks,
+// so the draw is capped at 24 characters a line and rows never wrap.
+const DRAW = drawnLines({
+  n: 400,
+  tag: 'lyrics-viewport/draft',
+  words: '3-5',
+  maxChars: 24,
+  bare: true,
+});
+const SAID = `draw seed=${DRAW.seed} tag=lyrics-viewport/draft`;
+if (DRAW.lines.length < 40)
+  throw new Error(`PREMISE: the draw gave ${DRAW.lines.length} lines, 40 needed (${SAID})`);
+const lines = DRAW.lines.slice(0, 40);
+const text = `[VERSE — 40 lines]\n` + lines.join('\n');
+// The letters typed at the caret: the first two of a drawn word (any two keys do).
+const TYPED = wordsOf(lines[1])[0].slice(0, 2);
 const errors = [],
   results = [];
 const check = (ok, message) => {
@@ -360,12 +376,12 @@ const settle = async (p) => {
       const pending = await p.evaluate(() => window.__resizeFrames.length);
       check(pending > 0, `queued ${mode} had no deferred frame`);
       if (mode === 'early-type' || mode === 'between-type' || mode === 'type-navigate')
-        await p.keyboard.type('xy');
+        await p.keyboard.type(TYPED);
       if (mode === 'navigate' || mode === 'type-navigate' || mode === 'navigate-type')
         await p.keyboard.press('Control+Home');
       if (mode === 'early-arrow' || mode === 'between-arrow') await p.keyboard.press('ArrowRight');
       if (mode === 'select-range') await p.keyboard.press('Control+Shift+Home');
-      if (mode === 'navigate-type') await p.keyboard.type('xy');
+      if (mode === 'navigate-type') await p.keyboard.type(TYPED);
       const intended = await reading(p, 30),
         intendedCaret = await caret(p);
       await p.evaluate(() => {
@@ -424,7 +440,7 @@ const settle = async (p) => {
         await settle(p);
         const rise = await caret(p);
         check(rise.line === n && rise.ok, `after rise line ${n}/${how} is obstructed`);
-        await p.keyboard.type('x');
+        await p.keyboard.type(TYPED[0]);
         await settle(p);
         const typed = await caret(p);
         check(typed.ok, `after typing line ${n}/${how} is obstructed`);

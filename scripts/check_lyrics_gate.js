@@ -4,13 +4,39 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { drawnLines, wordsOf } = require('./_drawn_lines');
 const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const out = process.env.TEST_EVIDENCE || '/tmp/ui-gate-correction/probe';
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 fs.mkdirSync(out, { recursive: true });
-const text =
-  '[VERSE — 40 lines]\n' +
-  Array.from({ length: 40 }, (_, i) => `I sing the quiet song ${i + 1}`).join('\n');
+// THE DRAFT'S LINES ARE DRAWN (the owner's rule, 1 Dec 2026: no typed writing in
+// tests): short bare lines from the song collection (scripts/_drawn_lines.js).
+// Only the line count and that each row is short matter to the layout checks,
+// so the draw is capped at 24 characters a line and rows never wrap.
+const DRAW = drawnLines({
+  n: 400,
+  tag: 'lyrics-gate/draft',
+  words: '3-5',
+  maxChars: 24,
+  bare: true,
+});
+const SAID = `draw seed=${DRAW.seed} tag=lyrics-gate/draft`;
+if (DRAW.lines.length < 40)
+  throw new Error(`PREMISE: the draw gave ${DRAW.lines.length} lines, 40 needed (${SAID})`);
+const lines = DRAW.lines.slice(0, 40);
+const text = `[VERSE — 40 lines]\n` + lines.join('\n');
+// The selected word is the second word of the first sung line, found by its
+// place in its line, set in the page after the edit (any word will do).
+const SELECTED = wordsOf(lines[0])[1];
+// The stubbed review reply: one more drawn line, under its own tag.
+const REPLY = drawnLines({
+  n: 400,
+  tag: 'lyrics-gate/reply',
+  words: '3-5',
+  maxChars: 24,
+  bare: true,
+}).lines[0];
+if (!REPLY) throw new Error('PREMISE: the reply draw gave no line');
 const errors = [],
   results = [];
 const check = (ok, message) => {
@@ -63,7 +89,7 @@ const settle = async (p) => {
           json:
             req.method() === 'POST'
               ? {
-                  reply: 'Fixture review only; no draft returned.',
+                  reply: REPLY,
                   history: [],
                   sig: 'fixture-gate',
                   task: { domain: 'lyrics', phase: 'edit' },
@@ -151,14 +177,17 @@ const settle = async (p) => {
       const { width, height, mode, action, panel, start, touchAction } = c,
         label = JSON.stringify(c),
         p = await open(width, height);
-      await p.evaluate(() => {
-        lyDraftSet('rhythm', '0', 'meter', '6/8');
-        lyRefresh(true);
-        const t = lyDraft(),
-          a = t.value.indexOf('quiet');
-        t.focus();
-        t.setSelectionRange(a, a + 5);
-      });
+      await p.evaluate(
+        ({ line, word }) => {
+          lyDraftSet('rhythm', '0', 'meter', '6/8');
+          lyRefresh(true);
+          const t = lyDraft(),
+            a = t.value.indexOf(line) + line.indexOf(' ') + 1;
+          t.focus();
+          t.setSelectionRange(a, a + word.length);
+        },
+        { line: lines[0], word: SELECTED }
+      );
       await settle(p);
       if (panel) {
         if (width < 960) await p.tap('#ly-mtab-review');
@@ -307,7 +336,7 @@ const settle = async (p) => {
             'review action applied wrong draft ' + label
           );
           if (action === 'saved')
-            check(after.selected === 'quiet', 'saved review lost selected lyric ' + label);
+            check(after.selected === SELECTED, 'saved review lost selected lyric ' + label);
           const sent = p.posts[0]?.lyric_context?.document || '';
           check(
             action === 'apply' ? sent.includes('6/8') : !sent.includes('6/8'),

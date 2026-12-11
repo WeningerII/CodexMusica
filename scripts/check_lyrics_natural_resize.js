@@ -4,13 +4,29 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { drawnLines, wordsOf } = require('./_drawn_lines');
 const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const out = process.env.TEST_EVIDENCE || '/tmp/ui-natural-correction/run';
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 fs.mkdirSync(out, { recursive: true });
-const text =
-  '[VERSE — 40 lines]\n' +
-  Array.from({ length: 40 }, (_, i) => `I sing the quiet song ${i + 1}`).join('\n');
+// THE DRAFT'S LINES ARE DRAWN (the owner's rule, 1 Dec 2026: no typed writing in
+// tests): short bare lines from the song collection (scripts/_drawn_lines.js).
+// Only the line count and that each row is short matter to the layout checks,
+// so the draw is capped at 24 characters a line and rows never wrap.
+const DRAW = drawnLines({
+  n: 400,
+  tag: 'lyrics-natural-resize/draft',
+  words: '3-5',
+  maxChars: 24,
+  bare: true,
+});
+const SAID = `draw seed=${DRAW.seed} tag=lyrics-natural-resize/draft`;
+if (DRAW.lines.length < 40)
+  throw new Error(`PREMISE: the draw gave ${DRAW.lines.length} lines, 40 needed (${SAID})`);
+const lines = DRAW.lines.slice(0, 40);
+const text = `[VERSE — 40 lines]\n` + lines.join('\n');
+// The letters typed at the caret: the first two of a drawn word (any two keys do).
+const TYPED = wordsOf(lines[1])[0].slice(0, 2);
 const errors = [],
   results = [];
 const check = (ok, message) => {
@@ -236,7 +252,7 @@ const settle = async (p) => {
         await p.setViewportSize({ width: 390, height: 508 });
         // Delays label requested timing only. Actual phase is derived from event logs below.
         if (delay) await p.waitForTimeout(delay);
-        if (mode.startsWith('type')) await p.keyboard.type('xy');
+        if (mode.startsWith('type')) await p.keyboard.type(TYPED);
         else await p.keyboard.press('ArrowRight');
         if (mode === 'type-navigate') await p.keyboard.press('Control+Home');
         if (mode === 'type-wheel') {
@@ -276,10 +292,12 @@ const settle = async (p) => {
                 ? 'between-frames'
                 : 'after-second';
         const expected = mode.startsWith('type')
-          ? original.text.slice(0, original.offset) + 'xy' + original.text.slice(original.offset)
+          ? original.text.slice(0, original.offset) + TYPED + original.text.slice(original.offset)
           : original.text;
         const offset =
-          mode === 'type-navigate' ? 0 : original.offset + (mode.startsWith('type') ? 2 : 1);
+          mode === 'type-navigate'
+            ? 0
+            : original.offset + (mode.startsWith('type') ? TYPED.length : 1);
         check(
           state.text === expected && state.selection.every((x) => x === offset),
           `L${line} ${mode} d${delay} text/selection changed`
