@@ -1,0 +1,1927 @@
+file	line	source	string	verdict	reason
+scripts/check_prototype_hosts.js	448	pass1	family,id,name,place	not	
+scripts/check_prototype_hosts.js	451	pass1	out of the catalog's order	not	
+scripts/check_prototype_hosts.js	504	pass1-identshaped	codex-prototype:lyrics-big	not	
+scripts/check_prototype_hosts.js	508	pass1-identshaped	codex-prototype:browse-pref	not	
+scripts/check_prototype_hosts.js	513	pass1-identshaped	codex-prototype:lyrics-small	not	
+scripts/check_prototype_hosts.js	514	pass1-identshaped	codex-prototype:index	not	
+scripts/check_prototype_hosts.js	524	pass1-identshaped	lyrics-small	not	
+scripts/check_prototype_hosts.js	529	pass1	Probe announcement.	not	
+scripts/check_prototype_hosts.js	558	pass1-identshaped	same-node	not	
+scripts/check_prototype_hosts.js	603	pass1	unsaved words	typed	draft text filled into the lyrics editor probe
+scripts/check_prototype_hosts.js	1483	pass1	return code(r.reading(arg));	not	
+scripts/check_prototype_hosts.js	1662	pass1-identshaped	v-zh	not	
+scripts/check_prototype_hosts.js	1742	pass1-identshaped	v-zh	not	
+scripts/check_prototype_hosts.js	1763	pass1-identshaped	synthesis-failed	not	
+scripts/check_prototype_hosts.js	1764	pass1-identshaped	synthesis-failed	not	
+scripts/check_prototype_hosts.js	1780	pass1-identshaped	v-zh	not	
+scripts/check_prototype_hosts.js	1927	pass1	openReader opens nothing after a teardown error	not	
+scripts/check_prototype_hosts.js	1936	pass1	openReader resolves before the reading opens	not	
+scripts/check_prototype_hosts.js	1940	pass1	openReader tells the person about the teardown	not	
+scripts/check_prototype_hosts.js	1945	pass1	announce('The reading that was open did not end cleanly.');	not	
+scripts/check_prototype_hosts.js	1949	pass1	openReader drops the teardown error unlogged	not	
+scripts/check_prototype_hosts.js	1952	pass1	void e;	not	
+scripts/check_prototype_hosts.js	1955	pass1	openReader logs both lanes’ teardown errors as one	not	
+scripts/check_prototype_hosts.js	1956	pass1	both lanes’ teardown errors	not	
+scripts/check_prototype_hosts.js	1960	pass1	a new reader’s failure	not	
+scripts/check_prototype_hosts.js	2001	pass3-low	Library action could not finish. Try again.	not	
+scripts/check_prototype_hosts.js	2129	pass1	a new reader’s failure	not	
+scripts/check_prototype_hosts.js	2130	pass1	threw: probe focus failure	not	
+scripts/check_prototype_hosts.js	2131	pass1	both lanes’ teardown errors	not	
+scripts/check_prototype_hosts.js	2135	pass1	probe unmount failure in libraryreading,probe unmount failure in libraryspeech	not	
+scripts/check_prototype_hosts.js	2238	pass1	The reader isn’t part of this build of the prototype yet.	not	
+scripts/check_prototype_hosts.js	2239	pass1	The reading did not load. Check your connection, then try again.	not	
+scripts/check_prototype_hosts.js	2240	pass1	The reader couldn’t start. The rest of the prototype still works.	not	
+scripts/check_prototype_hosts.js	2242	pass1	Read aloud couldn’t start. The rest of the prototype still works.	not	
+scripts/check_prototype_hosts.js	2271	pass1	Read aloud isn’t part of this build of the prototype yet.	not	
+scripts/check_prototype_hosts.js	2272	pass1	Read aloud did not load. Check your connection, then try again.	not	
+scripts/check_prototype_hosts.js	2289	pass1	a reader that can’t start is not said	not	
+scripts/check_prototype_hosts.js	2294	pass1	focus stays where the open left it	not	
+scripts/check_prototype_hosts.js	2296	pass1	focus from Play	not	
+scripts/check_prototype_hosts.js	2297	pass1	if (to) to.focus();	not	
+scripts/check_prototype_hosts.js	2300	pass1	the sentence is said as well when focus is put on it	not	
+scripts/check_prototype_hosts.js	2302	pass1	announcements per case	not	
+scripts/check_prototype_hosts.js	2303	pass1-identshaped	announce(note.textContent);	not	
+scripts/check_prototype_hosts.js	2305	pass1	nothing said when focus goes to Retry	not	
+scripts/check_prototype_hosts.js	2307	pass1	announcements per case	not	
+scripts/check_prototype_hosts.js	2310	pass1	nothing said when focus stays where the person moved it	not	
+scripts/check_prototype_hosts.js	2312	pass1	announcements per case	not	
+scripts/check_prototype_hosts.js	2320	pass1	read-aloud said twice	not	
+scripts/check_prototype_hosts.js	2322	pass1	announcements per case	not	
+scripts/check_prototype_hosts.js	2325	pass1	focus from Play is not moved	not	
+scripts/check_prototype_hosts.js	2327	pass1	focus from Play	not	
+scripts/check_prototype_hosts.js	2330	pass1	focus that was nowhere stays nowhere	not	
+scripts/check_prototype_hosts.js	2332	pass1	focus from nowhere	not	
+scripts/check_prototype_hosts.js	2335	pass1	focus taken from wherever it is	not	
+scripts/check_prototype_hosts.js	2337	pass3-low	focus moved elsewhere	not	
+scripts/check_prototype_hosts.js	2340	pass1	the sentence over Retry	not	
+scripts/check_prototype_hosts.js	2342	pass1	Retry before the sentence	not	
+scripts/check_prototype_hosts.js	2355	pass1	read-aloud failing alone is not said	not	
+scripts/check_prototype_hosts.js	2357	pass1	announcements per case	not	
+scripts/check_prototype_hosts.js	2360	pass1	read-aloud said before the reader’s page	not	
+scripts/check_prototype_hosts.js	2362	pass1	read-aloud alone	not	
+scripts/check_prototype_hosts.js	2366	pass1	the open waits for the reader’s page	not	
+scripts/check_prototype_hosts.js	2368	pass1	resolves before the reader’s page	not	
+scripts/check_prototype_hosts.js	2371	pass1	told before the later lanes are shown	not	
+scripts/check_prototype_hosts.js	2385	pass1	focus moved while the reader loads	not	
+scripts/check_prototype_hosts.js	2403	pass1	nothing said while the Library is hidden	not	
+scripts/check_prototype_hosts.js	2404	pass1	if (!note) return false;	not	
+scripts/check_prototype_hosts.js	2407	pass1	a module that won’t load is not marked	not	
+scripts/check_prototype_hosts.js	2409	pass1	a module that won’t load	not	
+scripts/check_prototype_hosts.js	2417	pass1	a context that fails is not marked	not	
+scripts/check_prototype_hosts.js	2419	pass1	a context that fails	not	
+scripts/check_prototype_hosts.js	2420	pass1	const sentence	not	
+scripts/check_prototype_hosts.js	2422	pass1	a mount that throws is not marked	not	
+scripts/check_prototype_hosts.js	2433	pass1	a Retry whose mount throws is not told	not	
+scripts/check_prototype_hosts.js	2435	pass1	Retry whose mount throws	not	
+scripts/check_prototype_hosts.js	2443	pass1	a Retry that fails again takes focus back	not	
+scripts/check_prototype_hosts.js	2445	pass1	Retry leaves focus the person moved	not	
+scripts/check_prototype_hosts.js	2455	pass1	Retry leaves focus the person moved	not	
+scripts/check_prototype_hosts.js	2456	pass1-identshaped	tell(null)	not	
+scripts/check_prototype_hosts.js	2456	pass1-identshaped	tell(opener)	not	
+scripts/check_prototype_hosts.js	2458	pass1	a Retry that starts takes focus back	not	
+scripts/check_prototype_hosts.js	2460	pass1	a Retry that starts leaves focus the person moved	not	
+scripts/check_prototype_hosts.js	2465	pass3-low	focus moved elsewhere	not	
+scripts/check_prototype_hosts.js	2473	pass1	openReader drops the opener	not	
+scripts/check_prototype_hosts.js	2475	pass3-low	focus moved elsewhere	not	
+scripts/check_prototype_hosts.js	2483	pass1	an earlier Play opens over a later one	not	
+scripts/check_prototype_hosts.js	2485	pass1	the latest Play opens	not	
+scripts/check_prototype_hosts.js	2488	pass1	autoplay beside a reader that couldn’t start	not	
+scripts/check_prototype_hosts.js	2490	pass1	no autoplay beside a reader that couldn’t start	not	
+scripts/check_prototype_hosts.js	2523	pass1	probe mounted	not	
+scripts/check_prototype_hosts.js	2548	pass3-low	Library action could not finish. Try again.	not	
+scripts/check_prototype_hosts.js	2647	pass1-identshaped	speech-context	not	
+scripts/check_prototype_hosts.js	2647	pass1-identshaped	speech-module	not	
+scripts/check_prototype_hosts.js	2648	pass1-identshaped	speech-context	not	
+scripts/check_prototype_hosts.js	2671	pass1-identshaped	retry-mount	not	
+scripts/check_prototype_hosts.js	2674	pass1-identshaped	retry-play	not	
+scripts/check_prototype_hosts.js	2682	pass1-identshaped	retry-mount	not	
+scripts/check_prototype_hosts.js	2683	pass1-identshaped	retry-elsewhere	not	
+scripts/check_prototype_hosts.js	2684	pass1-identshaped	retry-play	not	
+scripts/check_prototype_hosts.js	2685	pass1-identshaped	retry-ok	not	
+scripts/check_prototype_hosts.js	2686	pass1-identshaped	retry-ok-elsewhere	not	
+scripts/check_prototype_hosts.js	2716	pass1-identshaped	retry-mount	not	
+scripts/check_prototype_hosts.js	2717	pass1-identshaped	retry-elsewhere	not	
+scripts/check_prototype_hosts.js	2718	pass1-identshaped	retry-play	not	
+scripts/check_prototype_hosts.js	2719	pass1-identshaped	retry-ok	not	
+scripts/check_prototype_hosts.js	2720	pass1-identshaped	retry-ok-elsewhere	not	
+scripts/check_prototype_hosts.js	2787	pass1	focus moved while the reader loads	not	
+scripts/check_prototype_hosts.js	2797	pass1	announcements per case	not	
+scripts/check_prototype_hosts.js	2803	pass1	Retry whose mount throws	not	
+scripts/check_prototype_hosts.js	2804	pass1-identshaped	retry-mount	not	
+scripts/check_prototype_hosts.js	2805	pass1-identshaped	retry-mount	not	
+scripts/check_prototype_hosts.js	2806	pass1-identshaped	note:libraryreading	not	
+scripts/check_prototype_hosts.js	2806	pass1-identshaped	retry-mount	not	
+scripts/check_prototype_hosts.js	2807	pass1	Retry leaves focus the person moved	not	
+scripts/check_prototype_hosts.js	2813	pass1	a Retry that starts leaves focus the person moved	not	
+scripts/check_prototype_hosts.js	2814	pass1-identshaped	retry-ok	not	
+scripts/check_prototype_hosts.js	2815	pass1-identshaped	retry-ok	not	
+scripts/check_prototype_hosts.js	2816	pass1-identshaped	retry-ok	not	
+scripts/check_prototype_hosts.js	2817	pass1-identshaped	retry-ok-elsewhere	not	
+scripts/check_prototype_hosts.js	2818	pass1-identshaped	retry-ok-elsewhere	not	
+scripts/check_prototype_hosts.js	2819	pass1-identshaped	retry-ok-elsewhere	not	
+scripts/check_prototype_hosts.js	2820	pass1	a module that won’t load	not	
+scripts/check_prototype_hosts.js	2821	pass1	a context that fails	not	
+scripts/check_prototype_hosts.js	2829	pass1	focus from Play	not	
+scripts/check_prototype_hosts.js	2830	pass1	focus from nowhere	not	
+scripts/check_prototype_hosts.js	2831	pass3-low	focus moved elsewhere	not	
+scripts/check_prototype_hosts.js	2832	pass1	Retry before the sentence	not	
+scripts/check_prototype_hosts.js	2836	pass1-identshaped	retry:libraryreading	not	
+scripts/check_prototype_hosts.js	2848	pass1-identshaped	note:libraryreading	not	
+scripts/check_prototype_hosts.js	2850	pass1	read-aloud alone	not	
+scripts/check_prototype_hosts.js	2864	pass1	resolves before the reader’s page	not	
+scripts/check_prototype_hosts.js	2867	pass1	nothing said while the Library is hidden	not	
+scripts/check_prototype_hosts.js	2876	pass1	the latest Play opens	not	
+scripts/check_prototype_hosts.js	2884	pass1-identshaped	note:libraryreading	not	
+scripts/check_prototype_hosts.js	2887	pass1	no autoplay beside a reader that couldn’t start	not	
+scripts/check_prototype_hosts.js	2916	pass1-identshaped	speech-module	not	
+scripts/check_prototype_hosts.js	2925	pass1-identshaped	speech-context	not	
+scripts/check_prototype_hosts.js	2929	pass1	the late reading no longer applies to app.js	not	
+scripts/check_prototype_hosts.js	2930	pass1	fault no longer applies to app.js	not	
+scripts/check_prototype_hosts.js	2948	pass1-identshaped	speech-context	not	
+scripts/check_prototype_hosts.js	2948	pass1-identshaped	speech-module	not	
+scripts/check_prototype_hosts.js	3113	pass1	close in every ctx	not	
+scripts/check_prototype_hosts.js	3117	pass1	close leaves the host mounted	not	
+scripts/check_prototype_hosts.js	3121	pass1	close keeps the node	not	
+scripts/check_prototype_hosts.js	3121	pass1	node removed	not	
+scripts/check_prototype_hosts.js	3122	pass1	close drops focus	not	
+scripts/check_prototype_hosts.js	3123	pass1	focus to the opener	not	
+scripts/check_prototype_hosts.js	3126	pass1	a throwing unmount drops focus	not	
+scripts/check_prototype_hosts.js	3127	pass1	unmount throws	not	
+scripts/check_prototype_hosts.js	3135	pass1	close skips the lane’s unmount	not	
+scripts/check_prototype_hosts.js	3139	pass1	close leaves the signal live	not	
+scripts/check_prototype_hosts.js	3140	pass1	old signal aborted	not	
+scripts/check_prototype_hosts.js	3141	pass1	if (c) c.abort();	not	
+scripts/check_prototype_hosts.js	3143	pass1	the node goes before the abort	not	
+scripts/check_prototype_hosts.js	3144	pass1	teardown order	not	
+scripts/check_prototype_hosts.js	3152	pass1	the abort comes before the lane’s unmount	not	
+scripts/check_prototype_hosts.js	3153	pass1	teardown order	not	
+scripts/check_prototype_hosts.js	3162	pass1	close during mount	not	
+scripts/check_prototype_hosts.js	3177	pass1	one signal per host	not	
+scripts/check_prototype_hosts.js	3178	pass1	new signal	not	
+scripts/check_prototype_hosts.js	3184	pass1	a stale ctx closes the current mount	not	
+scripts/check_prototype_hosts.js	3185	pass1	closes once	not	
+scripts/check_prototype_hosts.js	3193	pass1	close brings the placeholder back	not	
+scripts/check_prototype_hosts.js	3194	pass1	other lane kept	not	
+scripts/check_prototype_hosts.js	3202	pass1	close takes focus from outside the lane	not	
+scripts/check_prototype_hosts.js	3203	pass1	focus not taken	not	
+scripts/check_prototype_hosts.js	3211	pass1	focus that was nowhere stays lost	not	
+scripts/check_prototype_hosts.js	3212	pass1	focus from nowhere	not	
+scripts/check_prototype_hosts.js	3220	pass1	no fallback to the heading	not	
+scripts/check_prototype_hosts.js	3224	pass1	an opener that can’t take focus is trusted	not	
+scripts/check_prototype_hosts.js	3228	pass1	returnFocus ignored	not	
+scripts/check_prototype_hosts.js	3434	pass1	announce,close,signal,storage	not	
+scripts/check_prototype_hosts.js	3435	pass1	announce,signal,storage	not	
+scripts/check_prototype_hosts.js	3437	pass1	node removed	not	
+scripts/check_prototype_hosts.js	3438	pass1	focus to the opener	not	
+scripts/check_prototype_hosts.js	3440	pass1	old signal aborted	not	
+scripts/check_prototype_hosts.js	3441	pass1	teardown order	not	
+scripts/check_prototype_hosts.js	3445	pass1	close during mount	not	
+scripts/check_prototype_hosts.js	3454	pass1	new signal	not	
+scripts/check_prototype_hosts.js	3455	pass1	closes once	not	
+scripts/check_prototype_hosts.js	3462	pass1	other lane kept	not	
+scripts/check_prototype_hosts.js	3468	pass1	focus not taken	not	
+scripts/check_prototype_hosts.js	3470	pass1	focus from nowhere	not	
+scripts/check_prototype_hosts.js	3478	pass1	unmount throws	not	
+scripts/check_prototype_hosts.js	3479	pass1	the lane’s unmount failed	not	
+scripts/check_prototype_hosts.js	3495	pass1	open moves no focus	not	
+scripts/check_prototype_hosts.js	3496	pass1	every on-demand lane is closable	not	
+scripts/check_prototype_hosts.js	3505	pass1	open keeps what was open	not	
+scripts/check_prototype_hosts.js	3509	pass1	lanes out of order	not	
+scripts/check_prototype_hosts.js	3513	pass1	no stop after the module loads	not	
+scripts/check_prototype_hosts.js	3517	pass1	no stop after the ctx loads	not	
+scripts/check_prototype_hosts.js	3518	pass1	overtaken while its ctx loads	not	
+scripts/check_prototype_hosts.js	3530	pass1	later lanes close to the first	not	
+scripts/check_prototype_hosts.js	3531	pass1	closes to the opener	not	
+scripts/check_prototype_hosts.js	3534	pass1	open ignores returnFocus	not	
+scripts/check_prototype_hosts.js	3547	pass1	the shell’s close doesn’t stop an open	not	
+scripts/check_prototype_hosts.js	3548	pass1	shell close stops an open	not	
+scripts/check_prototype_hosts.js	3552	pass1	clear stops at a throwing unmount	not	
+scripts/check_prototype_hosts.js	3553	pass1	a throwing unmount	not	
+scripts/check_prototype_hosts.js	3557	pass1-identshaped	h.unmount();	not	
+scripts/check_prototype_hosts.js	3561	pass1	an open stops at a throwing unmount	not	
+scripts/check_prototype_hosts.js	3562	pass1	a throwing unmount	not	
+scripts/check_prototype_hosts.js	3570	pass1	an open swallows a throwing unmount	not	
+scripts/check_prototype_hosts.js	3571	pass1	a throwing unmount	not	
+scripts/check_prototype_hosts.js	3574	pass1	the shell’s close swallows a throwing unmount	not	
+scripts/check_prototype_hosts.js	3575	pass1	a throwing unmount	not	
+scripts/check_prototype_hosts.js	3579	pass1	clear keeps only the first of several errors	not	
+scripts/check_prototype_hosts.js	3580	pass1	several throwing unmounts	not	
+scripts/check_prototype_hosts.js	3581	pass1-identshaped	errors.push(error);	not	
+scripts/check_prototype_hosts.js	3581	pass1	if (!errors.length) errors.push(error);	not	
+scripts/check_prototype_hosts.js	3583	pass1	an open hands back one of several errors	not	
+scripts/check_prototype_hosts.js	3584	pass1	several throwing unmounts	not	
+scripts/check_prototype_hosts.js	3592	pass1	the shell’s close hands back one of several errors	not	
+scripts/check_prototype_hosts.js	3593	pass1	several throwing unmounts	not	
+scripts/check_prototype_hosts.js	3601	pass1	a load that fails after unmount sticks	not	
+scripts/check_prototype_hosts.js	3602	pass1	idle after a late failure	not	
+scripts/check_prototype_hosts.js	3610	pass1	a ctx that fails after unmount sticks	not	
+scripts/check_prototype_hosts.js	3611	pass1	idle after a late failure	not	
+scripts/check_prototype_hosts.js	3855	pass1	tab,one	not	
+scripts/check_prototype_hosts.js	3858	pass1	announce,signal,storage	not	
+scripts/check_prototype_hosts.js	3860	pass1	tab,a,b	not	
+scripts/check_prototype_hosts.js	3866	pass1	overtaken while its ctx loads	not	
+scripts/check_prototype_hosts.js	3874	pass1	tab,c	not	
+scripts/check_prototype_hosts.js	3877	pass1	tab,d	not	
+scripts/check_prototype_hosts.js	3878	pass1	closes to the opener	not	
+scripts/check_prototype_hosts.js	3888	pass1	a throwing unmount	not	
+scripts/check_prototype_hosts.js	3889	pass1	threw: the lane’s unmount failed	not	
+scripts/check_prototype_hosts.js	3894	pass1	the lane’s unmount failed	not	
+scripts/check_prototype_hosts.js	3897	pass1	several throwing unmounts	not	
+scripts/check_prototype_hosts.js	3906	pass1	shell close stops an open	not	
+scripts/check_prototype_hosts.js	3912	pass1	idle after a late failure	not	
+scripts/check_prototype_hosts.js	4129	pass1	The genre categories did not load. Try again.	not	
+scripts/check_prototype_hosts.js	4130	pass1	Find a sound did not load. Try again.	not	
+scripts/check_prototype_hosts.js	4524	pass3-low-identshaped	recipe-store.js	not	
+scripts/check_prototype_hosts.js	4540	pass1-identshaped	recipe.subscribe	not	
+scripts/check_prototype_hosts.js	4541	pass1-identshaped	instrument.subscribe	not	
+scripts/check_prototype_hosts.js	4541	pass1-identshaped	recipe.subscribe	not	
+scripts/check_prototype_hosts.js	4542	pass1-identshaped	chain.subscribe	not	
+scripts/check_prototype_hosts.js	4543	pass1-identshaped	environment.subscribe	not	
+scripts/check_prototype_hosts.js	4544	pass1-identshaped	character.subscribe	not	
+scripts/check_prototype_hosts.js	4545	pass1-identshaped	configuration.subscribe	not	
+scripts/check_prototype_hosts.js	4549	pass1-identshaped	categories.subscribe	not	
+scripts/check_prototype_hosts.js	4549	pass1-identshaped	discovery.subscribe	not	
+scripts/check_prototype_hosts.js	4549	pass1-identshaped	targets.subscribe	not	
+scripts/check_prototype_hosts.js	4550	pass1-identshaped	genre.subscribe	not	
+scripts/check_prototype_hosts.js	4551	pass1-identshaped	genre.subscribe	not	
+scripts/check_prototype_hosts.js	4551	pass1-identshaped	recipe.subscribe	not	
+scripts/check_prototype_hosts.js	4552	pass1-identshaped	discovery.subscribe	not	
+scripts/check_prototype_hosts.js	4552	pass1-identshaped	targets.subscribe	not	
+scripts/check_prototype_hosts.js	4553	pass1-identshaped	instrument.subscribe	not	
+scripts/check_prototype_hosts.js	4554	pass1-identshaped	output.subscribe	not	
+scripts/check_prototype_hosts.js	4555	pass1-identshaped	recipe.subscribe	not	
+scripts/check_prototype_hosts.js	4556	pass1-identshaped	selection.subscribe	not	
+scripts/check_prototype_hosts.js	4560	pass1-identshaped	speech.speak	not	
+scripts/check_prototype_hosts.js	4560	pass1-identshaped	speech.subscribeVoices	not	
+scripts/check_prototype_hosts.js	4565	pass1-identshaped	speech.speak	not	
+scripts/check_prototype_hosts.js	5390	pass1	gate: not allowed	not	
+scripts/check_prototype_hosts.js	5541	pass1	the store's recipe	not	
+scripts/check_prototype_hosts.js	5541	pass1	vs codex.html's	not	
+scripts/check_prototype_hosts.js	6037	pass1	parts equal:	not	
+scripts/check_prototype_hosts.js	6068	pass1	ud cafe	not	expected output of search normalize on a test term
+scripts/check_prototype_hosts.js	6069	pass1	categories equal:	not	
+scripts/check_prototype_hosts.js	6456	pass1-identshaped	gate-copy	not	
+scripts/check_prototype_hosts.js	6594	pass3-low	as an independent instrument (	not	
+scripts/check_prototype_hosts.js	6594	pass3-low	couldn’t be loaded)	not	
+scripts/check_prototype_hosts.js	6600	pass3-low	Your recipe changed before	not	
+scripts/check_prototype_hosts.js	6600	pass3-low	was added. Nothing was added; try again.	not	
+scripts/check_prototype_hosts.js	6763	pass1	a,a started,b,a,b	not	
+scripts/check_prototype_hosts.js	6768	pass1	gate: a listener that throws	not	
+scripts/check_prototype_hosts.js	7053	pass1	bluegrass again	not	step label in the check
+scripts/check_prototype_hosts.js	7053	pass1	loose banjo	not	step label in the check
+scripts/check_prototype_hosts.js	7067	pass1	hand-overs in production's sequence	not	
+scripts/check_prototype_hosts.js	7424	pass3-low	No instruments yet.	not	
+scripts/check_prototype_hosts.js	7425	pass3-low	No instruments yet.	not	
+scripts/check_prototype_hosts.js	7429	pass3-low	No instruments yet.	not	
+scripts/check_prototype_hosts.js	7483	pass1	The genre’s instruments did not load. Try again.	not	
+scripts/check_prototype_hosts.js	7489	pass3-low-identshaped	proto-inspector-title	not	
+scripts/check_prototype_hosts.js	7524	pass3-low	not a function	not	
+scripts/check_prototype_hosts.js	7642	pass3-low	couldn’t be loaded, so nothing was added. Try again.	not	
+scripts/check_prototype_hosts.js	7643	pass3-low	couldn’t be added. Nothing was changed. Try again.	not	
+scripts/check_prototype_hosts.js	7644	pass3-low	couldn’t be added. Nothing was changed. Try again.	not	
+scripts/check_prototype_hosts.js	7645	pass3-low	couldn’t be added. Nothing was changed. Try again.	not	
+scripts/check_prototype_hosts.js	7842	pass3-low	not a function	not	
+scripts/check_prototype_hosts.js	7973	pass1	Gate: one.	not	
+scripts/check_prototype_hosts.js	7975	pass1	Gate: one.	not	
+scripts/check_prototype_hosts.js	7978	pass1	Gate: one.	not	
+scripts/check_prototype_hosts.js	7979	pass1	Gate: two.	not	
+scripts/check_prototype_hosts.js	7987	pass3-low	This instrument’s settings couldn’t be prepared.	not	
+scripts/check_prototype_hosts.js	7988	pass1	Gate: one.	not	
+scripts/check_prototype_hosts.js	7989	pass1	Gate: one.	not	
+scripts/check_prototype_hosts.js	7989	pass1	Gate: two.	not	
+scripts/check_prototype_hosts.js	8140	pass1-identshaped	speech.speak	not	
+scripts/check_prototype_hosts.js	8186	pass1-identshaped	genre.subscribe	not	
+scripts/check_prototype_hosts.js	8187	pass1-identshaped	instrument.subscribe	not	
+scripts/check_prototype_hosts.js	8188	pass1-identshaped	configuration.subscribe	not	
+scripts/check_prototype_hosts.js	8189	pass1-identshaped	character.subscribe	not	
+scripts/check_prototype_hosts.js	8190	pass1-identshaped	environment.subscribe	not	
+scripts/check_prototype_hosts.js	8191	pass1-identshaped	chain.subscribe	not	
+scripts/check_prototype_hosts.js	8192	pass1-identshaped	output.subscribe	not	
+scripts/check_prototype_hosts.js	8193	pass1-identshaped	recipe.subscribe	not	
+scripts/check_prototype_hosts.js	8201	pass1-identshaped	categories.subscribe	not	
+scripts/check_prototype_hosts.js	8203	pass1-identshaped	targets.subscribe	not	
+scripts/check_prototype_hosts.js	8205	pass1-identshaped	discovery.subscribe	not	
+scripts/check_prototype_hosts.js	8209	pass1-identshaped	selection.subscribe	not	
+scripts/check_prototype_hosts.js	8210	pass1-identshaped	speech.subscribeVoices	not	
+scripts/check_prototype_hosts.js	8213	pass1-identshaped	speech.speak	not	
+scripts/check_prototype_hosts.js	8384	pass1	alert alertdialog application article banner blockquote button caption cell	not	
+scripts/check_prototype_hosts.js	8385	pass1	checkbox code columnheader combobox complementary contentinfo definition	not	
+scripts/check_prototype_hosts.js	8386	pass1	deletion dialog directory document emphasis feed figure form generic grid	not	
+scripts/check_prototype_hosts.js	8387	pass1	gridcell group heading img insertion link list listbox listitem log main	not	
+scripts/check_prototype_hosts.js	8389	pass1	navigation none note option paragraph presentation progressbar radio	not	
+scripts/check_prototype_hosts.js	8390	pass1	radiogroup region row rowgroup rowheader scrollbar search searchbox separator	not	
+scripts/check_prototype_hosts.js	8391	pass1	slider spinbutton status strong subscript superscript switch tab table	not	
+scripts/check_prototype_hosts.js	8392	pass1	tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem	not	
+scripts/check_prototype_hosts.js	8426	pass3-low	couldn’t be added. Nothing was changed. Try again.	not	
+scripts/check_prototype_hosts.js	8525	pass1	no baseline entry	not	
+scripts/check_prototype_hosts.js	8534	pass1	an entry per ensemble card	not	
+scripts/check_prototype_hosts.js	8543	pass1	addInstrument ignores its destination	not	
+scripts/check_prototype_hosts.js	8548	pass1	return addCard(instrumentId, null, null)	not	
+scripts/check_prototype_hosts.js	8552	pass1	no revision check in addEnsemble	not	
+scripts/check_prototype_hosts.js	8561	pass1	no previewRevision check in addConfiguredInstrument	not	
+scripts/check_prototype_hosts.js	8570	pass1	busy cleared before the wait	not	
+scripts/check_prototype_hosts.js	8579	pass1	plain Add refused while the preview rebuilds	not	
+scripts/check_prototype_hosts.js	8588	pass1	previewRevision moved only after the wait	not	
+scripts/check_prototype_hosts.js	8597	pass1	configure reads the live preview	not	
+scripts/check_prototype_hosts.js	8606	pass1	the configured add configured after its history entry	not	
+scripts/check_prototype_hosts.js	8615	pass1	one traditionCardOpts for both seeds	not	
+scripts/check_prototype_hosts.js	8623	pass1	the category glyph taken from the entry	not	
+scripts/check_prototype_hosts.js	8638	pass1	an effect added first	not	
+scripts/check_prototype_hosts.js	8648	pass1	a refused write not sent to the fallback	not	
+scripts/check_prototype_hosts.js	8657	pass1	a throwing clipboard not sent to the fallback	not	
+scripts/check_prototype_hosts.js	8669	pass1	the fallback copies nothing	not	
+scripts/check_prototype_hosts.js	8673	pass1	the clipboard written with nothing	not	
+scripts/check_prototype_hosts.js	8682	pass1	a granted write said as a failure	not	
+scripts/check_prototype_hosts.js	8691	pass1	the grouped sentence whatever happened	not	
+scripts/check_prototype_hosts.js	8700	pass1	no fallback to Independent	not	
+scripts/check_prototype_hosts.js	8706	pass1	snapshots not frozen	not	
+scripts/check_prototype_hosts.js	8710	pass1	no reset at start	not	
+scripts/check_prototype_hosts.js	8714	pass1	no claim guard	not	
+scripts/check_prototype_hosts.js	8720	pass1	apply on every recipe view	not	
+scripts/check_prototype_hosts.js	8729	pass1	changed always true	not	
+scripts/check_prototype_hosts.js	8747	pass1	pending commands settle only on a ready rebuild	not	
+scripts/check_prototype_hosts.js	8756	pass1	the note kept across a rebuild	not	
+scripts/check_prototype_hosts.js	8762	pass1	the fallback moves previewRevision	not	
+scripts/check_prototype_hosts.js	8766	pass1	if (pv.instrumentId) rebuild();	not	
+scripts/check_prototype_hosts.js	8771	pass1	addGenre without starting the store	not	
+scripts/check_prototype_hosts.js	8780	pass1	subscribed to the selection at construction	not	
+scripts/check_prototype_hosts.js	8793	pass1	a failed Undo or Redo is said nowhere	not	
+scripts/check_prototype_hosts.js	8800	pass1	previewIs ignores the revision	not	
+scripts/check_prototype_hosts.js	8809	pass1	any destination accepted	not	
+scripts/check_prototype_hosts.js	8818	pass1	the configured add takes any destination	not	
+scripts/check_prototype_hosts.js	8834	pass1	reopen rebuilds nothing	not	
+scripts/check_prototype_hosts.js	8845	pass1	the configured add drops the pins	not	
+scripts/check_prototype_hosts.js	8849	pass1	the configured add drops the chosen character	not	
+scripts/check_prototype_hosts.js	8867	pass1	if (!part) return no('INVALID');	not	
+scripts/check_prototype_hosts.js	8871	pass1	clear empties a list stage to null	not	
+scripts/check_prototype_hosts.js	8880	pass1	a list stage shares the caller’s array	not	
+scripts/check_prototype_hosts.js	8891	pass1	Back to automatic leaves the card manual	not	
+scripts/check_prototype_hosts.js	8909	pass1	preview choices not remembered	not	
+scripts/check_prototype_hosts.js	8911	pass1-identshaped	editsOf(pv.instrumentId).push(e);	not	
+scripts/check_prototype_hosts.js	8913	pass1	choices not replayed on a rebuild	not	
+scripts/check_prototype_hosts.js	8915	pass1	for (const e of editsOf(id)) applyEdit(pv.card, e);	not	
+scripts/check_prototype_hosts.js	8917	pass1	addGenre without its busy guard	not	
+scripts/check_prototype_hosts.js	8921	pass1	Undo does not move the revision	not	
+scripts/check_prototype_hosts.js	8925	pass1	no STALE on a preview choice	not	
+scripts/check_prototype_hosts.js	8934	pass1	choosePart takes any variant id	not	
+scripts/check_prototype_hosts.js	8939	pass1	if (!part) return false;	not	
+scripts/check_prototype_hosts.js	8943	pass1	no BUSY on a preview choice while it loads	not	
+scripts/check_prototype_hosts.js	8949	pass1	views told in reverse order	not	
+scripts/check_prototype_hosts.js	8958	pass1	apply skips the destination fallback	not	
+scripts/check_prototype_hosts.js	8975	pass1	sourceMessage never places the preview in its genre	not	
+scripts/check_prototype_hosts.js	8983	pass1	the Compact clause counted by lines	not	
+scripts/check_prototype_hosts.js	8994	pass1	the Compact clause for one card counted by lines	not	
+scripts/check_prototype_hosts.js	9006	pass1	the Compact clause off by one at the ceiling	not	
+scripts/check_prototype_hosts.js	9012	pass1	the Compact clause found anywhere in the text	not	
+scripts/check_prototype_hosts.js	9023	pass1	the Compact shapes without the genre header	not	
+scripts/check_prototype_hosts.js	9027	pass1	the Compact shapes without the deduplicated prefaces	not	
+scripts/check_prototype_hosts.js	9038	pass1	every view built at every change	not	
+scripts/check_prototype_hosts.js	9043	pass1	for (const v of VIEWS) if (dirty.delete(v)) build(v);	not	
+scripts/check_prototype_hosts.js	9049	pass1	an ensemble whose engine call throws leaves the store busy	not	
+scripts/check_prototype_hosts.js	9058	pass1	the cards a failed add made are kept	not	
+scripts/check_prototype_hosts.js	9075	pass1	await bootCatalog(engine);	not	
+scripts/check_prototype_hosts.js	9079	pass1	the roster reversed	not	
+scripts/check_prototype_hosts.js	9090	pass1	the recipe line never rewritten	not	
+scripts/check_prototype_hosts.js	9092	pass1-identshaped	shellRecipe.subscribe(writeRecipeLine);	not	
+scripts/check_prototype_hosts.js	9094	pass1	no retryHint on the genre instruments	not	
+scripts/check_prototype_hosts.js	9099	pass1	unloaded: 'The genre’s instruments did not load.',	not	
+scripts/check_prototype_hosts.js	9103	pass1	openInstrument leaves the open instrument as it is	not	
+scripts/check_prototype_hosts.js	9108	pass1-identshaped	instrument.set(id);	not	
+scripts/check_prototype_hosts.js	9112	pass1	the genre instruments recipe view outlives its mount	not	
+scripts/check_prototype_hosts.js	9114	pass1	recipe: ending(signal, port),	not	
+scripts/check_prototype_hosts.js	9114	pass1	recipe: port,	not	
+scripts/check_prototype_hosts.js	9116	pass1	the genre instruments genre selection outlives its mount	not	
+scripts/check_prototype_hosts.js	9127	pass1	the genre detail selection outlives its mount	not	
+scripts/check_prototype_hosts.js	9136	pass1	the instrument detail selection outlives its mount	not	
+scripts/check_prototype_hosts.js	9145	pass1	the categories store outlives its mount	not	
+scripts/check_prototype_hosts.js	9149	pass1	categories: ending(signal, discovery.categories),	not	
+scripts/check_prototype_hosts.js	9150	pass1	categories: discovery.categories,	not	
+scripts/check_prototype_hosts.js	9154	pass1	the categories lane’s disclosure outlives its mount	not	
+scripts/check_prototype_hosts.js	9163	pass1	the categories lane’s targets outlive its mount	not	
+scripts/check_prototype_hosts.js	9172	pass1	Find a sound’s targets outlive its mount	not	
+scripts/check_prototype_hosts.js	9176	pass1	targets: ending(signal, discovery.targets),	not	
+scripts/check_prototype_hosts.js	9177	pass1	targets: discovery.targets,	not	
+scripts/check_prototype_hosts.js	9181	pass1	Find a sound’s disclosure outlives its mount	not	
+scripts/check_prototype_hosts.js	9190	pass1	the Library selection outlives its mount	not	
+scripts/check_prototype_hosts.js	9192	pass1	selection: ending(signal, selection),	not	
+scripts/check_prototype_hosts.js	9194	pass1	read-aloud’s voices outlive its mount	not	
+scripts/check_prototype_hosts.js	9201	pass1	read-aloud’s speech outlives its mount	not	
+scripts/check_prototype_hosts.js	9210	pass1	read-aloud’s queued utterances start at the abort	not	
+scripts/check_prototype_hosts.js	9219	pass1	read-aloud speaks for an ended lane	not	
+scripts/check_prototype_hosts.js	9230	pass1	a subscription named onResults inside a view	not	
+scripts/check_prototype_hosts.js	9239	pass1	a subscription by another name inside a view	not	
+scripts/check_prototype_hosts.js	9248	pass1	ending ends nothing	not	
+scripts/check_prototype_hosts.js	9257	pass1	openInstrument without the route	not	
+scripts/check_prototype_hosts.js	9264	pass1	a context given another signal than its mount	not	
+scripts/check_prototype_hosts.js	9273	pass1	a failed context keeps its signal	not	
+scripts/check_prototype_hosts.js	9282	pass1	an overtaken context keeps its signal	not	
+scripts/check_prototype_hosts.js	9291	pass1	the same sentence said twice in one turn	not	
+scripts/check_prototype_hosts.js	9299	pass1	a listener kept after the abort	not	
+scripts/check_prototype_hosts.js	9312	pass1	the adds the check relies on	not	
+scripts/check_prototype_hosts.js	9313	pass1	outside any live region	not	
+scripts/check_prototype_hosts.js	9314	pass1	exactly the shell’s sentence	not	
+scripts/check_prototype_hosts.js	9315	pass1	cleared on the next attempt or on success	not	
+scripts/check_prototype_hosts.js	9316	pass1	no note for a rejection with no message	not	
+scripts/check_prototype_hosts.js	9324	pass1	root.setAttribute('aria-label', 'Instrument catalog');	not	
+scripts/check_prototype_hosts.js	9332	pass3-low-identshaped	pendingAdds.add(item.id);	not	
+scripts/check_prototype_hosts.js	9334	pass1	a sentence of its own for a rejection with no message	not	
+scripts/check_prototype_hosts.js	9344	pass1	the note inside a live region	not	
+scripts/check_prototype_hosts.js	9349	pass1	root.setAttribute('aria-label', 'Instrument catalog');	not	
+scripts/check_prototype_hosts.js	9364	pass1	unknown status	not	
+scripts/check_prototype_hosts.js	9401	pass1	root.setAttribute('aria-label', 'Instrument catalog');	not	
+scripts/check_prototype_hosts.js	9402	pass1	root.setAttribute('role', 'region status');	not	
+scripts/check_prototype_hosts.js	9414	pass1	none status	not	
+scripts/check_prototype_hosts.js	9417	pass1	region status	not	
+scripts/check_prototype_hosts.js	9425	pass1	the role read as the whole attribute	not	
+scripts/check_prototype_hosts.js	9434	pass1	the first role token taken, recognised or not	not	
+scripts/check_prototype_hosts.js	9438	pass1	any live role token taken	not	
+scripts/check_prototype_hosts.js	9448	pass1	split on spaces only	not	
+scripts/check_prototype_hosts.js	9461	pass1	split on any JavaScript whitespace	not	
+scripts/check_prototype_hosts.js	9475	pass1	the Kelvin sign not folded	not	
+scripts/check_prototype_hosts.js	9479	pass1	a region with no name taken as named	not	
+scripts/check_prototype_hosts.js	9583	pass1	gate text	not	
+scripts/check_prototype_hosts.js	9588	pass1	Imported Bluegrass	not	program toast text
+scripts/check_lyrics_page.js	89	pass1-identshaped	unit-source	not	
+scripts/check_lyrics_page.js	156	pass3-low	nothing was applied	not	phrase a step checks absent from the page
+scripts/check_lyrics_page.js	161	pass1	it holds the words	not	
+scripts/check_lyrics_page.js	203	pass1	the title an edit writes	not	
+scripts/check_lyrics_page.js	205	pass1	the title Enter commits	not	
+scripts/check_lyrics_page.js	213	pass1	the Undo steps' line	not	
+scripts/check_lyrics_page.js	247	pass3-low	the saved brief	not	
+scripts/check_lyrics_page.js	247	pass1	the saved note	not	
+scripts/check_lyrics_page.js	250	pass1	the section note	not	
+scripts/check_lyrics_page.js	253	pass1	the second Library reading line	not	
+scripts/check_lyrics_page.js	254	pass1	the line a Line actions step appends	not	
+scripts/check_lyrics_page.js	255	pass1	the kept line	not	
+scripts/check_lyrics_page.js	256	pass1	the person's own row	not	
+scripts/check_lyrics_page.js	271	pass1	it holds an apostrophe, which a cut may split	not	
+scripts/check_lyrics_page.js	274	pass1	the line beside the cut probes	not	
+scripts/check_lyrics_page.js	275	pass1	the line between the two dash-run lines	not	
+scripts/check_lyrics_page.js	276	pass1	the draft with no reading rows	not	
+scripts/check_lyrics_page.js	293	pass1	V's sung-asides refusal check	not	
+scripts/check_lyrics_page.js	294	pass1	B's Show all check	not	
+scripts/check_lyrics_page.js	295	pass1	E's check that Keep leaves no carried note	not	
+scripts/check_lyrics_page.js	299	pass1	finds absent; the guard covers every drawn word	not	
+scripts/check_lyrics_page.js	330	pass1	the last word of the dash-run line	not	
+scripts/check_lyrics_page.js	335	pass1	the last word of the stretched line	not	
+scripts/check_lyrics_page.js	348	pass1	the leading-dash line	not	
+scripts/check_lyrics_page.js	351	pass1	the numeral line	not	
+scripts/check_lyrics_page.js	353	pass1	the trailing-numeral line	not	
+scripts/check_lyrics_page.js	355	pass1	the inner-dash line	not	
+scripts/check_lyrics_page.js	357	pass1	the aside line	not	
+scripts/check_lyrics_page.js	359	pass1	the numeral-word line	not	
+scripts/check_lyrics_page.js	366	pass1	the five-word line	not	
+scripts/check_lyrics_page.js	367	pass1	the nine-word line	not	
+scripts/check_lyrics_page.js	374	pass1	run on after the words before it,	not	
+scripts/check_lyrics_page.js	384	pass1	the aside word	not	
+scripts/check_lyrics_page.js	387	pass1	the line after the aside line	not	
+scripts/check_lyrics_page.js	389	pass1	the other echo line	not	
+scripts/check_lyrics_page.js	392	pass1	the shared first word	not	
+scripts/check_lyrics_page.js	393	pass1	the first line of the pair	not	
+scripts/check_lyrics_page.js	394	pass1	the second line of the pair	not	
+scripts/check_lyrics_page.js	487	pass1	the harness's lexicon reads no stressed syllable in it	not	
+scripts/check_lyrics_page.js	490	pass1	E and O's dash-run word	not	
+scripts/check_lyrics_page.js	492	pass1	the last word of E and O's dash-run line	not	
+scripts/check_lyrics_page.js	498	pass1	E and O's nine-word line, drawn word	not	
+scripts/check_lyrics_page.js	499	pass1	the last word of E and O's nine-word line	not	
+scripts/check_lyrics_page.js	501	pass1	the first word of E and O's five-word line	not	
+scripts/check_lyrics_page.js	503	pass1	E and O's five-word line, drawn word	not	
+scripts/check_lyrics_page.js	510	pass1	the line that returns E and O's dash-run line's last word	not	
+scripts/check_lyrics_page.js	563	pass1	its two words share their letters	not	
+scripts/check_lyrics_page.js	582	pass1	some reading of each shares the vowel of its last stress, or its last vowel and what follows it	not	
+scripts/check_lyrics_page.js	800	pass1	E. N.end vs bare N; returns classes	not	
+scripts/check_lyrics_page.js	920	pass3-low-identshaped	lyParse(lyDraft().value)	not	
+scripts/check_lyrics_page.js	936	pass3-low-identshaped	lyParse(lyDraft().value)	not	
+scripts/check_lyrics_page.js	1045	pass1	link a new pair	not	
+scripts/check_lyrics_page.js	1050	pass1	remove a link	not	
+scripts/check_lyrics_page.js	1053	pass1	remove links that bind no word	not	
+scripts/check_lyrics_page.js	1059	pass1	declare a placed return	not	
+scripts/check_lyrics_page.js	1064	pass1	declare an exact repeat	not	
+scripts/check_lyrics_page.js	1067	pass1	remove links that bind no word	not	
+scripts/check_lyrics_page.js	1080	pass1-identshaped	lyDeclarationsOf(lyParse(lyDraft().value))	not	
+scripts/check_lyrics_page.js	1116	pass1	declare a placed return	not	
+scripts/check_lyrics_page.js	1139	pass1	W. writer payload	not	
+scripts/check_lyrics_page.js	1153	pass1	setup first	not	
+scripts/check_lyrics_page.js	1154	pass1	setup with an avoid row	not	
+scripts/check_lyrics_page.js	1155	pass1	setup mid-draft	not	
+scripts/check_lyrics_page.js	1156	pass1	blank lines around setup	not	
+scripts/check_lyrics_page.js	1169	pass3-low	Declared on the Lyrics page	not	
+scripts/check_lyrics_page.js	1232	pass1	TP. type placement	not	
+scripts/check_lyrics_page.js	1294	pass1	D. new song declares nothing	not	
+scripts/check_lyrics_page.js	1315	pass1	T. type menu	not	
+scripts/check_lyrics_page.js	1345	pass3-low	cynghanedd sain drosgl	not	type name the menu must not offer (absence check), not song text
+scripts/check_lyrics_page.js	1346	pass3-low	fourth lift must not alliterate	not	type name the menu must not offer (absence check)
+scripts/check_lyrics_page.js	1480	pass1-identshaped	lyEnsureTokenScheme('page')	not	
+scripts/check_lyrics_page.js	1507	pass1	a removed section	not	
+scripts/check_lyrics_page.js	1508	pass1	a section made to return	not	
+scripts/check_lyrics_page.js	1531	pass1-identshaped	lyEnsureTokenScheme('page')	not	
+scripts/check_lyrics_page.js	1613	pass1	first words agree, under a first-word type	not	
+scripts/check_lyrics_page.js	1614	pass1	the same lines, under a last-word type	not	
+scripts/check_lyrics_page.js	1615	pass1	first words differ, under the first-word type	not	
+scripts/check_lyrics_page.js	1640	pass1	two links on the same lines, each with its own type	not	
+scripts/check_lyrics_page.js	1648	pass1	a type on a repeated link's second occurrence	not	
+scripts/check_lyrics_page.js	1751	pass1-identshaped	schema:anaphora	not	
+scripts/check_lyrics_page.js	1751	pass1	schema:perfect rhyme	not	
+scripts/check_lyrics_page.js	1764	pass1-identshaped	schema:anaphora	not	
+scripts/check_lyrics_page.js	1833	pass1	V. voices basis	not	
+scripts/check_lyrics_page.js	2027	pass3-low	no saved setting for sung asides	not	
+scripts/check_lyrics_page.js	2034	pass1	earlier cut, sung, outside occurrence	not	
+scripts/check_lyrics_page.js	2035	pass1	earlier cut, sung, parenthesized occurrence	not	
+scripts/check_lyrics_page.js	2104	pass1	R. saved readings	not	
+scripts/check_lyrics_page.js	2257	pass1	numbering future	not	
+scripts/check_lyrics_page.js	2270	pass1	numbering future	not	
+scripts/check_lyrics_page.js	2566	pass3-low-identshaped	ly-drop-undecided	not	
+scripts/check_lyrics_page.js	2643	pass1	P. named places	not	
+scripts/check_lyrics_page.js	2953	pass1-identshaped	handoff:x	not	
+scripts/check_lyrics_page.js	3072	pass1	B. boundaries	not	
+scripts/check_lyrics_page.js	3222	pass1	delete LY.songCaret	not	
+scripts/check_lyrics_page.js	3285	pass3-low-identshaped	ly-renumbered-dismiss	not	
+scripts/check_lyrics_page.js	3335	pass3-low-identshaped	ly-renumbered-all	not	
+scripts/check_lyrics_page.js	3431	pass1-identshaped	lyIdentity(lyParse(lyDraft().value))	not	
+scripts/check_lyrics_page.js	3508	pass1	H. headers and identity	not	
+scripts/check_lyrics_page.js	3549	pass3-low	one-beat pickup	not	section-header vocabulary parsed by the page
+scripts/check_lyrics_page.js	3611	pass1	a run stamp appended	not	
+scripts/check_lyrics_page.js	3612	pass1	trailing blank lines	not	
+scripts/check_lyrics_page.js	3613	pass1	CRLF line endings	not	
+scripts/check_lyrics_page.js	3618	pass1	a section renamed	not	
+scripts/check_lyrics_page.js	3619	pass1	a declared size	not	
+scripts/check_lyrics_page.js	3635	pass3-low	a section boundary	not	
+scripts/check_lyrics_page.js	3636	pass3-low	a sung line	not	
+scripts/check_lyrics_page.js	3637	pass3-low	a setup row	not	
+scripts/check_lyrics_page.js	3639	pass1	a duplicated setup row	not	
+scripts/check_lyrics_page.js	3705	pass1	Here is the revised draft.	not	
+scripts/check_lyrics_page.js	3723	pass1-identshaped	opaque-state	not	
+scripts/check_lyrics_page.js	3842	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	3863	pass1-identshaped	browser-filter	not	
+scripts/check_lyrics_page.js	3887	pass1	inline Rhyme	not	
+scripts/check_lyrics_page.js	3894	pass3-low-identshaped	ly-menu-line-actions	not	
+scripts/check_lyrics_page.js	3911	pass1	inline Rhyme	not	
+scripts/check_lyrics_page.js	3942	pass1	after typing	not	
+scripts/check_lyrics_page.js	3952	pass1	after typing	not	
+scripts/check_lyrics_page.js	3959	pass1	after typing	not	
+scripts/check_lyrics_page.js	4174	pass3-low-identshaped	ly-panel-review	not	
+scripts/check_lyrics_page.js	4175	pass3-low-identshaped	ly-panel-tools	not	
+scripts/check_lyrics_page.js	4188	pass1-identshaped	fixture-unknown-outcome	not	
+scripts/check_lyrics_page.js	4192	pass3-low-identshaped	ly-panel-review	not	
+scripts/check_lyrics_page.js	4194	pass3-low-identshaped	ly-panel-review	not	
+scripts/check_lyrics_page.js	4195	pass3-low-identshaped	ly-rhyme-options	not	
+scripts/check_lyrics_page.js	4239	pass1	Rhymes Declared rhyme links	not	
+scripts/check_lyrics_page.js	4240	pass1	Rhythm Meter and line placement	not	
+scripts/check_lyrics_page.js	4241	pass1	Pronunciation Sung-word readings	not	
+scripts/check_lyrics_page.js	4243	pass1	Word rules Required and avoided phrases	not	
+scripts/check_lyrics_page.js	4297	pass3-low-identshaped	ly-brief-edit	not	
+scripts/check_lyrics_page.js	4299	pass3-low-identshaped	ly-brief-save	not	
+scripts/check_lyrics_page.js	4436	pass3-low	Recheck before applying	not	
+scripts/check_lyrics_page.js	4486	pass3-low-identshaped	ly-show-lines	not	
+scripts/check_lyrics_page.js	4569	pass3-low-identshaped	ly-library-source	not	
+scripts/check_lyrics_page.js	4602	pass3-low-identshaped	ly-line-tool	not	
+scripts/check_lyrics_page.js	4623	pass3-low	Add an avoided phrase	not	
+scripts/check_lyrics_page.js	4688	pass3-low	Replace with writer’s draft (unchecked)	not	
+scripts/check_lyrics_page.js	4754	pass1	Fixture accepted.	not	
+scripts/check_lyrics_page.js	4797	pass1	Edit this draft: smooth the wording.	not	request typed into the page
+scripts/check_lyrics_page.js	4846	pass1	Fixture: request rejected.	not	
+scripts/check_lyrics_page.js	4854	pass1	Fixture: replacement checked, no draft returned.	not	
+scripts/check_lyrics_page.js	4975	pass1-identshaped	fixture-disconnection	not	
+scripts/check_lyrics_page.js	4987	pass3-low	Continue from the current draft:	not	
+scripts/check_lyrics_page.js	5001	pass1	Keep this unsent request	not	request typed into the page
+scripts/check_lyrics_page.js	5003	pass1-identshaped	fixture-unknown	not	
+scripts/check_lyrics_page.js	5039	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	5040	pass3-low-identshaped	ly-writer-status	not	
+scripts/check_lyrics_page.js	5053	pass3-low-identshaped	ly-conflict-cancel	not	
+scripts/check_lyrics_page.js	5267	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	5268	pass3-low-identshaped	ly-conflict-new	not	
+scripts/check_lyrics_page.js	5331	pass3-low-identshaped	ly-placed-place	not	
+scripts/check_lyrics_page.js	5339	pass1-identshaped	ly-pending-repeats-voices	not	
+scripts/check_lyrics_page.js	5407	pass3-low-identshaped	ly-r-meter	not	
+scripts/check_lyrics_page.js	5411	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	5421	pass3-low-identshaped	ly-gate-saved	not	
+scripts/check_lyrics_page.js	5430	pass3-low-identshaped	ly-draft-apply	not	
+scripts/check_lyrics_page.js	5433	pass3-low-identshaped	ly-r-meter	not	
+scripts/check_lyrics_page.js	5437	pass3-low-identshaped	ly-r-bars	not	
+scripts/check_lyrics_page.js	5441	pass3-low-identshaped	ly-draft-apply	not	
+scripts/check_lyrics_page.js	5457	pass3-low-identshaped	ly-sec-move	not	
+scripts/check_lyrics_page.js	5476	pass3-low-identshaped	ly-sec-move	not	
+scripts/check_lyrics_page.js	5516	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	5520	pass3-low-identshaped	ly-prog-h	not	
+scripts/check_lyrics_page.js	5524	pass3-low-identshaped	ly-writer-status	not	
+scripts/check_lyrics_page.js	5542	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	5572	pass3-low-identshaped	ly-section-nav	not	
+scripts/check_lyrics_page.js	5575	pass3-low-identshaped	ly-section-nav	not	
+scripts/check_lyrics_page.js	5576	pass3-low-identshaped	ly-section-nav	not	
+scripts/check_lyrics_page.js	5583	pass3-low-identshaped	ly-section-nav	not	
+scripts/check_lyrics_page.js	5638	pass3-low-identshaped	ly-section-nav	not	
+scripts/check_lyrics_page.js	5775	pass3-low-identshaped	ly-library-source	not	
+scripts/check_lyrics_page.js	5925	pass3-low-identshaped	ly-menu-line-actions	not	
+scripts/check_lyrics_page.js	5949	pass1	dialog stay	not	
+scripts/check_lyrics_page.js	5979	pass3-low-identshaped	ly-draft-apply	not	
+scripts/check_lyrics_page.js	6039	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	6046	pass3-low-identshaped	ly-gate-saved	not	
+scripts/check_lyrics_page.js	6059	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	6060	pass3-low-identshaped	ly-gate-apply	not	
+scripts/check_lyrics_page.js	6079	pass3-low-identshaped	ly-gate-apply	not	
+scripts/check_lyrics_page.js	6103	pass3-low-identshaped	ly-rhythm-save	not	
+scripts/check_lyrics_page.js	6135	pass3-low-identshaped	ly-draft-apply	not	
+scripts/check_lyrics_page.js	6154	pass3-low-identshaped	ly-rhythm-save	not	
+scripts/check_lyrics_page.js	6167	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	6169	pass3-low-identshaped	ly-gate-apply	not	
+scripts/check_lyrics_page.js	6210	pass3-low-identshaped	ly-line-tool	not	
+scripts/check_lyrics_page.js	6213	pass3-low	asked about an earlier version	not	
+scripts/check_lyrics_page.js	6215	pass3-low-identshaped	ly-rhyme-options	not	
+scripts/check_lyrics_page.js	6228	pass3-low-identshaped	ly-rhyme-options	not	
+scripts/check_lyrics_page.js	6264	pass3-low-identshaped	ly-draft-apply	not	
+scripts/check_lyrics_page.js	6273	pass3-low-identshaped	ly-draft-apply	not	
+scripts/check_lyrics_page.js	6279	pass3-low-identshaped	ly-draft-discard	not	
+scripts/check_lyrics_page.js	6284	pass3-low-identshaped	ly-line-tool	not	
+scripts/check_lyrics_page.js	6320	pass3-low-identshaped	ly-rhyme-options	not	
+scripts/check_lyrics_page.js	6352	pass3-low-identshaped	ly-copy-sung	not	
+scripts/check_lyrics_page.js	6411	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	6484	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	6578	pass1	outside word	not	
+scripts/check_lyrics_page.js	6616	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	6700	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	6722	pass3-low-identshaped	ly-carried-keep	not	
+scripts/check_lyrics_page.js	6749	pass3-low-identshaped	ly-carried-remove	not	
+scripts/check_lyrics_page.js	6777	pass3-low-identshaped	ly-sec-remove	not	
+scripts/check_lyrics_page.js	6785	pass1	Declarations edited explicitly.	not	
+scripts/check_lyrics_page.js	6804	pass3-low-identshaped	ly-run-review	not	
+scripts/check_lyrics_page.js	6828	pass1-identshaped	tab-caret-mouse	not	
+scripts/check_lyrics_page.js	6828	pass1-identshaped	tab-mouse	not	
+scripts/check_lyrics_page.js	6832	pass1-identshaped	tab-caret-mouse	not	
+scripts/check_lyrics_page.js	6859	pass1	Fixture review only	not	
+scripts/check_lyrics_page.js	6875	pass3-low	Review the committed document	not	
+scripts/check_lyrics_page.js	7058	pass3-low-identshaped	ly-renumbered-dismiss	not	
+scripts/check_lyrics_page.js	7111	pass3-low-identshaped	codex-workbench-recovery	not	
+scripts/check_lyrics_page.js	7168	pass3-low	the reading for	not	
+scripts/check_lyrics_page.js	7257	pass3-low	a rhyme link on	not	
+scripts/check_lyrics_page.js	7280	pass3-low	the reading for	not	
+scripts/check_lyrics_page.js	7316	pass3-low	the reading for	not	
+scripts/check_lyrics_page.js	7319	pass3-low-identshaped	ly-library-restore	not	
+scripts/check_lyrics_page.js	7323	pass3-low	a rhyme link on	not	
+scripts/check_lyrics_page.js	7487	pass3-low-identshaped	ly-library-restore	not	
+scripts/check_lyrics_page.js	7494	pass3-low-identshaped	ly-library-source	not	
+scripts/check_lyrics_page.js	7524	pass1	with a continuation	not	
+scripts/check_lyrics_page.js	7530	pass3-low-identshaped	ly-panel-review	not	
+scripts/check_lyrics_page.js	7544	pass3-low-identshaped	ly-library-restore	not	
+scripts/check_lyrics_page.js	7550	pass1	without a continuation	not	
+scripts/check_lyrics_page.js	7553	pass3-low-identshaped	ly-library-restore	not	
+scripts/check_lyrics_page.js	7567	pass3-low-identshaped	ly-library-restore	not	
+scripts/check_lyrics_page.js	7582	pass3-low-identshaped	ly-panel-review	not	
+scripts/check_lyrics_page.js	7617	pass3-low	No rhyme groups or returns are declared; declare them to check. Recovery ran; report the missing declaration.	not	
+scripts/check_lyrics_page.js	7633	pass3-low	Review needs input: no rhyme groups or returns are declared, so nothing was checked. Declare them, then review again. This is not song certification.	not	
+scripts/check_lyrics_page.js	7659	pass3-low-identshaped	ly-panel-review	not	
+scripts/check_lyrics_page.js	7672	pass1	Not judged: declaration:mandate	not	
+scripts/check_lyrics_page.js	7704	pass1	Review needs input. This is not song certification.	not	
+scripts/check_lyrics_page.js	7728	pass3-low-identshaped	ly-panel-review	not	
+scripts/check_lyrics_page.js	7756	pass1	not checked: whether the chorus differs from the verse	not	
+scripts/check_lyrics_page.js	7757	pass1	not verified from text: breakdown (whether the arrangement thins)	not	
+scripts/check_lyrics_page.js	7772	pass1	Review needs input. This is not song certification.	not	
+scripts/check_lyrics_page.js	7802	pass1-identshaped	function:again	not	
+scripts/check_lyrics_page.js	7812	pass3-low-identshaped	ly-panel-review	not	
+scripts/check_lyrics_page.js	7816	pass3-low	Disclosed by the run and not asked of this song; they are neither passed nor failed.	not	
+scripts/check_lyrics_page.js	7817	pass1	Not checked: whether the chorus differs from the verse.	not	
+scripts/check_lyrics_page.js	7818	pass1	Not verified from text: breakdown (whether the arrangement thins).	not	
+scripts/check_lyrics_page.js	7824	pass1	Not checked: whether the chorus differs from the verse.	not	
+scripts/check_lyrics_page.js	7826	pass1	Not verified from text: breakdown (whether the arrangement thins).	not	
+scripts/check_lyrics_page.js	7873	pass3-low-identshaped	ly-sec-step	not	
+scripts/check_lyrics_page.js	7891	pass3-low-identshaped	ly-outline-panel	not	
+scripts/check_lyrics_page.js	7948	pass3-low-identshaped	ly-find-count	not	
+scripts/check_lyrics_page.js	7996	pass3-low-identshaped	ly-find-count	not	
+scripts/check_lyrics_page.js	8050	pass1-identshaped	Emulation.setEmulatedMedia	not	
+scripts/check_lyrics_page.js	8132	pass1-identshaped	Emulation.setEmulatedMedia	not	
+scripts/check_lyrics_page.js	8170	pass3-low-identshaped	ly-outline-panel	not	
+scripts/check_lyrics_page.js	8191	pass3-low-identshaped	ly-find-input	not	
+scripts/check_lyrics_page.js	8227	pass1	strong, small	not	
+scripts/check_lyrics_page.js	8254	pass1	No retained receipt.	not	
+scripts/check_lyrics_page.js	8292	pass3-low	Get dictionary options	not	
+scripts/check_lyrics_page.js	8292	pass3-low-identshaped	ly-pron-options	not	
+scripts/check_lyrics_page.js	8293	pass3-low-identshaped	ly-writer-status	not	
+scripts/check_lyrics_page.js	8344	pass3-low-identshaped	ly-writer-status	not	
+scripts/check_lyrics_page.js	8402	pass3-low-identshaped	codex-workbench-recovery	not	
+scripts/check_lyrics_page.js	8412	pass1-identshaped	handoff:one	not	
+scripts/check_lyrics_page.js	8421	pass1-identshaped	snapshot:one	not	
+scripts/check_lyrics_page.js	8422	pass1-identshaped	unit:one	not	
+scripts/check_lyrics_page.js	8423	pass1-identshaped	work:one	not	
+scripts/check_lyrics_page.js	8424	pass1-identshaped	edition:one	not	
+scripts/check_lyrics_page.js	8425	pass1-identshaped	revision:one	not	
+scripts/check_lyrics_page.js	8428	pass1	First notice	not	
+scripts/check_lyrics_page.js	8428	pass1	Second notice	not	
+scripts/check_lyrics_page.js	8511	pass3-low-identshaped	ly-sec-move	not	
+scripts/check_lyrics_page.js	8518	pass3-low-identshaped	ly-sec-dup	not	
+scripts/check_lyrics_page.js	8525	pass3-low-identshaped	ly-sec-remove	not	
+scripts/check_lyrics_page.js	8532	pass3-low-identshaped	ly-form-pick	not	
+scripts/check_lyrics_page.js	8539	pass3-low-identshaped	ly-label-stanzas	not	
+scripts/check_lyrics_page.js	8545	pass3-low-identshaped	ly-make-return	not	
+scripts/check_lyrics_page.js	8553	pass3-low-identshaped	ly-sec-remove	not	
+scripts/check_lyrics_page.js	8666	pass3-low-identshaped	ly-sec-move	not	
+scripts/check_lyrics_page.js	8670	pass3-low-identshaped	ly-sec-move	not	
+scripts/check_lyrics_page.js	8677	pass3-low-identshaped	ly-sec-dup	not	
+scripts/check_lyrics_page.js	8681	pass3-low-identshaped	ly-sec-dup	not	
+scripts/check_lyrics_page.js	8686	pass3-low-identshaped	ly-sec-remove	not	
+scripts/check_lyrics_page.js	8690	pass3-low-identshaped	ly-sec-remove	not	
+scripts/check_lyrics_page.js	8695	pass3-low-identshaped	ly-form-pick	not	
+scripts/check_lyrics_page.js	8704	pass3-low-identshaped	ly-label-stanzas	not	
+scripts/check_lyrics_page.js	8710	pass3-low-identshaped	ly-make-return	not	
+scripts/check_lyrics_page.js	8995	pass3-low-identshaped	ly-sec-move	not	
+scripts/check_lyrics_page.js	9071	pass3-low-identshaped	ly-sec-remove	not	
+scripts/check_lyrics_page.js	9121	pass3-low-identshaped	ly-sec-move	not	
+scripts/check_lyrics_page.js	9152	pass3-low-identshaped	ly-library-restore	not	
+scripts/check_lyrics_page.js	9374	pass3-low-identshaped	ly-menu-line-actions	not	
+scripts/check_lyrics_page.js	9413	pass1	Renamed while the menu is open	not	workspace name set by the test, not song text
+scripts/check_lyrics_page.js	9466	pass1	engine, a list	not	
+scripts/check_lyrics_page.js	9472	pass1	version, a text	not	
+scripts/check_lyrics_page.js	9478	pass1	engine, none	not	
+scripts/check_lyrics_page.js	9483	pass1	version, none	not	
+scripts/check_lyrics_page.js	9486	pass1	engine, an empty list	not	
+scripts/check_lyrics_page.js	9498	pass1	Fixture reply.	not	
+scripts/check_lyrics_page.js	9572	pass3-low	Use these lyrics	not	
+scripts/check_lyrics_page.js	9650	pass3-low-identshaped	ly-writer-status	not	
+scripts/check_lyrics_page.js	9662	pass3-low-identshaped	ly-writer-status	not	
+scripts/check_lyrics_page.js	9735	pass1	uncaught page error:	not	
+scripts/check_lyrics_page.js	9754	pass1-identshaped	unit-only	not	
+scripts/check_lyrics_page.js	9777	pass1-identshaped	browser-filter	not	
+scripts/check_lyrics_page.js	9781	pass1	type placement browser:	not	
+scripts/check_lyrics_page.js	9791	pass1-identshaped	browser-filter	not	
+scripts/check_library_regression.js	192	pass1-identshaped	unchanged-non-readable	not	
+scripts/check_library_regression.js	206	pass3-low	both resolve to	not	
+scripts/check_library_regression.js	219	pass1-identshaped	id-map:	not	
+scripts/check_library_regression.js	219	pass1	is itself a baseline unit	not	
+scripts/check_library_regression.js	221	pass1-identshaped	id-map:	not	
+scripts/check_library_regression.js	226	pass1	declares a text hash neither row confirms	not	
+scripts/check_library_regression.js	226	pass1-identshaped	id-map:	not	
+scripts/check_library_regression.js	248	pass1-identshaped	inconsistent:	not	
+scripts/check_library_regression.js	248	pass1	keeps revision	not	
+scripts/check_library_regression.js	248	pass1	with different content hashes	not	
+scripts/check_library_regression.js	257	pass1-identshaped	revised:	not	
+scripts/check_library_regression.js	257	pass1	without a revisions.json entry	not	
+scripts/check_library_regression.js	264	pass1-identshaped	demoted:	not	
+scripts/check_library_regression.js	264	pass1	without an approved eligibility-changes.json entry	not	
+scripts/check_library_regression.js	267	pass1-identshaped	unchanged-non-readable	not	
+scripts/check_library_regression.js	278	pass1	reconcile: baseline classes sum to	not	
+scripts/check_library_regression.js	283	pass1	reconcile: matched	not	
+scripts/check_library_regression.js	291	pass3-low-identshaped	id-map.json	not	
+scripts/check_library_regression.js	292	pass1-identshaped	eligibility-changes.json	not	
+scripts/check_library_rule1_isolation.js	38	pass1	void app.cards;	not	
+scripts/check_library_rule1_isolation.js	43	pass1	void app.cards;	not	
+scripts/check_library_rule1_isolation.js	44	pass1-identshaped	inline-helper	not	
+scripts/check_library_rule1_isolation.js	45	pass1-identshaped	chat-state	not	
+scripts/check_library_rule1_isolation.js	46	pass1	void chatState.workspace;	not	
+scripts/check_library_rule1_isolation.js	49	pass1-identshaped	chat-storage	not	
+scripts/check_library_rule1_isolation.js	53	pass1-identshaped	storage-write	not	
+scripts/check_library_rule1_isolation.js	57	pass1-identshaped	storage-remove	not	
+scripts/check_library_rule1_isolation.js	67	pass1-identshaped	indexedDB.open:codex-musica	not	
+scripts/check_library_rule1_isolation.js	89	pass1-identshaped	chat-storage	not	
+scripts/check_library_rule1_isolation.js	91	pass1-identshaped	storage.getItem:	not	
+scripts/check_library_rule1_isolation.js	93	pass1-identshaped	storage-remove	not	
+scripts/check_library_rule1_isolation.js	93	pass1-identshaped	storage-write	not	
+scripts/check_library_rule1_isolation.js	95	pass1-identshaped	storage-remove	not	
+scripts/check_library_rule1_isolation.js	129	pass1	Unsupported observer receiver:	not	
+scripts/check_library_rule1_isolation.js	182	pass1-identshaped	fixed-writable	not	
+scripts/check_library_rule1_isolation.js	184	pass1-identshaped	fixed-readonly	not	
+scripts/check_library_rule1_isolation.js	246	pass1-identshaped	unit.x	not	
+scripts/check_library_rule1_isolation.js	293	pass1-identshaped	fixed-readonly	not	
+scripts/check_library_rule1_isolation.js	322	pass1-identshaped	unit.x	not	
+scripts/check_library_rule1_isolation.js	364	pass1	Lyrics receiver	not	
+scripts/check_library_rule1_isolation.js	702	pass3-low-identshaped	access-control-allow-origin	not	
+scripts/check_library_rule1_isolation.js	703	pass3-low-identshaped	access-control-allow-credentials	not	
+scripts/check_library_rule1_isolation.js	704	pass3-low-identshaped	access-control-allow-headers	not	
+scripts/check_library_rule1_isolation.js	704	pass1	content-type, idempotency-key, if-match	not	
+scripts/check_library_rule1_isolation.js	705	pass3-low	GET, POST, DELETE, OPTIONS	not	
+scripts/check_library_rule1_isolation.js	705	pass3-low-identshaped	access-control-allow-methods	not	
+scripts/check_library_rule1_isolation.js	878	pass1	Library-owned accesses	not	
+scripts/check_library_shell.js	97	pass1-identshaped	library-shell-	not	
+scripts/check_library_shell.js	607	pass1-identshaped	snapshot:one	not	
+scripts/check_library_shell.js	608	pass1-identshaped	unit:one	not	
+scripts/check_library_shell.js	609	pass1-identshaped	work:one	not	
+scripts/check_library_shell.js	610	pass1-identshaped	edition:one	not	
+scripts/check_library_shell.js	611	pass1-identshaped	revision:one	not	
+scripts/check_library_shell.js	707	pass3-low	The site was updated	not	
+scripts/check_lyrics_gate.js	60	pass3-low-identshaped	mcp.codexmusica.com	not	
+scripts/check_lyrics_gate.js	66	pass1	Fixture review only; no draft returned.	not	
+scripts/check_lyrics_gate.js	68	pass1-identshaped	fixture-gate	not	
+scripts/check_lyrics_gate.js	145	pass1-identshaped	page-top	not	
+scripts/check_lyrics_gate.js	198	pass1-identshaped	page-top	not	
+scripts/check_lyrics_gate.js	250	pass1-identshaped	page-top	not	
+scripts/check_lyrics_gate.js	325	pass1-identshaped	results.json	not	
+scripts/check_lyrics_image.mjs	32	pass1-identshaped	lyrics-image-	not	
+scripts/check_lyrics_image.mjs	173	pass1-identshaped	lyrics-server-	not	
+scripts/check_lyrics_inspection.js	58	pass3-low-identshaped	mcp.codexmusica.com	not	
+scripts/check_lyrics_inspection.js	110	pass1-identshaped	transport-	not	
+scripts/check_lyrics_inspection.js	172	pass3-low-identshaped	ly-relation-return	not	
+scripts/check_lyrics_inspection.js	186	pass3-low-identshaped	ly-main-scroll	not	
+scripts/check_lyrics_inspection.js	299	pass3-low-identshaped	ly-relation-source	not	
+scripts/check_lyrics_inspection.js	304	pass3-low-identshaped	ly-relation-expand	not	
+scripts/check_lyrics_inspection.js	312	pass3-low-identshaped	ly-relations-dialog	not	
+scripts/check_lyrics_inspection.js	319	pass3-low-identshaped	ly-relation-go	not	
+scripts/check_lyrics_inspection.js	351	pass3-low-identshaped	ly-relation-reopen	not	
+scripts/check_lyrics_inspection.js	352	pass3-low-identshaped	ly-relation-close	not	
+scripts/check_lyrics_inspection.js	353	pass3-low-identshaped	ly-relation-reopen	not	
+scripts/check_lyrics_inspection.js	355	pass3-low-identshaped	ly-relation-return	not	
+scripts/check_lyrics_inspection.js	362	pass3-low-identshaped	ly-relation-go	not	
+scripts/check_lyrics_inspection.js	372	pass3-low-identshaped	ly-relation-reopen	not	
+scripts/check_lyrics_inspection.js	373	pass3-low-identshaped	ly-relation-return	not	
+scripts/check_lyrics_inspection.js	397	pass3-low-identshaped	ly-relation-return	not	
+scripts/check_lyrics_inspection.js	420	pass3-low-identshaped	ly-relation-stay	not	
+scripts/check_lyrics_inspection.js	422	pass3-low-identshaped	ly-relation-stay	not	
+scripts/check_lyrics_inspection.js	429	pass1-identshaped	journey-	not	
+scripts/check_lyrics_inspection.js	489	pass3-low-identshaped	ly-relation-go	not	
+scripts/check_lyrics_inspection.js	492	pass3-low-identshaped	ly-relation-reopen	not	
+scripts/check_lyrics_inspection.js	493	pass3-low-identshaped	ly-relation-return	not	
+scripts/check_lyrics_inspection.js	499	pass1-identshaped	long-origin	not	
+scripts/check_lyrics_inspection.js	511	pass3-low-identshaped	ly-relation-go	not	
+scripts/check_lyrics_inspection.js	521	pass3-low-identshaped	ly-relation-return	not	
+scripts/check_lyrics_inspection.js	535	pass3-low-identshaped	ly-relation-stay	not	
+scripts/check_lyrics_inspection.js	552	pass1-identshaped	keyboard-stale	not	
+scripts/check_lyrics_inspection.js	554	pass1-identshaped	keyboard-stale:	not	
+scripts/check_lyrics_inspection.js	572	pass3-low-identshaped	ly-relation-go	not	
+scripts/check_lyrics_inspection.js	583	pass1-identshaped	sectioned-projected	not	
+scripts/check_lyrics_inspection.js	585	pass1-identshaped	sectioned-projected:	not	
+scripts/check_lyrics_inspection.js	634	pass3-low-identshaped	ly-relation-back	not	
+scripts/check_lyrics_inspection.js	640	pass3-low-identshaped	ly-relations-dialog	not	
+scripts/check_lyrics_inspection.js	655	pass3-low-identshaped	ly-relation-expand	not	
+scripts/check_lyrics_inspection.js	665	pass3-low-identshaped	ly-relation-go	not	
+scripts/check_lyrics_inspection.js	674	pass3-low-identshaped	ly-relation-reopen	not	
+scripts/check_lyrics_inspection.js	697	pass3-low-identshaped	ly-relation-stay	not	
+scripts/check_lyrics_inspection.js	698	pass3-low-identshaped	ly-relation-stay	not	
+scripts/check_lyrics_inspection.js	699	pass3-low-identshaped	ly-relation-back	not	
+scripts/check_lyrics_inspection.js	709	pass1	A step while the dock has focus	not	
+scripts/check_lyrics_inspection.js	719	pass1-identshaped	dock-redraw-	not	
+scripts/check_lyrics_inspection.js	732	pass3-low-identshaped	ly-relation-close	not	
+scripts/check_lyrics_inspection.js	761	pass1-identshaped	resize-focus	not	
+scripts/check_lyrics_inspection.js	806	pass1	cat bat cat	typed	rhyme words in a test draft line fed to the lyrics editor
+scripts/check_lyrics_inspection.js	834	pass3-low-identshaped	ly-relation-source	not	
+scripts/check_lyrics_inspection.js	850	pass3-low-identshaped	ly-relation-stay	not	
+scripts/check_lyrics_inspection.js	853	pass1	cat bat cat	typed	rhyme words in a test draft line fed to the lyrics editor
+scripts/check_lyrics_inspection.js	858	pass3-low-identshaped	ly-relation-source	not	
+scripts/check_lyrics_inspection.js	872	pass3-low-identshaped	ly-relation-expand	not	
+scripts/check_lyrics_inspection.js	898	pass1-identshaped	pair-list-focus-	not	
+scripts/check_lyrics_inspection.js	900	pass1-identshaped	pair-list	not	
+scripts/check_lyrics_inspection.js	910	pass1-identshaped	results.json	not	
+scripts/check_lyrics_inspection_transport.mjs	42	pass3-low	corpus draw seed	not	
+scripts/check_lyrics_inspection_transport.mjs	43	pass1	SETUP rhyme groups head VERSE CHORUS	not	
+scripts/check_lyrics_inspection_transport.mjs	124	pass1	offline differing declaration	not	
+scripts/check_lyrics_inspection_transport.mjs	152	pass3-low-identshaped	mcp.codexmusica.com	not	
+scripts/check_lyrics_integration.js	62	pass3-low-identshaped	mcp.codexmusica.com	not	
+scripts/check_lyrics_integration.js	136	pass1	composer reachable on Writer entry	not	
+scripts/check_lyrics_integration.js	137	pass1	Send reachable on Writer entry before fill	not	
+scripts/check_lyrics_integration.js	143	pass1	composer immediately reachable	not	
+scripts/check_lyrics_integration.js	144	pass1	Send immediately visible and hit-testable	not	
+scripts/check_lyrics_integration.js	145	pass1	Send enabled for unsent text	not	
+scripts/check_lyrics_integration.js	149	pass1	unsent text survives Tools roundtrip	not	
+scripts/check_lyrics_integration.js	152	pass1	History opens	not	
+scripts/check_lyrics_integration.js	154	pass1	unsent text survives History roundtrip	not	
+scripts/check_lyrics_integration.js	158	pass1	exactly one visible Run review in Review	not	
+scripts/check_lyrics_integration.js	167	pass1	Song actions menu is within viewport and hit-testable	not	
+scripts/check_lyrics_integration.js	179	pass1	Song actions download is reachable after menu scrolling	not	
+scripts/check_lyrics_integration.js	187	pass1	Song actions downloads current song	not	
+scripts/check_lyrics_integration.js	189	pass1	song action preserves unsent composer	not	
+scripts/check_lyrics_integration.js	201	pass1	Undo is visible and hit-testable in its viewport control	not	
+scripts/check_lyrics_integration.js	206	pass1	Line actions Undo changes draft	not	
+scripts/check_lyrics_integration.js	215	pass1	Line actions menu stays open after Undo with Redo visible	not	
+scripts/check_lyrics_integration.js	221	pass1	Line actions Redo restores edit	not	
+scripts/check_lyrics_integration.js	268	pass3-low-identshaped	ly-menu-line-actions	not	
+scripts/check_lyrics_integration.js	348	pass1-identshaped	results.json	not	
+scripts/check_lyrics_natural_resize.js	60	pass3-low-identshaped	mcp.codexmusica.com	not	
+scripts/check_lyrics_natural_resize.js	115	pass3-low-identshaped	ly-main-scroll	not	
+scripts/check_lyrics_natural_resize.js	151	pass1-identshaped	type-navigate	not	
+scripts/check_lyrics_natural_resize.js	151	pass1-identshaped	type-wheel	not	
+scripts/check_lyrics_natural_resize.js	186	pass1-identshaped	reveal-first	not	
+scripts/check_lyrics_natural_resize.js	188	pass1-identshaped	reveal-second	not	
+scripts/check_lyrics_natural_resize.js	241	pass1-identshaped	type-navigate	not	
+scripts/check_lyrics_natural_resize.js	242	pass1-identshaped	type-wheel	not	
+scripts/check_lyrics_natural_resize.js	264	pass1-identshaped	raf-start	not	
+scripts/check_lyrics_natural_resize.js	264	pass1-identshaped	reveal-first	not	
+scripts/check_lyrics_natural_resize.js	267	pass1-identshaped	raf-start	not	
+scripts/check_lyrics_natural_resize.js	267	pass1-identshaped	reveal-second	not	
+scripts/check_lyrics_natural_resize.js	276	pass1-identshaped	between-frames	not	
+scripts/check_lyrics_natural_resize.js	277	pass1-identshaped	after-second	not	
+scripts/check_lyrics_natural_resize.js	282	pass1-identshaped	type-navigate	not	
+scripts/check_lyrics_natural_resize.js	315	pass1-identshaped	results.json	not	
+scripts/check_lyrics_readable_lines.js	73	pass3-low-identshaped	mcp.codexmusica.com	not	
+scripts/check_lyrics_readable_lines.js	309	pass1-identshaped	results.json	not	
+scripts/check_lyrics_structural_preflight.js	68	pass1-identshaped	draft:test	not	
+scripts/check_lyrics_structural_preflight.js	120	pass3-low-identshaped	document.addEventListener('click'	not	
+scripts/check_lyrics_structural_preflight.js	146	pass1-identshaped	lyDeclarationsOf(lyParse(lyDraft().value))	not	
+scripts/check_lyrics_structural_preflight.js	154	pass1-identshaped	lyDeclarationsOf(lyParse(lyDraft().value))	not	
+scripts/check_lyrics_structural_preflight.js	163	pass1-identshaped	lyDeclarationsOf(lyParse(lyDraft().value))	not	
+scripts/check_lyrics_structural_preflight.js	184	pass3-low-identshaped	LY.picks.formSec	not	
+scripts/check_lyrics_structural_preflight.js	226	pass1	future: payload	not	
+scripts/check_lyrics_structural_preflight.js	230	pass1	timing: broken	not	
+scripts/check_lyrics_structural_preflight.js	298	pass1-identshaped	handoff:one	not	
+scripts/check_lyrics_structural_preflight.js	307	pass1-identshaped	snapshot:one	not	
+scripts/check_lyrics_structural_preflight.js	308	pass1-identshaped	unit:one	not	
+scripts/check_lyrics_structural_preflight.js	309	pass1-identshaped	work:one	not	
+scripts/check_lyrics_structural_preflight.js	310	pass1-identshaped	edition:one	not	
+scripts/check_lyrics_structural_preflight.js	311	pass1-identshaped	revision:one	not	
+scripts/check_lyrics_structural_preflight.js	312	pass1	First notice	not	
+scripts/check_lyrics_structural_preflight.js	312	pass1	Second notice	not	
+scripts/check_lyrics_structural_preflight.js	333	pass3-low-identshaped	ly-sec-dup	not	
+scripts/check_lyrics_structural_preflight.js	333	pass3-low-identshaped	ly-sec-remove	not	
+scripts/check_lyrics_structural_preflight.js	336	pass1-identshaped	lyDeclarationsOf(lyParse(lyDraft().value))	not	
+scripts/check_lyrics_structural_preflight.js	340	pass3-low-identshaped	ly-sec-dup	not	
+scripts/check_lyrics_structural_preflight.js	340	pass1-identshaped	lyParse(lyDraft().value).sung.length	not	
+scripts/check_lyrics_structural_preflight.js	350	pass1-identshaped	lyDeclarationsOf(LY.model)	not	
+scripts/check_lyrics_structural_preflight.js	355	pass1-identshaped	lyDeclarationsOf(LY.model)	not	
+scripts/check_lyrics_structural_preflight.js	356	pass1-identshaped	lyDeclarationsOf(LY.model).pronunciations.length	not	
+scripts/check_lyrics_structural_preflight.js	358	pass3-low-identshaped	ly-sec-dup	not	
+scripts/check_lyrics_structural_preflight.js	358	pass3-low-identshaped	ly-sec-remove	not	
+scripts/check_lyrics_structural_preflight.js	378	pass3-low-identshaped	ly-sec-dup	not	
+scripts/check_lyrics_structural_preflight.js	378	pass3-low-identshaped	ly-sec-remove	not	
+scripts/check_lyrics_structural_preflight.js	418	pass3-low-identshaped	LY.picks.formSec	not	
+scripts/check_lyrics_structural_preflight.js	436	pass1-identshaped	lyRunStatus(LY.run).certified	not	
+scripts/check_lyrics_structural_preflight.js	438	pass3-low	Last run certified an earlier draft	not	
+scripts/check_lyrics_structural_preflight.js	438	pass1-identshaped	lyRunStatus(LY.run).word	not	
+scripts/check_lyrics_structural_preflight.js	440	pass3-low-identshaped	lyLibraryRunOut(LY.run)	not	
+scripts/check_lyrics_structural_preflight.js	445	pass3-low	Last run certified an earlier draft	not	
+scripts/check_lyrics_structural_preflight.js	445	pass1-identshaped	lyRunStatus(LY.run).word	not	
+scripts/check_lyrics_structural_preflight.js	446	pass1-identshaped	lyDeclarationsOf(LY.model)	not	
+scripts/check_lyrics_structural_preflight.js	449	pass1-identshaped	lyDeclarationsOf(LY.model)	not	
+scripts/check_lyrics_structural_preflight.js	474	pass1-identshaped	lyDeclarationsOf(LY.model)	not	
+scripts/check_lyrics_structural_preflight.js	501	pass1-identshaped	lyDeclarationsOf(LY.model).returns	not	
+scripts/check_lyrics_structural_preflight.js	518	pass1-identshaped	lyDeclarationsOf(LY.model).returns	not	
+scripts/check_lyrics_structural_preflight.js	519	pass3-low	Last run certified an earlier draft	not	
+scripts/check_lyrics_structural_preflight.js	519	pass1-identshaped	lyRunStatus(LY.run).word	not	
+scripts/check_lyrics_structural_preflight.js	662	pass3-low-identshaped	LY.picks.formSec	not	
+scripts/check_lyrics_structural_preflight.js	671	pass1-identshaped	lyDeclarationsOf(lyParse(lyDraft().value))	not	
+scripts/check_lyrics_viewport.js	60	pass3-low-identshaped	mcp.codexmusica.com	not	
+scripts/check_lyrics_viewport.js	115	pass3-low-identshaped	ly-main-scroll	not	
+scripts/check_lyrics_viewport.js	162	pass3-low-identshaped	ly-main-scroll	not	
+scripts/check_lyrics_viewport.js	202	pass1-identshaped	reading-switch	not	
+scripts/check_lyrics_viewport.js	239	pass1-identshaped	scroll-away	not	
+scripts/check_lyrics_viewport.js	272	pass1-identshaped	forward-selection	not	
+scripts/check_lyrics_viewport.js	275	pass1-identshaped	early-wheel-intent	not	
+scripts/check_lyrics_viewport.js	275	pass1-identshaped	selection-intent	not	
+scripts/check_lyrics_viewport.js	275	pass1-identshaped	wheel-intent	not	
+scripts/check_lyrics_viewport.js	283	pass1-identshaped	early-wheel-intent	not	
+scripts/check_lyrics_viewport.js	287	pass1-identshaped	early-wheel-intent	not	
+scripts/check_lyrics_viewport.js	287	pass1-identshaped	wheel-intent	not	
+scripts/check_lyrics_viewport.js	316	pass1-identshaped	queued-intent	not	
+scripts/check_lyrics_viewport.js	320	pass1-identshaped	early-type	not	
+scripts/check_lyrics_viewport.js	321	pass1-identshaped	between-type	not	
+scripts/check_lyrics_viewport.js	322	pass1-identshaped	early-arrow	not	
+scripts/check_lyrics_viewport.js	323	pass1-identshaped	between-arrow	not	
+scripts/check_lyrics_viewport.js	325	pass1-identshaped	select-range	not	
+scripts/check_lyrics_viewport.js	326	pass1-identshaped	type-navigate	not	
+scripts/check_lyrics_viewport.js	327	pass1-identshaped	navigate-type	not	
+scripts/check_lyrics_viewport.js	349	pass1-identshaped	early-arrow	not	
+scripts/check_lyrics_viewport.js	349	pass1-identshaped	early-type	not	
+scripts/check_lyrics_viewport.js	362	pass1-identshaped	between-type	not	
+scripts/check_lyrics_viewport.js	362	pass1-identshaped	early-type	not	
+scripts/check_lyrics_viewport.js	362	pass1-identshaped	type-navigate	not	
+scripts/check_lyrics_viewport.js	364	pass1-identshaped	navigate-type	not	
+scripts/check_lyrics_viewport.js	364	pass1-identshaped	type-navigate	not	
+scripts/check_lyrics_viewport.js	366	pass1-identshaped	between-arrow	not	
+scripts/check_lyrics_viewport.js	366	pass1-identshaped	early-arrow	not	
+scripts/check_lyrics_viewport.js	367	pass1-identshaped	select-range	not	
+scripts/check_lyrics_viewport.js	368	pass1-identshaped	navigate-type	not	
+scripts/check_lyrics_viewport.js	384	pass1-identshaped	between-arrow	not	
+scripts/check_lyrics_viewport.js	384	pass1-identshaped	between-type	not	
+scripts/check_lyrics_viewport.js	384	pass1-identshaped	early-arrow	not	
+scripts/check_lyrics_viewport.js	384	pass1-identshaped	early-type	not	
+scripts/check_lyrics_viewport.js	392	pass1-identshaped	queued-typing	not	
+scripts/check_lyrics_viewport.js	461	pass1-identshaped	visualViewport-rise	not	
+scripts/check_lyrics_viewport.js	464	pass1-identshaped	queued-blur	not	
+scripts/check_lyrics_viewport.js	464	pass1-identshaped	queued-pinch	not	
+scripts/check_lyrics_viewport.js	475	pass1-identshaped	queued-pinch	not	
+scripts/check_lyrics_viewport.js	476	pass1-identshaped	queued-blur	not	
+scripts/check_lyrics_viewport.js	539	pass3-low-identshaped	ly-gate-close	not	
+scripts/check_lyrics_viewport.js	566	pass1-identshaped	opener-	not	
+scripts/check_lyrics_viewport.js	575	pass1-identshaped	results.json	not	
+scripts/check_lyrics_writing.js	235	pass1	Fixture modal	not	
+scripts/check_lyrics_writing.js	301	pass1	viewport history controls visible, Undo and Redo operate actual history	not	
+scripts/check_lyrics_writing.js	309	pass1-identshaped	results.json	not	
+scripts/check_map_atlas_missing_served.js	30	pass1	failure presentation is idempotent, late success still recovers	not	
+scripts/check_map_atlas_missing_served.js	46	pass1	readiness after departure stays silent	not	
+scripts/check_map_atlas_missing_served.js	59	pass1	hidden surface cannot announce	not	
+scripts/check_map_atlas_missing_served.js	65	pass1	wrong route cannot announce	not	
+scripts/check_map_atlas_missing_served.js	71	pass1	retry retains focus and restores it on success exactly once	not	
+scripts/check_map_atlas_missing_served.js	85	pass1	departure invalidates focus restoration even after return	not	
+scripts/check_map_atlas_missing_served.js	94	pass1	superseded load and timer cannot overwrite the current attempt	not	
+scripts/check_map_atlas_missing_served.js	107	pass1	moving focus elsewhere prevents retry focus theft	not	
+scripts/check_map_atlas_missing_served.js	224	pass1-identshaped	synthetic-broken	not	
+scripts/check_map_atlas_missing_served.js	225	pass1-identshaped	synthetic-recovered	not	
+scripts/check_map_atlas_missing_served.js	242	pass1-identshaped	map-atlas-served-	not	
+scripts/check_map_atlas_missing_served.js	370	pass1-identshaped	visible-enabled	not	
+scripts/check_map_atlas_missing_served.js	371	pass1-identshaped	hidden-status	not	
+scripts/check_map_atlas_missing_served.js	372	pass1-identshaped	hidden-action	not	
+scripts/check_map_atlas_missing_served.js	373	pass1-identshaped	disabled-action	not	
+scripts/check_map_atlas_missing_served.js	374	pass1-identshaped	aria-disabled-action	not	
+scripts/check_map_atlas_missing_served.js	375	pass1-identshaped	aria-hidden-status	not	
+scripts/check_map_atlas_missing_served.js	376	pass1-identshaped	transparent-status	not	
+scripts/check_map_atlas_missing_served.js	377	pass1-identshaped	hidden-explanation	not	
+scripts/check_map_atlas_missing_served.js	385	pass1-identshaped	hidden-status	not	
+scripts/check_map_atlas_missing_served.js	386	pass1-identshaped	hidden-action	not	
+scripts/check_map_atlas_missing_served.js	387	pass1-identshaped	disabled-action	not	
+scripts/check_map_atlas_missing_served.js	388	pass1-identshaped	aria-disabled-action	not	
+scripts/check_map_atlas_missing_served.js	389	pass1-identshaped	aria-hidden-status	not	
+scripts/check_map_atlas_missing_served.js	390	pass1-identshaped	transparent-status	not	
+scripts/check_map_atlas_missing_served.js	391	pass1-identshaped	hidden-explanation	not	
+scripts/check_map_atlas_missing_served.js	419	pass1-identshaped	delayed-recovery	not	
+scripts/check_map_atlas_missing_served.js	431	pass1-identshaped	delayed-recovery-default	not	
+scripts/check_map_atlas_missing_served.js	431	pass1-identshaped	delayed-recovery-expect-defect	not	
+scripts/check_map_atlas_missing_served.js	470	pass1-identshaped	data-error	not	
+scripts/check_map_atlas_missing_served.js	522	pass1-identshaped	data-error	not	
+scripts/check_map_atlas_missing_served.js	576	pass1-identshaped	data-error	not	
+scripts/check_map_atlas_missing_served.js	635	pass1	fresh --embedded; default Library setting	not	
+scripts/check_map_atlas_missing_served.js	662	pass1	Local served HTTP only; external requests blocked. No offline or production qualification.	not	
+scripts/check_map_atlas_missing_served.js	663	pass1-identshaped	assert-recovery	not	
+scripts/check_map_atlas_missing_served.js	663	pass1-identshaped	expect-defect	not	
+scripts/check_minified_equivalence.js	322	pass1	catalog projection (all traditions)	not	
+scripts/check_minified_equivalence.js	323	pass1	table sizes	not	
+scripts/check_minified_equivalence.js	331	pass1	imported cards (	not	
+scripts/check_minified_equivalence.js	358	pass1	rules (Chromium CSSOM)	not	
+scripts/check_mobile_layout.js	105	pass1-identshaped	view-genre	not	
+scripts/check_mobile_layout.js	107	pass1-identshaped	view-instrument	not	
+scripts/check_mobile_layout.js	111	pass1-identshaped	view-map	not	
+scripts/check_mobile_layout.js	112	pass1-identshaped	view-lyrics	not	
+scripts/check_mobile_layout.js	125	pass1-identshaped	copy-recipe	not	
+scripts/check_mobile_layout.js	128	pass1-identshaped	recipe-size	not	
+scripts/check_mobile_layout.js	429	pass1	px in a	not	
+scripts/check_mobile_layout.js	429	pass1	px tab	not	
+scripts/check_mobile_layout.js	503	pass1	with a workspace loaded	not	
+scripts/check_mobile_layout.js	544	pass1	not in the DOM	not	
+scripts/check_mobile_layout.js	545	pass1	is display:none	not	
+scripts/check_mobile_layout.js	547	pass1	off-screen (x	not	
+scripts/check_mobile_layout.js	548	pass1	is covered by another element	not	
+scripts/check_mobile_layout.js	672	pass3-low-identshaped	document.body.classList.contains('session-open')	not	
+scripts/check_mobile_layout.js	677	pass1-identshaped	Input.dispatchTouchEvent	not	
+scripts/check_mobile_layout.js	683	pass1-identshaped	Input.dispatchTouchEvent	not	
+scripts/check_mobile_layout.js	689	pass1-identshaped	Input.dispatchTouchEvent	not	
+scripts/check_mobile_layout.js	761	pass1-identshaped	Input.dispatchTouchEvent	not	
+scripts/check_name_isolation.js	131	pass1	no config produced	not	
+scripts/check_name_isolation.js	146	pass1	lost card	not	
+scripts/check_name_isolation.js	154	pass1	config differs	not	
+scripts/check_p2_return_restore_browser.js	29	pass3-low	corpus draw seed	not	
+scripts/check_p2_return_restore_browser.js	92	pass3-low-identshaped	ly-panel-review	not	
+scripts/check_p2_return_restore_browser.js	103	pass3-low-identshaped	ly-panel-review	not	
+scripts/check_p2_return_restore_browser.js	124	pass3-low-identshaped	mcp.codexmusica.com	not	
+scripts/check_p2_return_restore_browser.js	131	pass1	Local real transport unavailable	not	
+scripts/check_p2_return_restore_browser.js	275	pass1	Synthetic accounting-only controls; not browser or harness acceptance	not	
+scripts/check_p2_return_restore_browser.js	499	pass3-low-identshaped	codex-musica-library-drafts	not	
+scripts/check_p2_return_restore_browser.js	520	pass3-low-identshaped	ly-library-restore	not	
+scripts/check_p2_return_restore_browser.js	550	pass1	the share was not counted:	not	
+scripts/check_p2_return_restore_browser.js	694	pass1	after real review attempt	not	
+scripts/check_p2_return_restore_browser.js	694	pass1	without prior review	not	
+scripts/check_p2_return_restore_browser.js	727	pass1-identshaped	session:restored-original	not	
+scripts/check_p2_return_restore_browser.js	766	pass1	lost Return declaration	not	
+scripts/check_p2_return_restore_browser.js	774	pass1	lost Return declaration	not	
+scripts/check_p2_return_restore_browser.js	786	pass3-low-identshaped	ly-library-restore	not	
+scripts/check_p2_return_restore_browser.js	809	pass1	Library stale state hidden	not	
+scripts/check_p2_return_restore_browser.js	824	pass3-low-identshaped	ly-library-restore	not	
+scripts/check_p2_return_restore_browser.js	831	pass1	Library dropped saved review history	not	
+scripts/check_p2_return_restore_browser.js	835	pass3-low-identshaped	ly-library-restore	not	
+scripts/check_p2_return_restore_browser.js	841	pass1	no-op saved-session restore	not	
+scripts/check_p2_return_restore_browser.js	866	pass1-identshaped	session:original	not	
+scripts/check_p2_return_restore_browser.js	867	pass1-identshaped	session:restored-original	not	
+scripts/check_p2_return_restore_browser.js	868	pass1-identshaped	session:restored-divergent	not	
+scripts/check_p2_return_restore_browser.js	869	pass1-identshaped	library:original	not	
+scripts/check_p2_return_restore_browser.js	870	pass1-identshaped	library:restored-divergent	not	
+scripts/check_p2_return_restore_browser.js	890	pass1-identshaped	results.json	not	
+scripts/check_p2_return_restore_browser.js	900	pass1-identshaped	results.json	not	
+scripts/check_payload_budget.js	183	pass1-identshaped	add-path	not	
+scripts/check_payload_budget.js	189	pass1-identshaped	library-stub	not	
+scripts/check_payload_budget.js	190	pass1-identshaped	library-core	not	
+scripts/check_payload_budget.js	191	pass1-identshaped	library-reader	not	
+scripts/check_payload_budget.js	199	pass1-identshaped	library-compare	not	
+scripts/check_payload_budget.js	200	pass1-identshaped	library-inflate	not	
+scripts/check_payload_budget.js	201	pass1-identshaped	library-marks	not	
+scripts/check_payload_budget.js	202	pass1-identshaped	library-works	not	
+scripts/check_payload_budget.js	204	pass1-identshaped	library-readertools	not	
+scripts/check_payload_budget.js	213	pass1-identshaped	library-connection-bindings	not	
+scripts/check_payload_budget.js	216	pass1-identshaped	library-connection-views	not	
+scripts/check_payload_budget.js	259	pass1-identshaped	library-shelves-path	not	
+scripts/check_payload_budget.js	260	pass1-identshaped	library-growth	not	
+scripts/check_payload_budget.js	391	pass1-identshaped	add-path	not	
+scripts/check_payload_budget.js	416	pass1-identshaped	library-stub	not	
+scripts/check_payload_budget.js	430	pass1	a Library page whose stub names no chunk (an embedded build?)	not	
+scripts/check_payload_budget.js	435	pass1	chunk) is absent	not	
+scripts/check_payload_budget.js	452	pass1-identshaped	library-shelves-path	not	
+scripts/check_payload_budget.js	464	pass1-identshaped	library-growth	not	
+scripts/check_prefaces.js	91	pass1-identshaped	dup-token	not	
+scripts/check_prefaces.js	106	pass1-identshaped	dup-id	not	
+scripts/check_prefaces.js	120	pass1-identshaped	dup-id	not	
+scripts/check_prefaces.js	120	pass1-identshaped	dup-token	not	
+scripts/check_prose_retry.js	15	pass1	Starter description	not	
+scripts/check_prose_retry.js	80	pass1	missing description	not	
+scripts/check_prototype_detail_panels.js	15	pass3-low-identshaped	import.meta.url	not	
+scripts/check_prototype_detail_panels.js	82	pass1	Photo load failed.	not	
+scripts/check_prototype_detail_panels.js	92	pass1	Metadata load failed.	not	
+scripts/check_prototype_detail_panels.js	199	pass1-identshaped	entry.abort?.abort();	not	
+scripts/check_prototype_detail_panels.js	199	pass1	missing cancellation	not	
+scripts/check_prototype_detail_panels.js	200	pass1	missing host close capability	not	
+scripts/check_prototype_detail_panels.js	201	pass1	mounted abort ignored	not	
+scripts/check_prototype_detail_panels.js	202	pass3-low	for (const entry	not	
+scripts/check_prototype_detail_panels.js	202	pass1	route leaves sheet	not	
+scripts/check_prototype_engine.js	171	pass1	vs production	not	
+scripts/check_prototype_engine.js	413	pass1	configured grouped	not	
+scripts/check_prototype_engine.js	419	pass1	configured loose	not	
+scripts/check_prototype_engine.js	428	pass1	undo again	not	
+scripts/check_prototype_engine.js	433	pass1	undo past the configured adds	not	
+scripts/check_prototype_engine.js	435	pass1	redo the configured grouped add	not	
+scripts/check_prototype_engine.js	437	pass1	redo the configured loose add	not	
+scripts/check_prototype_engine.js	457	pass3-low-identshaped	data-nav-cp	not	
+scripts/check_prototype_engine.js	633	pass1	e,s,a	not	
+scripts/check_prototype_engine.js	659	pass1	q,n,x	not	
+scripts/check_prototype_engine.js	667	pass1	a,b,n	not	
+scripts/check_prototype_engine.js	671	pass1	a,b,n	not	
+scripts/check_prototype_inspector.js	95	pass3-low	Close instrument preview	not	
+scripts/check_prototype_inspector.js	183	pass3-low-identshaped	trail.push(id);	not	
+scripts/check_prototype_inspector.js	184	pass1-identshaped	selection.set(null);	not	
+scripts/check_prototype_instrument_data.js	135	pass1-identshaped	not-an-id	not	
+scripts/check_prototype_instrument_data.js	150	pass1	similar order	not	
+scripts/check_prototype_instrument_data.js	155	pass1	missing neighbour	not	
+scripts/check_prototype_instrument_data.js	159	pass1	property drift	not	
+scripts/check_prototype_instrument_data.js	160	pass1	rank drift	not	
+scripts/check_prototype_isolation.js	97	pass1-identshaped	storage-failure	not	
+scripts/check_prototype_isolation.js	106	pass3-low-identshaped	codex-workbench-recovery	not	
+scripts/check_prototype_isolation.js	107	pass1-identshaped	codex-layout:recipe-dock	not	
+scripts/check_prototype_isolation.js	111	pass1-identshaped	codex-musica-library-handshake:probe	not	
+scripts/check_prototype_isolation.js	116	pass1-identshaped	cm-library-reader	not	
+scripts/check_prototype_isolation.js	123	pass3-low-identshaped	codex-musica-library-drafts	not	
+scripts/check_prototype_isolation.js	184	pass1	is a scenario but not .cjs or .mjs	not	
+scripts/check_prototype_isolation.js	192	pass3-low	does not parse (	not	
+scripts/check_prototype_isolation.js	294	pass1	or one of the shell’s data files	not	
+scripts/check_prototype_isolation.js	332	pass1	loads feature code (	not	
+scripts/check_prototype_isolation.js	342	pass1	adds a listener to window or document; listeners go on the lane’s host	not	
+scripts/check_prototype_isolation.js	344	pass1	calls a bare addEventListener (the window’s); listeners go on the lane’s host	not	
+scripts/check_prototype_isolation.js	368	pass1	document.addEventListener('keydown', f);	not	
+scripts/check_prototype_isolation.js	370	pass1	addEventListener('resize', f);	not	
+scripts/check_prototype_isolation.js	470	pass1-identshaped	import(href)	not	
+scripts/check_prototype_isolation.js	493	pass1-identshaped	import(href)	not	
+scripts/check_prototype_isolation.js	582	pass1-identshaped	workflows.json	not	
+scripts/check_prototype_isolation.js	624	pass1-identshaped	storage.clear	not	
+scripts/check_prototype_isolation.js	629	pass1-identshaped	storage.key	not	
+scripts/check_prototype_isolation.js	645	pass1-identshaped	caches.open	not	
+scripts/check_prototype_isolation.js	652	pass1-identshaped	cookie.get	not	
+scripts/check_prototype_isolation.js	656	pass1-identshaped	cookie.set	not	
+scripts/check_prototype_isolation.js	662	pass1-identshaped	serviceWorker.register	not	
+scripts/check_prototype_isolation.js	777	pass1	connector path	not	
+scripts/check_prototype_isolation.js	1050	pass1-identshaped	no-such-state	not	
+scripts/check_prototype_lanes.js	237	pass3-low-identshaped	head.json.gz	not	
+scripts/check_prototype_lanes.js	244	pass3-low	Play first reading	not	
+scripts/check_prototype_lanes.js	300	pass3-low	Read this work	not	
+scripts/check_prototype_lanes.js	306	pass3-low	Select readable units	not	
+scripts/check_prototype_lanes.js	401	pass1-identshaped	codex-prototype:host-lyrics-draft	not	
+scripts/check_prototype_lanes.js	440	pass1	unsaved words	typed	filler song text filled into the lyrics editor textarea
+scripts/check_prototype_lanes.js	460	pass3-low	Inspect all recorded availability	not	
+scripts/check_prototype_lanes.js	470	pass3-low	Inspect all recorded availability	not	
+scripts/check_prototype_lanes.js	540	pass3-low-identshaped	geo-meta.json	not	
+scripts/check_prototype_lanes.js	541	pass3-low-identshaped	no-fixed-origin.json	not	
+scripts/check_prototype_lanes.js	582	pass3-low	No fixed origin; this tradition remains available to browse.	not	
+scripts/check_prototype_lanes.js	629	pass3-low-identshaped	tree-nodes.json	not	
+scripts/check_prototype_lanes.js	641	pass3-low	No genre is open.	not	
+scripts/check_prototype_lanes.js	673	pass3-low	This genre isn’t in the catalog’s data. Reload to see the current catalog.	not	
+scripts/check_prototype_lanes.js	677	pass3-low	No genre is open.	not	
+scripts/check_prototype_lanes.js	721	pass1	instruments in Your recipe.	not	
+scripts/check_prototype_manifest.js	76	pass3-low-identshaped	library-native-design.md	not	
+scripts/check_prototype_manifest.js	137	pass1	rows declarations (lines	not	
+scripts/check_prototype_preview_registration.js	122	pass1	output uses wrong view	not	
+scripts/check_prototype_preview_registration.js	123	pass1	output: ending(signal, recipe.preview.output)	not	
+scripts/check_prototype_preview_registration.js	124	pass1	output: ending(signal, recipe)	not	
+scripts/check_prototype_preview_registration.js	127	pass1	output listener leaks	not	
+scripts/check_prototype_preview_registration.js	128	pass1	output: ending(signal, recipe.preview.output)	not	
+scripts/check_prototype_preview_registration.js	129	pass1	output: recipe.preview.output	not	
+scripts/check_prototype_preview_registration.js	132	pass1	actions listener leaks	not	
+scripts/check_prototype_preview_registration.js	136	pass1	wrong command port	not	
+scripts/check_prototype_preview_registration.js	137	pass1-identshaped	recipe.start();	not	
+scripts/check_prototype_preview_registration.js	138	pass1	failed store admitted	not	
+scripts/check_prototype_tabs.js	57	pass1	Load failed.	not	
+scripts/check_prototype_tabs.js	272	pass1	missing ARIA selection	not	
+scripts/check_prototype_tabs.js	273	pass1-identshaped	host.unmount();	not	
+scripts/check_prototype_tabs.js	273	pass1	missing disposal	not	
+scripts/check_publish_guard.js	66	pass1-identshaped	update-ref	not	
+scripts/check_publish_guard.js	67	pass1-identshaped	update-ref	not	
+scripts/check_publish_guard.js	116	pass1	merge a newer PR	not	
+scripts/check_publish_guard.js	130	pass1	discovery regenerated	not	
+scripts/check_publish_guard.js	158	pass1	merge a newer PR that changes the catalog	not	
+scripts/check_publish_guard.js	172	pass1	landing page edited on main	not	
+scripts/check_publish_guard.js	173	pass1	edit the landing page	not	
+scripts/check_publish_guard.js	208	pass1-identshaped	sync-pages.yml	not	
+scripts/check_publish_guard.js	234	pass1	git checkout -B main	not	
+scripts/check_reader_connections_mode.js	87	pass1-identshaped	acceptance-	not	
+scripts/check_reader_connections_mode.js	223	pass1	reading text and a narrow rail before entry	not	
+scripts/check_reader_connections_mode.js	228	pass1	offered on the Sound lens, not pressed	not	
+scripts/check_reader_connections_mode.js	229	pass1	entered from the open sheet (inert outside it)	not	
+scripts/check_reader_connections_mode.js	232	pass3-low	Connections, full width	not	
+scripts/check_reader_connections_mode.js	235	pass1	entering: the mode is on and the reading text is hidden	not	
+scripts/check_reader_connections_mode.js	241	pass1	entering: focus on Back to reading, and it is said	not	
+scripts/check_reader_connections_mode.js	251	pass1	entering: no horizontal overflow	not	
+scripts/check_reader_connections_mode.js	268	pass1	Back leaves the mode, focus on Connections	not	
+scripts/check_reader_connections_mode.js	275	pass1	Forward re-enters the mode	not	
+scripts/check_reader_connections_mode.js	281	pass1	Esc on Back to reading leaves the mode, focus on Connections	not	
+scripts/check_reader_connections_mode.js	292	pass1	Back to reading leaves the mode, focus on Connections	not	
+scripts/check_reader_connections_mode.js	297	pass1	at phone width it returns to the sheet it was entered from	not	
+scripts/check_reader_connections_mode.js	302	pass1	closing that sheet returns focus to Inspect	not	
+scripts/check_reader_connections_mode.js	314	pass1	a lens change leaves the mode	not	
+scripts/check_reader_connections_mode.js	323	pass3-low	all pages loaded	not	
+scripts/check_reader_connections_mode.js	337	pass1	a views selection is in the address before entry	not	
+scripts/check_reader_connections_mode.js	343	pass1	entering keeps the same analysis root and sends no computation	not	
+scripts/check_reader_connections_mode.js	348	pass1	entering keeps cv and sel	not	
+scripts/check_reader_connections_mode.js	364	pass1	restores the expected fragment mode	not	
+scripts/check_reader_connections_mode.js	369	pass1	keeps the same analysis root, connection slot and bindings mount	not	
+scripts/check_reader_connections_mode.js	374	pass1	sends no new computation	not	
+scripts/check_reader_connections_mode.js	379	pass1	keeps cv and sel	not	
+scripts/check_reader_connections_mode.js	388	pass1	leaving keeps the same root, no computation, cv and sel	not	
+scripts/check_reader_connections_mode.js	404	pass1	a line is selected before entry	not	
+scripts/check_reader_connections_mode.js	415	pass1	Esc clears the line selection first and stays in the mode, focus visible	not	
+scripts/check_reader_connections_mode.js	422	pass1	the next Esc leaves the mode	not	
+scripts/check_runtime_minify.js	34	pass1	runtime: test	not	
+scripts/check_runtime_minify.js	43	pass1	data: test	not	
+scripts/check_runtime_minify.js	46	pass1	runtime: test	not	
+scripts/check_runtime_minify.js	80	pass1-identshaped	JSON.stringify(registeredFactories.reader())	not	
+scripts/check_runtime_minify.js	85	pass1	runtime: library chunk: fixture	not	
+scripts/check_signature_tokens.js	133	pass1	does not evaluate:	not	
+scripts/check_signature_tokens.js	152	pass1	does not decode:	not	
+scripts/check_signature_tokens.js	319	pass1	but no longer on the tradition (drop the ruling)	not	
+scripts/check_signature_tokens.js	343	pass1	signature key(s) name no tradition and reach no card:	not	
+scripts/check_slot_picks.js	44	pass1	seedFromTradition returned null	not	
+scripts/check_ui_foundation.js	324	pass1	A. before first paint	not	
+scripts/check_ui_foundation.js	346	pass1	the app header	not	
+scripts/check_ui_foundation.js	347	pass1	the atlas header	not	
+scripts/check_ui_foundation.js	373	pass1	J (empty).	not	
+scripts/check_ui_foundation.js	385	pass1	K. the Library route.	not	
+scripts/check_ui_foundation.js	427	pass1	B. the setting.	not	
+scripts/check_ui_foundation.js	441	pass1	E. one workspace across routes.	not	
+scripts/check_ui_foundation.js	445	pass1-identshaped	same-node	not	
+scripts/check_ui_foundation.js	453	pass1	Gate session	not	
+scripts/check_ui_foundation.js	472	pass1-identshaped	same-node	not	
+scripts/check_ui_foundation.js	476	pass3-low-identshaped	ws-name-display	not	
+scripts/check_ui_foundation.js	488	pass1	The Map reaches the full editor from its dock.	not	
+scripts/check_ui_foundation.js	509	pass1	D. neutral dark surfaces	not	
+scripts/check_ui_foundation.js	568	pass1	H. Escape: the menu first	not	
+scripts/check_ui_foundation.js	594	pass1	H. Back and Forward	not	
+scripts/check_ui_foundation.js	644	pass1	F. reload:	not	
+scripts/check_ui_foundation.js	682	pass1	F. Undo and Redo	not	
+scripts/check_ui_foundation.js	701	pass1	G. another tab	not	
+scripts/check_ui_foundation.js	704	pass1-identshaped	gate-other-tab	not	
+scripts/check_ui_foundation.js	762	pass1	G. a refused write	not	
+scripts/check_ui_foundation.js	769	pass1	Refused write	not	
+scripts/check_ui_foundation.js	783	pass1	J. no results	not	
+scripts/check_ui_foundation.js	785	pass3-low	zzzq no such genre	not	
+scripts/check_ui_foundation.js	802	pass1	M. Your recipe on the right	not	
+scripts/check_ui_foundation.js	866	pass3-low-identshaped	data-menu-toggle	not	
+scripts/check_ui_foundation.js	942	pass1	B. System follows	not	
+scripts/check_ui_foundation.js	985	pass1-identshaped	about:blank	not	
+scripts/check_ui_foundation.js	996	pass1	L. a toast action	not	
+scripts/check_ui_foundation.js	1048	pass1	N. A to Z	not	
+scripts/check_ui_foundation.js	1080	pass1	the selected genre lists no similar sounds	not	
+scripts/check_ui_foundation.js	1083	pass1	Similar sounds is not A to Z at equal distance:	not	
+scripts/check_ui_foundation.js	1095	pass1	All genres shows	not	
+scripts/check_ui_foundation.js	1095	pass1	rows, not the whole catalog	not	
+scripts/check_ui_foundation.js	1097	pass1	All genres is not A to Z:	not	
+scripts/check_ui_foundation.js	1100	pass1	All genres does not say it is A to Z	not	
+scripts/check_ui_foundation.js	1108	pass1	a Browse branch lists no genres	not	
+scripts/check_ui_foundation.js	1109	pass1	a Browse branch is not A to Z:	not	
+scripts/check_ui_foundation.js	1139	pass1	search results are not A to Z within a match tier:	not	
+scripts/check_ui_foundation.js	1155	pass1	a sound target lists no genres	not	
+scripts/check_ui_foundation.js	1158	pass1	sound-target results are not A to Z at equal distance:	not	
+scripts/check_ui_foundation.js	1169	pass1	All instruments shows	not	
+scripts/check_ui_foundation.js	1169	pass1	rows, not the whole catalogue	not	
+scripts/check_ui_foundation.js	1171	pass1	All instruments is not A to Z:	not	
+scripts/check_ui_foundation.js	1179	pass1	lists fewer than two instruments	not	
+scripts/check_ui_foundation.js	1180	pass1	is not A to Z:	not	
+scripts/check_ui_foundation.js	1185	pass1	offers fewer than two classes	not	
+scripts/check_ui_foundation.js	1188	pass1	are not A to Z:	not	
+scripts/check_ui_foundation.js	1216	pass1	instrument search is not A to Z within a match tier:	not	
+scripts/check_ui_foundation.js	1233	pass1	names fewer than two groups	not	
+scripts/check_ui_foundation.js	1233	pass1	the map key at	not	
+scripts/check_ui_foundation.js	1236	pass1	is not A to Z within a count:	not	
+scripts/check_ui_foundation.js	1236	pass1	the map key at	not	
+scripts/check_ui_foundation.js	1246	pass1	lists no region	not	
+scripts/check_ui_foundation.js	1249	pass1	is not A to Z within a count:	not	
+scripts/check_ui_foundation.js	1254	pass1	is not A to Z:	not	
+scripts/check_ui_foundation.js	1273	pass1	map search results are not A to Z:	not	
+scripts/check_ui_foundation.js	1279	pass1	O. photo lightbox	not	
+scripts/check_ui_foundation.js	1308	pass3-low-identshaped	cm-lightbox-open	not	
+scripts/check_ui_foundation.js	1506	pass1	O. photo lightbox on a phone	not	
+scripts/check_ui_foundation.js	1556	pass1	Q. Rows	not	
+scripts/check_ui_foundation.js	1591	pass1-identshaped	genre:A	not	
+scripts/check_ui_foundation.js	1692	pass3-low-identshaped	button:not(:disabled)	not	
+scripts/check_ui_foundation.js	1823	pass3-low-identshaped	cm-tile-menu	not	
+scripts/check_ui_foundation.js	1833	pass3-low	Add to recipe	not	
+scripts/check_ui_foundation.js	1833	pass3-low	Listen on YouTube	not	
+scripts/check_ui_foundation.js	1839	pass3-low-identshaped	cm-tile-menu	not	
+scripts/check_ui_foundation.js	1846	pass3-low-identshaped	cm-tile-menu	not	
+scripts/check_ui_foundation.js	1897	pass1	Named after the removal	not	
+scripts/check_ui_foundation.js	1946	pass1-identshaped	genre:Q	not	
+scripts/check_ui_foundation.js	1946	pass1-identshaped	genre:X	not	
+scripts/check_ui_foundation.js	2052	pass1	Q. Rows on a touch screen	not	
+scripts/check_ui_foundation.js	2104	pass3-low-identshaped	button:not(:disabled)	not	
+scripts/check_ui_foundation.js	2105	pass3-low-identshaped	is-more-end	not	
+scripts/check_ui_foundation.js	2115	pass1	P. nav glyphs	not	
+scripts/check_ui_foundation.js	2139	pass3-low-identshaped	data-nav-cp	not	
+scripts/check_ui_foundation.js	2220	pass1-identshaped	chain:mic	not	
+scripts/check_ui_foundation.js	2224	pass1	Microphone: Dynamic moving-coil	not	
+scripts/check_ui_foundation.js	2266	pass1-identshaped	test-only-effect	not	
+scripts/check_ui_foundation.js	2268	pass1-identshaped	test-only-effect	not	
+scripts/check_ui_foundation.js	2293	pass1	S. saved sessions and inspector focus	not	
+scripts/check_ui_foundation.js	2296	pass1	S. saved sessions and inspector focus (	not	
+scripts/check_ui_foundation.js	2461	pass1	K. a phone	not	
+scripts/check_ui_foundation.js	2502	pass1	uncaught page error:	not	
+scripts/check_workbench.js	37	pass3-low-identshaped	mcp.codexmusica.com	not	
+scripts/check_workbench.js	151	pass1-identshaped	history.state.libScroll	not	
+scripts/check_workbench.js	171	pass1-identshaped	window.fixture.parts.changed	not	
+scripts/check_workbench.js	183	pass3-low-identshaped	app.history.length	not	
+scripts/check_workbench.js	188	pass3-low-identshaped	app.cards.length	not	
+scripts/check_workbench.js	190	pass3-low-identshaped	app.cards.length	not	
+scripts/check_workbench.js	237	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	242	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	257	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	260	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	273	pass1-identshaped	app.cards.push(makeCard('voice'));pushHistory()	not	
+scripts/check_workbench.js	278	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	279	pass1-identshaped	JSON.stringify(app.history)	not	
+scripts/check_workbench.js	281	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	283	pass1-identshaped	JSON.stringify(app.history)	not	
+scripts/check_workbench.js	290	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	293	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	307	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	309	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	318	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	320	pass3-low-identshaped	musicalWorkspaceKey(app.cards)	not	
+scripts/check_workbench.js	326	pass1-identshaped	document.getElementById('chat-dock').parentElement.id	not	
+scripts/check_workbench.js	328	pass3-low-identshaped	chatState.task.domain	not	
+scripts/check_workbench.js	330	pass1-identshaped	document.getElementById('chat-dock').parentElement.id	not	
+scripts/check_workbench.js	357	pass1-identshaped	document.getElementById('chat-log').lastElementChild.textContent	not	
+scripts/check_workbench.js	373	pass1-identshaped	document.getElementById('chat-log').lastElementChild.textContent	not	
+scripts/check_workbench.js	384	pass1-identshaped	window.posts	not	
+scripts/check_workbench.js	386	pass1-identshaped	document.getElementById('chat-input').value	not	
+scripts/check_workbench.js	387	pass1-identshaped	document.activeElement?.id	not	
+scripts/check_workbench.js	388	pass1-identshaped	document.getElementById('chat-log').lastElementChild	not	
+scripts/check_workbench.js	400	pass1-identshaped	window.posts	not	
+scripts/check_workbench.js	416	pass1-identshaped	document.getElementById('chat-log').lastElementChild.textContent	not	
+scripts/check_workbench.js	428	pass1-identshaped	document.getElementById('chat-input').value	not	
+scripts/check_workbench.js	429	pass1-identshaped	document.getElementById('chat-log').lastElementChild.textContent	not	
+scripts/check_workbench.js	437	pass1-identshaped	window.posts	not	
+scripts/check_workbench.js	448	pass1-identshaped	document.getElementById('chat-input').value	not	
+scripts/check_workbench.js	449	pass1-identshaped	document.getElementById('chat-log').lastElementChild.textContent	not	
+scripts/check_workbench.js	464	pass1-identshaped	JSON.parse(window.records.get('codex:list')).length	not	
+scripts/check_workbench.js	469	pass1-identshaped	loadWS(window.savedKey)	not	
+scripts/check_workbench.js	480	pass1-identshaped	JSON.parse(sessionStorage.getItem('codex-workbench-recovery')).name	not	
+scripts/check_workbench.js	494	pass1	saveWS('Must not report saved')	not	
+scripts/check_workbench.js	495	pass1-identshaped	window.writes	not	
+scripts/check_workbench.js	513	pass3-low-identshaped	app.cards.length	not	
+scripts/check_workbench.js	594	pass1-identshaped	window.savedCopy	not	
+scripts/check_workbench.js	598	pass1-identshaped	window.exported	not	
+scripts/check_workbench.js	621	pass3-low-identshaped	compileRecipeStack(app.cards,	not	
+scripts/check_workbench.js	650	pass1	handleAction('duplicate', envCardOf(app.cards))	not	
+scripts/check_workbench.js	651	pass3-low-identshaped	JSON.stringify(app.cards)	not	
+scripts/check_workbench.js	692	pass1-identshaped	JSON.stringify(envCardOf(app.cards).envWritten)	not	
+scripts/check_workbench.js	698	pass3-low-identshaped	JSON.stringify(app.cards)	not	
+scripts/check_workbench.js	733	pass3-low-identshaped	JSON.stringify(app.cards)	not	
+scripts/check_workbench.js	763	pass3-low-identshaped	sessionStorage.getItem('codex-workbench-recovery')	not	
+scripts/check_workbench.js	769	pass1-identshaped	undo();renderAll();	not	
+scripts/check_workbench.js	771	pass3-low-identshaped	sessionStorage.getItem('codex-workbench-recovery')	not	
+scripts/check_workbench.js	777	pass1-identshaped	redo();renderAll();	not	
+scripts/check_workbench.js	815	pass3-low-identshaped	JSON.stringify(app.cards)	not	
+scripts/check_workbench.js	831	pass1	export and import	not	
+scripts/check_workbench.js	836	pass1	saveWS('Round trip')	not	
+scripts/check_workbench.js	838	pass1-identshaped	loadWS(window.savedKey)	not	
+scripts/check_workbench.js	839	pass1	save and open	not	
+scripts/check_workbench.js	840	pass1-identshaped	forkWS(window.savedKey)	not	
+scripts/check_workbench.js	846	pass1	fixture: the later step changed a record	not	
+scripts/check_workbench.js	847	pass1-identshaped	undo();renderAll();	not	
+scripts/check_workbench.js	849	pass1-identshaped	redo();undo();renderAll();	not	
+scripts/check_workbench.js	850	pass1	Redo then Undo	not	
+scripts/check_workbench.js	853	pass1	autosave and reload	not	
+scripts/check_workbench.js	868	pass3-low-identshaped	JSON.stringify(app.cards)	not	
+scripts/check_workbench.js	885	pass1-identshaped	app.cards.indexOf(envCardOf(app.cards))	not	
+scripts/check_workbench.js	918	pass3-low-identshaped	app.history.length	not	
+scripts/check_workbench.js	920	pass1-identshaped	envCardOf(app.cards).room	not	
+scripts/check_workbench.js	921	pass3-low-identshaped	app.history.length	not	
+scripts/check_workbench.js	937	pass1-identshaped	envCardOf(app.cards).room	not	
+scripts/check_workbench.js	952	pass1-identshaped	envCardOf(app.cards).room	not	
+scripts/check_workbench.js	1034	pass3-low-identshaped	app.history.length	not	
+scripts/check_workbench.js	1055	pass3-low-identshaped	app.history.length	not	
+scripts/check_workbench.js	1064	pass3-low-identshaped	app.history.length	not	
+scripts/check_workbench.js	1073	pass3-low-identshaped	app.history.length	not	
+scripts/check_workbench.js	1112	pass1-identshaped	envCardOf(app.cards).instrumentId	not	
+scripts/check_workbench.js	1433	pass1	handleAction('duplicate', envCardOf(app.cards))	not	
+scripts/check_workbench.js	1489	pass3-low-identshaped	JSON.stringify(app.cards)	not	
+scripts/check_workspace_ops.js	753	pass1-identshaped	process.stdout.write(JSON.stringify(w));	not	
+scripts/check_workspace_ops.js	762	pass1-identshaped	process.stdout.write(JSON.stringify(W.addInstrument(w,'harmonica')));	not	
+scripts/check_workspace_ops.js	868	pass1	null card	not	
+scripts/check_workspace_ops.js	869	pass1	bare card	not	
+scripts/check_workspace_ops.js	870	pass1	chain: null	not	
+scripts/check_workspace_ops.js	871	pass1	no chain key	not	
+scripts/check_workspace_ops.js	875	pass1	tuning: '' with room: null	not	
+scripts/check_workspace_ops.js	876	pass1	tuning set	not	
+scripts/check_workspace_ops.js	878	pass1	one single-stage id	not	
+scripts/check_workspace_ops.js	886	pass1	missing list	not	
+scripts/check_workspace_ops.js	891	pass1	environment only on a later card	not	
+scripts/check_workspace_ops.js	894	pass1	reordered, the first holder wins	not	
+scripts/lyrics_inspection_transport_fixture.mjs	23	pass1-identshaped	node:events	not	
+scripts/lyrics_inspection_transport_fixture.mjs	67	pass1-identshaped	offline-fixture	not	
+scripts/lyrics_inspection_transport_fixture.mjs	79	pass1-identshaped	lyrics-inspection-jobs-	not	
+scripts/lyrics_inspection_transport_fixture.mjs	111	pass1	Review done.	not	canned model reply in a fake fetch
+scripts/lyrics_inspection_transport_fixture.mjs	137	pass1	offline chat teardown failed	not	
+scripts/test_artifact_build_cache.js	10	pass1-identshaped	artifact-cache-test-	not	
+scripts/test_artifact_build_cache.js	21	pass3-low-identshaped	package-lock.json	not	
+scripts/test_artifact_build_cache.js	25	pass1	Library loader	not	
+scripts/test_artifact_build_cache.js	26	pass1	Library chunk source	not	
+scripts/test_artifact_build_cache.js	27	pass1	builder invocation	not	
+scripts/test_artifact_build_cache.js	30	pass1	documentation only	not	
+scripts/test_artifact_build_cache.js	34	pass3-low-identshaped	package-lock.json	not	
+scripts/test_artifact_build_cache.js	47	pass1	new untracked input	not	
+scripts/test_artifact_build_cache.js	58	pass1-identshaped	input.js	not	
+scripts/test_artifact_build_cache.js	67	pass1	moved during build	not	
+scripts/test_artifact_build_cache.js	96	pass1	core bytes	not	
+scripts/test_artifact_build_cache.js	98	pass1	reader bytes	not	
+scripts/test_artifact_build_cache.js	99	pass1	extra generated chunk	not	
+scripts/test_artifact_build_cache.js	111	pass1	core bytes	not	
+scripts/test_artifact_build_cache.js	114	pass1	reader bytes	not	
+scripts/test_artifact_build_cache.js	122	pass1	core bytes	not	
+scripts/test_artifact_build_cache.js	123	pass1-identshaped	generated-library	not	
+scripts/test_artifact_build_cache.js	128	pass1-identshaped	generated-library	not	
+scripts/test_atlas_controls.js	8	pass1-identshaped	node:test	not	
+scripts/test_atlas_controls.js	281	pass3-low	Choosing a genre group	not	
+scripts/test_atlas_controls.js	286	pass3-low	Choosing a collection	not	
+scripts/test_atlas_controls.js	291	pass3-low	Typing a search	not	
+scripts/test_atlas_tiles.js	7	pass1-identshaped	node:test	not	
+scripts/test_card_descriptor_semantics.js	6	pass1-identshaped	node:test	not	
+scripts/test_card_descriptor_semantics.js	25	pass1	minified parameter names	not	
+scripts/test_card_descriptor_semantics.js	26	pass1	shipped HTML	not	
+scripts/test_ci_node_test_groups.js	13	pass1-identshaped	ci-node-groups-	not	
+scripts/test_ci_node_test_groups.js	164	pass1	unlisted source cannot register	not	
+scripts/test_ci_node_test_groups.js	167	pass1	native test function is required	not	
+scripts/test_ci_node_test_groups.js	168	pass1	native after guard API is required	not	
+scripts/test_ci_node_test_groups.js	171	pass1	missing declaration prevents completion	not	
+scripts/test_ci_node_test_groups.js	176	pass1	incorrect declaration order is refused	not	
+scripts/test_ci_node_test_groups.js	180	pass1	duplicate declaration is refused	not	
+scripts/test_ci_node_test_groups.js	185	pass1	extra declaration is refused	not	
+scripts/test_ci_node_test_groups.js	190	pass1	completion cannot be repeated	not	
+scripts/test_ci_node_test_groups.js	196	pass1	declarations after completion are refused	not	
+scripts/test_ci_node_test_groups.js	202	pass1	native after hook refuses an omitted explicit completion	not	
+scripts/test_ci_node_test_groups.js	209	pass1	unsupported version	not	
+scripts/test_ci_node_test_groups.js	210	pass1	missing files	not	
+scripts/test_ci_node_test_groups.js	211	pass1	empty files	not	
+scripts/test_ci_node_test_groups.js	217	pass1	absolute source path	not	
+scripts/test_ci_node_test_groups.js	218	pass1	traversing source path	not	
+scripts/test_ci_node_test_groups.js	219	pass1	missing source path	not	
+scripts/test_ci_node_test_groups.js	220	pass1	invalid environment name	not	
+scripts/test_ci_node_test_groups.js	221	pass1	missing environment name	not	
+scripts/test_ci_node_test_groups.js	222	pass1	missing groups	not	
+scripts/test_ci_node_test_groups.js	223	pass1	empty groups	not	
+scripts/test_ci_node_test_groups.js	225	pass1	empty group name	not	
+scripts/test_ci_node_test_groups.js	226	pass1	group with no tests	not	
+scripts/test_ci_node_test_groups.js	227	pass1	missing tests	not	
+scripts/test_ci_node_test_groups.js	228	pass1	empty tests	not	
+scripts/test_ci_node_test_groups.js	229	pass1	duplicate test name	not	
+scripts/test_ci_node_test_groups.js	230	pass1	empty test name	not	
+scripts/test_ci_node_test_groups.js	231	pass1	missing test name	not	
+scripts/test_ci_node_test_groups.js	232	pass1	unknown test group	not	
+scripts/test_ci_node_test_groups.js	233	pass1	missing test group	not	
+scripts/test_ci_node_test_groups.js	243	pass1	malformed JSON is refused	not	
+scripts/test_ci_node_test_groups.js	245	pass1	missing registry is refused	not	
+scripts/test_ci_node_test_groups.js	248	pass1	missing registered source is refused	not	
+scripts/test_ci_node_test_groups.js	443	pass1	first case	not	
+scripts/test_ci_node_test_groups.js	443	pass1	native second	not	
+scripts/test_ci_node_test_groups.js	450	pass1	first-file selector cannot route to another valid file group	not	
+scripts/test_ci_node_test_groups.js	453	pass1	second-file selector cannot route to another valid file group	not	
+scripts/test_ci_node_test_groups.js	456	pass1	unknown source cannot fall back to either valid selected file	not	
+scripts/test_ci_node_test_groups.js	462	pass1	first source refuses another file declaration	not	
+scripts/test_ci_node_test_groups.js	466	pass1	second source refuses first-file order after a shared name	not	
+scripts/test_ci_sharding.js	39	pass1-identshaped	verify-shard	not	
+scripts/test_ci_sharding.js	42	pass1	suites evidence	not	
+scripts/test_ci_sharding.js	42	pass1-identshaped	suites-evidence	not	
+scripts/test_ci_sharding.js	61	pass1-identshaped	verify-shard	not	
+scripts/test_ci_sharding.js	103	pass1-identshaped	verify-shard	not	
+scripts/test_ci_sharding.js	104	pass1-identshaped	freshness-build	not	
+scripts/test_ci_sharding.js	105	pass1-identshaped	suites-evidence	not	
+scripts/test_ci_sharding.js	106	pass3-low-identshaped	revision-loop-result	not	
+scripts/test_ci_sharding.js	127	pass3-low-identshaped	revision-loop-result	not	
+scripts/test_ci_sharding.js	145	pass1-identshaped	lyrics-image-controls	not	
+scripts/test_ci_sharding.js	165	pass1-identshaped	freshness-build	not	
+scripts/test_ci_sharding.js	220	pass3-low-identshaped	artifact-build.json	not	
+scripts/test_ci_sharding.js	264	pass1-identshaped	artifact-cache	not	
+scripts/test_ci_sharding.js	276	pass1-identshaped	ci-fault-admission-	not	
+scripts/test_ci_sharding.js	277	pass1-identshaped	calls.jsonl	not	
+scripts/test_ci_sharding.js	279	pass1	extracted bytes	not	
+scripts/test_ci_sharding.js	325	pass1	npm run check:api	not	
+scripts/test_ci_sharding.js	326	pass1	npm run check:promises	not	
+scripts/test_ci_sharding.js	327	pass1	npm run check:doc-tools	not	
+scripts/test_ci_sharding.js	328	pass1	npm run check:prefaces	not	
+scripts/test_ci_sharding.js	329	pass1	npm run check:dead-tokens	not	
+scripts/test_ci_sharding.js	330	pass1	npm run check:names	not	
+scripts/test_ci_sharding.js	331	pass1	npm run check:publish	not	
+scripts/test_ci_sharding.js	332	pass1	npm run audit	not	
+scripts/test_ci_sharding.js	333	pass1	npm run build:html	not	
+scripts/test_ci_sharding.js	334	pass1	npm run reachability	not	
+scripts/test_ci_sharding.js	338	pass1-identshaped	verify-shard	not	
+scripts/test_ci_sharding.js	372	pass1-identshaped	suites-evidence	not	
+scripts/test_ci_sharding.js	374	pass1	suites evidence	not	
+scripts/test_ci_sharding.js	534	pass1-identshaped	suites-evidence	not	
+scripts/test_ci_sharding.js	538	pass1-identshaped	ci-evidence-receipts-	not	
+scripts/test_ci_sharding.js	539	pass1-identshaped	calls.jsonl	not	
+scripts/test_ci_sharding.js	540	pass1	import sys; print(sys.executable)	not	
+scripts/test_ci_sharding.js	566	pass1-identshaped	suites-evidence	not	
+scripts/test_ci_sharding.js	588	pass1-identshaped	suite-evidence-records	not	
+scripts/test_ci_sharding.js	592	pass1-identshaped	shard-	not	
+scripts/test_ci_sharding.js	668	pass1-identshaped	suites-evidence	not	
+scripts/test_ci_sharding.js	680	pass1-identshaped	suites-evidence	not	
+scripts/test_ci_sharding.js	714	pass1	for producer in SUITES EVIDENCE;	not	
+scripts/test_ci_sharding.js	723	pass1-identshaped	verify-shard	not	
+scripts/test_ci_sharding.js	724	pass1	npm run check:publish	not	
+scripts/test_cli_contract.js	9	pass1-identshaped	node:test	not	
+scripts/test_connection_adapter.js	2	pass1-identshaped	node:test	not	
+scripts/test_connection_adapter.js	271	pass1	new owner	not	
+scripts/test_connection_adapter.js	324	pass1	consonance of renamed things	not	renamed method name fixture
+scripts/test_connection_adapter.js	332	pass1	consonance of renamed things	not	renamed method name fixture
+scripts/test_connection_adapter.js	337	pass1-identshaped	schema:unmapped-family-fixture	not	
+scripts/test_connection_adapter.js	359	pass1-identshaped	schema:unmapped-singleton-fixture	not	
+scripts/test_connection_bindings.js	7	pass1-identshaped	node:test	not	
+scripts/test_connection_bindings.js	24	pass1-identshaped	schema:alliteration	not	
+scripts/test_connection_contracts.js	23	pass1-identshaped	node:test	not	
+scripts/test_connection_contracts.js	64	pass1-identshaped	contract-checks	not	
+scripts/test_connection_contracts.js	301	pass1	renamed figure	not	
+scripts/test_connection_contracts.js	302	pass1	perfect rhyme (renamed)	not	renamed method name fixture
+scripts/test_connection_contracts.js	310	pass1-identshaped	schema:contract-check-unknown	not	
+scripts/test_connection_contracts.js	395	pass1	Applicable readings (unavailable): not supplied	not	
+scripts/test_connection_contracts.js	440	pass1	inspector reading wording	not	
+scripts/test_connection_contracts.js	480	pass1	inspector reading wording	not	
+scripts/test_connection_families.js	9	pass1-identshaped	node:test	not	
+scripts/test_connection_interaction.js	6	pass1-identshaped	node:test	not	
+scripts/test_connection_interaction.js	18	pass1-identshaped	schema:alliteration	not	
+scripts/test_connection_interaction.js	29	pass1-identshaped	ev-stanza-rhyme	not	
+scripts/test_connection_interaction.js	50	pass1-identshaped	schema:chain	not	
+scripts/test_connection_interaction.js	54	pass1-identshaped	schema:chain	not	
+scripts/test_connection_interaction.js	61	pass1-identshaped	schema:chain	not	
+scripts/test_connection_interaction.js	77	pass1-identshaped	ev-stanza-rhyme	not	
+scripts/test_connection_interaction.js	90	pass1-identshaped	ev-stanza-rhyme	not	
+scripts/test_connection_interaction.js	94	pass1-identshaped	p:only-one	not	
+scripts/test_connection_interaction.js	109	pass1-identshaped	e-deleted	not	
+scripts/test_connection_interaction.js	114	pass1-identshaped	schema:retired	not	
+scripts/test_connection_interaction.js	118	pass1-identshaped	ev-old	not	
+scripts/test_connection_interaction.js	152	pass1	both members unstressed	not	
+scripts/test_connection_interaction.js	357	pass1	Selected pair hidden by current methods	not	
+scripts/test_connection_interaction.js	386	pass1-identshaped	sound:vowel	not	
+scripts/test_connection_interaction.js	389	pass1-identshaped	sound:vowel	not	
+scripts/test_connection_interaction.js	397	pass1-identshaped	sound:vowel	not	
+scripts/test_connection_reading_fixture.js	7	pass1-identshaped	node:test	not	
+scripts/test_connection_reading_fixture.js	176	pass1-identshaped	connection-reading-	not	
+scripts/test_connection_reading_fixture.js	178	pass1-identshaped	captures.json	not	
+scripts/test_connection_reading_ui.js	3	pass1-identshaped	node:test	not	
+scripts/test_connection_reading_ui.js	66	pass3-low	Whole-word witness	not	
+scripts/test_connection_reading_ui.js	100	pass3-low	Whole-word witness	not	
+scripts/test_connection_reading_ui.js	165	pass3-low	Whole-word witness	not	
+scripts/test_connection_reading_ui.js	220	pass3-low	Whole-word witness	not	
+scripts/test_connection_reading_ui.js	352	pass1-identshaped	pending-witness	not	
+scripts/test_connection_reading_ui.js	353	pass1-identshaped	pending-outcomes	not	
+scripts/test_connection_reading_ui.js	354	pass1-identshaped	pending-base	not	
+scripts/test_connection_views.js	5	pass1-identshaped	node:test	not	
+scripts/test_connection_views.js	75	pass1-identshaped	future:interior	not	
+scripts/test_connection_views.js	81	pass1-identshaped	future:sound	not	
+scripts/test_connection_views.js	84	pass1	Sound layer not implemented	not	
+scripts/test_connection_views.js	94	pass1	Authored illustrative witness only	not	
+scripts/test_connection_views.js	95	pass1	illustrative compatible-reading witness	not	
+scripts/test_connection_views.js	164	pass1-identshaped	input:disabled	not	
+scripts/test_connection_views.js	172	pass1	table button	not	
+scripts/test_connection_views.js	174	pass1	table button	not	
+scripts/test_connection_views.js	179	pass1	table button	not	
+scripts/test_connection_views.js	185	pass1	select option	not	
+scripts/test_connection_views.js	238	pass1-identshaped	schema:directed	not	
+scripts/test_connection_views.js	256	pass1	table button	not	
+scripts/test_connection_views.js	472	pass1	table button	not	
+scripts/test_connection_views.js	503	pass1	table .cv-selected	not	
+scripts/test_connection_views.js	556	pass1	declared display filter	not	
+scripts/test_connection_views.js	588	pass3-low-identshaped	lib-mk-focus	not	
+scripts/test_connection_views.js	699	pass1-identshaped	svg.cv-poem	not	
+scripts/test_connection_views.js	708	pass1-identshaped	svg.cv-poem	not	
+scripts/test_connection_views.js	719	pass1-identshaped	poem-measured.png	not	
+scripts/test_connection_views.js	983	pass1-identshaped	directed-fixture	not	
+scripts/test_connection_views.js	1049	pass1-identshaped	directed-fixture	not	
+scripts/test_counts_toggle.js	5	pass1-identshaped	node:test	not	
+scripts/test_counts_toggle.js	224	pass1	Holds shown:	not	
+scripts/test_counts_toggle.js	278	pass1-identshaped	duplicate-for-count	not	
+scripts/test_counts_toggle.js	284	pass1-identshaped	unlisted-token	not	
+scripts/test_counts_toggle.js	349	pass1-identshaped	different-source	not	
+scripts/test_counts_toggle.js	385	pass1-identshaped	browser-counts	not	
+scripts/test_counts_toggle.js	437	pass3-low	not hold (whole-method listed pairs, summed over checked methods)	not	
+scripts/test_counts_toggle.js	467	pass1-identshaped	reverse-binding	not	
+scripts/test_counts_toggle.js	476	pass1-identshaped	clashing-binding	not	
+scripts/test_counts_toggle.js	511	pass1-identshaped	another-span-same-token-pair	not	
+scripts/test_counts_toggle.js	518	pass1-identshaped	true-after-clash	not	
+scripts/test_counts_toggle.js	558	pass1-identshaped	multi-token-native	not	
+scripts/test_counts_toggle.js	562	pass1-identshaped	native-figure	not	
+scripts/test_counts_toggle.js	595	pass1-identshaped	missing-extra-occurrence	not	
+scripts/test_counts_toggle.js	596	pass1-identshaped	unloaded-occurrence	not	
+scripts/test_draw_capacity_filler.py	79	pass3-low	filler: passed over	not	
+scripts/test_library_chunk_generations.js	7	pass1-identshaped	node:test	not	
+scripts/test_library_chunk_generations.js	13	pass1-identshaped	chunk-gen-	not	
+scripts/test_library_chunk_generations.js	22	pass1-identshaped	core.aaaaaaaaaa.js	not	
+scripts/test_library_chunk_generations.js	22	pass1-identshaped	reader.bbbbbbbbbb.js	not	
+scripts/test_library_chunk_generations.js	23	pass1-identshaped	core.cccccccccc.js	not	
+scripts/test_library_chunk_generations.js	23	pass1-identshaped	reader.bbbbbbbbbb.js	not	
+scripts/test_library_chunk_generations.js	37	pass1-identshaped	core.aaaaaaaaaa.js	not	
+scripts/test_library_chunk_generations.js	37	pass1-identshaped	reader.bbbbbbbbbb.js	not	
+scripts/test_library_chunk_generations.js	67	pass1-identshaped	core.aaaaaaaaaa.js	not	
+scripts/test_library_chunk_generations.js	114	pass1-identshaped	added.dddddddddd.js	not	
+scripts/test_library_chunk_generations.js	114	pass1	new chunk	not	
+scripts/test_library_chunk_generations.js	115	pass1-identshaped	core.aaaaaaaaaa.js	not	
+scripts/test_library_chunk_generations.js	116	pass1-identshaped	reader.bbbbbbbbbb.js	not	
+scripts/test_library_chunk_generations.js	119	pass1-identshaped	core.aaaaaaaaaa.js	not	
+scripts/test_library_chunk_generations.js	134	pass1	changed bytes	not	
+scripts/test_library_chunk_generations.js	134	pass1-identshaped	core.aaaaaaaaaa.js	not	
+scripts/test_library_chunk_generations.js	165	pass1-identshaped	reader.bbbbbbbbbb.js	not	
+scripts/test_library_compare.js	4	pass1-identshaped	node:test	not	
+scripts/test_library_declarations.js	18	pass1-identshaped	node:test	not	
+scripts/test_library_declarations.js	119	pass1-identshaped	interpretation:unit:rev	not	
+scripts/test_library_declarations.js	225	pass3-low	under the earlier word cut	not	
+scripts/test_library_declarations.js	226	pass3-low	under the current one	not	
+scripts/test_library_declarations.js	357	pass1	the original rows are kept beside	not	
+scripts/test_library_declarations.js	444	pass1-identshaped	interpretation:unit:rev	not	
+scripts/test_library_declarations.js	475	pass3-low	under the earlier word cut	not	
+scripts/test_library_declarations.js	476	pass3-low	under the current one	not	
+scripts/test_library_import.js	2	pass1-identshaped	node:test	not	
+scripts/test_library_import.js	26	pass1-identshaped	handoff:one	not	
+scripts/test_library_import.js	35	pass1-identshaped	snapshot:one	not	
+scripts/test_library_import.js	36	pass1-identshaped	unit:one	not	
+scripts/test_library_import.js	37	pass1-identshaped	work:one	not	
+scripts/test_library_import.js	38	pass1-identshaped	edition:one	not	
+scripts/test_library_import.js	39	pass1-identshaped	revision:one	not	
+scripts/test_library_import.js	40	pass1	First notice	not	
+scripts/test_library_import.js	40	pass1	Second notice	not	
+scripts/test_library_import.js	51	pass1-identshaped	draft:previous	not	
+scripts/test_library_import.js	53	pass1	Retain this	not	lyric brief metadata, not song text
+scripts/test_library_import.js	55	pass1-identshaped	private-previous-run	not	
+scripts/test_library_import.js	56	pass1-identshaped	pending-request	not	
+scripts/test_library_import.js	151	pass1	One two three four five six seven eight nine ten eleven twelve thirteen	not	number words placeholder
+scripts/test_library_import.js	188	pass1-identshaped	draft:other	not	
+scripts/test_library_import.js	250	pass3-low	A different song	typed	stand-in draft song text in an import payload
+scripts/test_library_import.js	288	pass1-identshaped	draft:file	not	
+scripts/test_library_import.js	288	pass1-identshaped	handoff:file	not	
+scripts/test_library_import.js	289	pass1-identshaped	draft:reader	not	
+scripts/test_library_import.js	289	pass1-identshaped	handoff:reader	not	
+scripts/test_library_import.js	365	pass1-identshaped	chatgpt.site	not	
+scripts/test_library_import.js	382	pass3-low	function musicalWorkspaceKey(cards)	not	
+scripts/test_library_import.js	391	pass1	Mandatory attribution	not	rights notice fixture text
+scripts/test_library_import.js	432	pass1	A new writing brief	not	
+scripts/test_library_import.js	433	pass1	A retained note	not	
+scripts/test_library_import.js	465	pass1	Old conversation	not	
+scripts/test_library_import.js	473	pass1-identshaped	private-run	not	
+scripts/test_library_import.js	474	pass1-identshaped	private-request	not	
+scripts/test_library_import.js	492	pass1-identshaped	recipe-card-unchanged	not	
+scripts/test_library_import.js	496	pass1	Existing brief	not	brief metadata, not song text
+scripts/test_library_import.js	504	pass1-identshaped	fixture-chat	not	
+scripts/test_library_import.js	575	pass1-identshaped	JSON.stringify(lyDeclarationsOf(lyParse(lyDraft().value)))	not	
+scripts/test_library_import_browser.js	5	pass1-identshaped	node:test	not	
+scripts/test_library_import_browser.js	53	pass1-identshaped	handoff:browser	not	
+scripts/test_library_import_browser.js	54	pass1-identshaped	draft:browser	not	
+scripts/test_library_import_browser.js	62	pass1-identshaped	snapshot:browser	not	
+scripts/test_library_import_browser.js	63	pass1-identshaped	unit:browser	not	
+scripts/test_library_import_browser.js	64	pass1-identshaped	work:browser	not	
+scripts/test_library_import_browser.js	65	pass1-identshaped	edition:browser	not	
+scripts/test_library_import_browser.js	66	pass1-identshaped	revision:browser	not	
+scripts/test_library_import_browser.js	67	pass1	Mandatory source credit	not	
+scripts/test_library_import_browser.js	86	pass1-identshaped	draft:old	not	
+scripts/test_library_import_browser.js	122	pass1-identshaped	draft:fault	not	
+scripts/test_library_import_browser.js	122	pass1-identshaped	handoff:fault	not	
+scripts/test_library_import_browser.js	133	pass1	Must roll back this replacement	typed	stand-in draft text written as the lyrics replacement
+scripts/test_library_import_browser.js	143	pass1-identshaped	draft:browser	not	
+scripts/test_library_import_shipped.js	19	pass1-identshaped	codex-musica-library-shipped-	not	
+scripts/test_library_import_shipped.js	51	pass1	No fixture asset	not	
+scripts/test_library_import_shipped.js	80	pass1	Existing private brief	not	
+scripts/test_library_import_shipped.js	84	pass1-identshaped	draft:existing-shipped	not	
+scripts/test_library_import_shipped.js	92	pass1-identshaped	private-existing-continuation	not	
+scripts/test_library_import_shipped.js	93	pass1-identshaped	private-existing-request	not	
+scripts/test_library_import_shipped.js	108	pass1	Keep every older line	typed	filler song line in the lyrics editor and final lines
+scripts/test_library_import_shipped.js	117	pass1-identshaped	handoff:shipped	not	
+scripts/test_library_import_shipped.js	118	pass1-identshaped	draft:shipped	not	
+scripts/test_library_import_shipped.js	126	pass1-identshaped	snapshot:shipped	not	
+scripts/test_library_import_shipped.js	127	pass1-identshaped	unit:shipped	not	
+scripts/test_library_import_shipped.js	128	pass1-identshaped	work:shipped	not	
+scripts/test_library_import_shipped.js	129	pass1-identshaped	edition:shipped	not	
+scripts/test_library_import_shipped.js	130	pass1-identshaped	revision:shipped	not	
+scripts/test_library_import_shipped.js	135	pass1-identshaped	line:one	not	
+scripts/test_library_import_shipped.js	159	pass3-low-identshaped	ly-library-source	not	
+scripts/test_library_import_shipped.js	168	pass1-identshaped	draft:existing-shipped	not	
+scripts/test_library_load_measurement.py	23	pass1	verified response	not	
+scripts/test_library_load_measurement.py	26	pass3-low-identshaped	library-load-sampler	not	
+scripts/test_library_load_measurement.py	37	pass3-low-identshaped	library-load-sampler	not	
+scripts/test_library_load_measurement.py	44	pass1	missing cgroup	not	
+scripts/test_library_loading_status.js	1	pass1-identshaped	node:test	not	
+scripts/test_library_loading_status.js	79	pass1	A newer status	not	
+scripts/test_library_marks.js	6	pass1-identshaped	node:test	not	
+scripts/test_library_marks.js	26	pass3-low	not yet computed	not	
+scripts/test_library_marks.js	28	pass3-low	does not hold	not	
+scripts/test_library_marks.js	29	pass3-low	outside this method’s locus	not	
+scripts/test_library_marks.js	79	pass3-low-identshaped	lib-mk-fam-	not	
+scripts/test_library_marks.js	89	pass3-low-identshaped	lib-mk-fam-	not	
+scripts/test_library_marks.js	121	pass3-low-identshaped	path.lib-mk-head	not	
+scripts/test_library_marks.js	157	pass3-low-identshaped	lib-mk-style	not	
+scripts/test_library_marks.js	175	pass3-low-identshaped	path.lib-mk-head	not	
+scripts/test_library_marks.js	227	pass3-low-identshaped	lib-mk-style	not	
+scripts/test_library_marks.js	254	pass3-low-identshaped	lib-mk-style	not	
+scripts/test_library_marks.js	261	pass3-low-identshaped	lib-mk-style	not	
+scripts/test_library_marks.js	274	pass3-low-identshaped	lib-mk-style	not	
+scripts/test_library_reader_provenance.js	2	pass1-identshaped	node:test	not	
+scripts/test_library_reader_provenance.js	65	pass1-identshaped	fixture.txt	not	
+scripts/test_library_reader_provenance.js	69	pass1-identshaped	work:fixture	not	
+scripts/test_library_reader_provenance.js	70	pass1-identshaped	edition:fixture	not	
+scripts/test_library_reader_provenance.js	87	pass1-identshaped	collection:fixture	not	
+scripts/test_library_works_debounce.js	2	pass1-identshaped	node:test	not	
+scripts/test_lyric_continuations.py	37	pass1	new protocol	not	
+scripts/test_lyric_continuations.py	106	pass1	REFUSED: a required resource is missing	not	
+scripts/test_lyric_continuations.py	166	pass1	REFUSED: a required resource is missing	not	
+scripts/test_lyric_continuations.py	212	pass1-identshaped	a.stdout	not	
+scripts/test_lyric_continuations.py	212	pass1-identshaped	b.stdout	not	
+scripts/test_lyric_continuations.py	216	pass1	changed finding	not	
+scripts/test_lyric_continuations.py	273	pass1	a pending question	not	
+scripts/test_lyric_continuations.py	280	pass1	different data	not	
+scripts/test_lyric_tokens.js	10	pass1-identshaped	node:test	not	
+scripts/test_lyrics_async.js	2	pass1-identshaped	node:test	not	
+scripts/test_lyrics_capacity.py	198	pass3-low	measurements are invalid	not	
+scripts/test_lyrics_capacity.py	207	pass3-low	duplicate heavy lyric processes	not	
+scripts/test_lyrics_capacity.py	220	pass3-low-identshaped	queue-request.json	not	
+scripts/test_lyrics_capacity.py	225	pass3-low-identshaped	queue-pressure.json	not	
+scripts/test_lyrics_capacity.py	233	pass3-low-identshaped	queue-pressure.json	not	
+scripts/test_lyrics_capacity.py	248	pass3-low-identshaped	queue-pressure.json	not	
+scripts/test_lyrics_capacity.py	253	pass3-low-identshaped	queue-pressure.json	not	
+scripts/test_lyrics_capacity.py	262	pass3-low-identshaped	queue-pressure.json	not	
+scripts/test_lyrics_capacity.py	390	pass1	resident server died	not	
+scripts/test_lyrics_capacity.py	436	pass3-low	write the line	not	pending prompt text, not a lyric line
+scripts/test_lyrics_capacity.py	559	pass1	import json	not	
+scripts/test_lyrics_capacity.py	654	pass1	file only (shmem missing)	not	
+scripts/test_lyrics_capacity.py	655	pass1	shmem only (file missing)	not	
+scripts/test_lyrics_capacity.py	682	pass1-identshaped	current-minus-reclaimable-file	not	
+scripts/test_lyrics_capacity.py	852	pass3-low-identshaped	node-memory.json	not	
+scripts/test_lyrics_capacity.py	875	pass1-identshaped	builtins.print	not	
+scripts/test_lyrics_capacity.py	894	pass1	no server pid	not	
+scripts/test_lyrics_capacity.py	895	pass1	another process	not	
+scripts/test_lyrics_capacity.py	897	pass1	zero rss	not	
+scripts/test_lyrics_capacity.py	898	pass1	a field missing	not	
+scripts/test_lyrics_capacity.py	899	pass1	a field not an integer	not	
+scripts/test_lyrics_capacity.py	901	pass1	wrong version	not	
+scripts/test_lyrics_capacity.py	918	pass1-identshaped	builtins.print	not	
+scripts/test_lyrics_capacity.py	992	pass1	resource capacity with explicit refusal accounting; not lyric-quality certification	not	
+scripts/test_lyrics_capacity.py	1017	pass3-low-identshaped	capacity-matrix.yml	not	
+scripts/test_lyrics_capacity.py	1035	pass1	measures one cell; the leak signature could not run	not	
+scripts/test_lyrics_capacity.py	1106	pass1	a missing shard	not	
+scripts/test_lyrics_capacity.py	1106	pass3-low	each exactly once	not	
+scripts/test_lyrics_capacity.py	1107	pass1	a duplicated shard	not	
+scripts/test_lyrics_capacity.py	1108	pass3-low	each exactly once	not	
+scripts/test_lyrics_capacity.py	1109	pass1	a cell dealt to two shards	not	
+scripts/test_lyrics_capacity.py	1110	pass3-low	each exactly once	not	
+scripts/test_lyrics_capacity.py	1111	pass1	a shard whose cells are not declared	not	
+scripts/test_lyrics_capacity.py	1113	pass3-low	are not cells of the declared matrix	not	
+scripts/test_lyrics_capacity.py	1114	pass1	a shard declaring no cells	not	
+scripts/test_lyrics_capacity.py	1115	pass3-low	declares no cells	not	
+scripts/test_lyrics_capacity.py	1116	pass1	a shard without the cells field	not	
+scripts/test_lyrics_capacity.py	1117	pass3-low	declares no cells	not	
+scripts/test_lyrics_capacity.py	1118	pass1	a shard that declares fewer cells than it measured	not	
+scripts/test_lyrics_capacity.py	1120	pass3-low	outside the cells it declares	not	
+scripts/test_lyrics_capacity.py	1121	pass1	a measurement at a size outside its declared cells	not	
+scripts/test_lyrics_capacity.py	1122	pass3-low	outside the cells it declares	not	
+scripts/test_lyrics_capacity.py	1123	pass1	a measurement at a seed outside its declared cells	not	
+scripts/test_lyrics_capacity.py	1124	pass3-low	outside the cells it declares	not	
+scripts/test_lyrics_capacity.py	1125	pass1	a measurement in a mode nobody declared	not	
+scripts/test_lyrics_capacity.py	1126	pass3-low	outside the cells it declares	not	
+scripts/test_lyrics_capacity.py	1127	pass1	two shards whose counts do not match their cells	not	
+scripts/test_lyrics_capacity.py	1128	pass1	shards agreeing on seeds nobody declared	not	
+scripts/test_lyrics_capacity.py	1129	pass3-low	are not the declared	not	
+scripts/test_lyrics_capacity.py	1130	pass1	a shard whose sizes do not describe its cells	not	
+scripts/test_lyrics_capacity.py	1131	pass3-low	do not describe its cells	not	
+scripts/test_lyrics_capacity.py	1132	pass1	a one-cell shard, in which the leak signature never ran	not	
+scripts/test_lyrics_capacity.py	1135	pass3-low	no capacity shards	not	
+scripts/test_lyrics_capacity.py	1135	pass1	no shards at all	not	
+scripts/test_lyrics_capacity.py	1136	pass1	a shard that did not pass	not	
+scripts/test_lyrics_capacity.py	1138	pass1	a shard carrying a failure	not	
+scripts/test_lyrics_capacity.py	1141	pass3-low	a --local supplement	not	
+scripts/test_lyrics_capacity.py	1142	pass3-low	cannot qualify production	not	
+scripts/test_lyrics_capacity.py	1143	pass1	unverified cgroup limits	not	
+scripts/test_lyrics_capacity.py	1146	pass1	a shard that measured a different tree	not	
+scripts/test_lyrics_capacity.py	1148	pass3-low	did not measure one runtime	not	
+scripts/test_lyrics_capacity.py	1149	pass1	source that moved mid-shard	not	
+scripts/test_lyrics_capacity.py	1151	pass3-low	changed during the shard	not	
+scripts/test_lyrics_capacity.py	1152	pass1	a shard that skipped executions	not	
+scripts/test_lyrics_capacity.py	1154	pass3-low	executions across the shards	not	
+scripts/test_lyrics_capacity.py	1155	pass1	a shard with no memory trace at all	not	
+scripts/test_lyrics_capacity.py	1156	pass3-low	does not cover its own executions	not	
+scripts/test_lyrics_capacity.py	1157	pass1	a trace that misses a boundary	not	
+scripts/test_lyrics_capacity.py	1160	pass3-low	does not cover its own executions	not	
+scripts/test_lyrics_capacity.py	1161	pass1	shards disagreeing about the declared limits	not	
+scripts/test_lyrics_capacity.py	1162	pass1	limits differs from	not	
+scripts/test_lyrics_capacity.py	1163	pass1	a shard that never recorded the leak signature	not	
+scripts/test_lyrics_capacity.py	1165	pass3-low	did not evaluate the leak signature	not	
+scripts/test_lyrics_capacity.py	1166	pass1	a signature over fewer boundaries than the rule needs	not	
+scripts/test_lyrics_capacity.py	1169	pass3-low	did not evaluate the leak signature	not	
+scripts/test_lyrics_capacity.py	1170	pass1	resident memory rising at every boundary in every shard	not	
+scripts/test_lyrics_capacity.py	1173	pass3-low	in every shard	not	
+scripts/test_lyrics_capacity.py	1236	pass3-low	cold request including store load	not	
+scripts/test_lyrics_evidence.js	2	pass1-identshaped	node:test	not	
+scripts/test_lyrics_evidence.js	54	pass1-identshaped	request-fixture	not	
+scripts/test_lyrics_evidence.js	55	pass1-identshaped	semantic-fixture	not	
+scripts/test_lyrics_evidence.js	58	pass1-identshaped	request-fixture	not	
+scripts/test_lyrics_evidence.js	60	pass1-identshaped	semantic-fixture	not	
+scripts/test_lyrics_evidence.js	99	pass1-identshaped	other-request	not	
+scripts/test_lyrics_evidence.js	276	pass1-identshaped	declaration-only-change	not	
+scripts/test_lyrics_evidence.js	290	pass1-identshaped	semantic-fixture	not	
+scripts/test_lyrics_evidence.js	305	pass1-identshaped	request-fixture	not	
+scripts/test_lyrics_evidence.js	306	pass1-identshaped	semantic-fixture	not	
+scripts/test_lyrics_evidence.js	316	pass1-identshaped	request-fixture	not	
+scripts/test_lyrics_evidence.js	372	pass1-identshaped	other-request	not	
+scripts/test_lyrics_evidence.js	375	pass1-identshaped	different-readings	not	
+scripts/test_lyrics_evidence.js	454	pass3-low	We couldn’t confirm that these results match your draft.	not	
+scripts/test_lyrics_evidence.js	455	pass3-low	Your lyrics or reading settings changed.	not	
+scripts/test_lyrics_image_readiness.mjs	8	pass1-identshaped	node:test	not	
+scripts/test_lyrics_image_readiness.mjs	114	pass1-identshaped	console.log(JSON.stringify(health));	not	
+scripts/test_production_qualification.py	25	pass3-low-identshaped	production-qualification.yml	not	
+scripts/test_production_qualification.py	47	pass1-identshaped	capacity-matrix-result	not	
+scripts/test_production_qualification.py	47	pass1-identshaped	capacity-matrix-source-roster	not	
+scripts/test_production_qualification.py	54	pass1-identshaped	capacity-proof.yml	not	
+scripts/test_production_qualification.py	56	pass1-identshaped	action.yml	not	
+scripts/test_production_qualification.py	56	pass1-identshaped	prepare-qualification-detectors	not	
+scripts/test_production_qualification.py	59	pass1-identshaped	component-joined	not	
+scripts/test_production_qualification.py	63	pass1-identshaped	detector-steps	not	
+scripts/test_production_qualification.py	64	pass1-identshaped	comparison-steps	not	
+scripts/test_production_qualification.py	64	pass1-identshaped	component-joined	not	
+scripts/test_production_qualification.py	69	pass1-identshaped	component-joined	not	
+scripts/test_production_qualification.py	70	pass1-identshaped	nightly:	not	
+scripts/test_production_qualification.py	74	pass1-identshaped	capacity-matrix-result	not	
+scripts/test_production_qualification.py	85	pass1-identshaped	component-joined	not	
+scripts/test_production_qualification.py	86	pass1-identshaped	component-joined-remaining	not	
+scripts/test_production_qualification.py	157	pass3-low	withheld (allowlisted, premised)	not	
+scripts/test_production_qualification.py	195	pass1-identshaped	unregistered.py	not	
+scripts/test_production_qualification.py	362	pass1	Qualification execution route:	not	
+scripts/test_production_qualification.py	405	pass1-identshaped	read-token	not	
+scripts/test_production_qualification.py	423	pass1-identshaped	slow.py	not	
+scripts/test_qualification_provenance.mjs	2	pass1-identshaped	node:test	not	
+scripts/test_qualification_provenance.mjs	229	pass3-low-identshaped	complete-maintained-mutation-and-calibration-comparisons	not	
+scripts/test_qualification_provenance.mjs	306	pass1-identshaped	qualification-provenance-	not	
+scripts/test_qualification_provenance.mjs	322	pass1-identshaped	fixture-only	not	
+scripts/test_qualification_provenance.mjs	421	pass1-identshaped	component-joined	not	
+scripts/test_qualification_provenance.mjs	422	pass1-identshaped	component-joined-remaining	not	
+scripts/test_qualification_provenance.mjs	422	pass1-identshaped	detectors-remaining	not	
+scripts/test_reader_format_gate.mjs	2	pass1-identshaped	node:test	not	
+scripts/test_reader_format_gate.mjs	97	pass1-identshaped	reader-format-gate-	not	
+scripts/test_reader_format_gate.mjs	110	pass1-identshaped	labeled.json	not	
+scripts/test_reader_format_gate.mjs	111	pass1-identshaped	unlabeled.json	not	
+scripts/test_regression_shards.js	10	pass1-identshaped	recipe-shards-	not	
+scripts/test_regression_shards.js	50	pass1-identshaped	audit.txt	not	
+scripts/test_regression_shards.js	116	pass1	REMOVED FIXTURES	not	
+scripts/test_regression_shards.js	128	pass1	NEW FIXTURES	not	
+scripts/test_run_parallel.js	13	pass1-identshaped	ci-leaves-	not	
+scripts/test_run_parallel.js	28	pass1-identshaped	test:geography	not	
+scripts/test_run_parallel.js	72	pass1	missing shard	not	
+scripts/test_run_parallel.js	73	pass1	duplicate shard	not	
+scripts/test_run_parallel.js	83	pass1	manifest mismatch	not	
+scripts/test_run_parallel.js	91	pass1	missing leaf	not	
+scripts/test_run_parallel.js	103	pass1	node nonexistent-test.js	not	
+scripts/test_run_parallel.js	104	pass1	node nonexistent-test.js	not	
+scripts/test_run_parallel.js	109	pass1	duplicate leaf	not	
+scripts/test_run_parallel.js	118	pass1	failed leaf	not	
+scripts/test_run_parallel.js	126	pass1	missing outcome	not	
+scripts/test_run_parallel.js	134	pass1	old evidence shape	not	
+scripts/test_run_parallel.js	147	pass1-identshaped	test:ci:serial	not	
+scripts/test_run_parallel.js	148	pass1-identshaped	test:ci:serial	not	
+scripts/test_run_parallel.js	212	pass1-identshaped	serial-recipe	not	
+scripts/test_run_parallel.js	260	pass1-identshaped	nested-worker.txt	not	
+scripts/test_run_parallel.js	261	pass1-identshaped	raw-calls.txt	not	
+scripts/test_run_parallel.js	262	pass1-identshaped	worker-trap.cjs	not	
+scripts/test_run_parallel.js	303	pass1-identshaped	test:production:offline	not	
+scripts/test_run_parallel.js	367	pass1-identshaped	dependency-free	not	
+scripts/test_run_parallel.js	410	pass1	invalid!	not	
+scripts/test_run_parallel_list_output.js	11	pass1-identshaped	ci-list-output-	not	
+scripts/test_run_parallel_list_output.js	16	pass1-identshaped	deferred-stdout.cjs	not	
+scripts/test_run_parallel_list_output.js	17	pass1-identshaped	failed-stdout.cjs	not	
+scripts/test_run_parallel_list_output.js	75	pass1	Fixture source identity	not	
+scripts/test_run_suite_evidence.py	59	pass1-identshaped	events.jsonl	not	
+scripts/test_run_suite_evidence.py	118	pass1-identshaped	events.jsonl	not	
+scripts/test_run_suite_evidence.py	137	pass1-identshaped	events.jsonl	not	
+scripts/test_run_suite_evidence.py	146	pass1-identshaped	events.jsonl	not	
+scripts/test_run_suite_evidence.py	168	pass1	missing executable	not	
+scripts/test_run_suite_evidence.py	187	pass1	missing part	not	
+scripts/test_run_suite_evidence.py	188	pass1	extra part	not	
+scripts/test_run_suite_evidence.py	189	pass1	duplicate coordinate	not	
+scripts/test_run_suite_evidence.py	191	pass1	wrong count	not	
+scripts/test_run_suite_evidence.py	192	pass1	boolean coordinate	not	
+scripts/test_run_suite_evidence.py	193	pass1	missing command	not	
+scripts/test_run_suite_evidence.py	194	pass1	duplicate command	not	
+scripts/test_run_suite_evidence.py	195	pass1	wrong argv	not	
+scripts/test_run_suite_evidence.py	196	pass1	wrong inventory	not	
+scripts/test_run_suite_evidence.py	197	pass1	failed outcome	not	
+scripts/test_run_suite_evidence.py	198	pass1	false success	not	
+scripts/test_run_suite_evidence.py	199	pass1	source error	not	
+scripts/test_run_suite_evidence.py	200	pass1	wrong CPU reservation	not	
+scripts/test_run_suite_evidence.py	201	pass1	boolean status	not	
+scripts/test_run_suite_evidence.py	202	pass1	float status	not	
+scripts/test_run_suite_evidence.py	203	pass1	wrong schema	not	
+scripts/test_run_suite_evidence.py	206	pass1	wrong binding	not	
+scripts/test_run_suite_evidence.py	246	pass1-identshaped	failed-logs	not	
+scripts/test_select_capacity_shards.py	30	pass1-identshaped	artifacts.json	not	
+scripts/test_select_capacity_shards.py	293	pass3-low-identshaped	capacity-upper.json	not	
+scripts/test_select_capacity_shards.py	309	pass3-low	comes from run	not	
+scripts/test_select_capacity_shards.py	318	pass3-low	metadata names run	not	
+scripts/test_select_capacity_shards.py	361	pass3-low	falls in no single attempt	not	
+scripts/test_select_capacity_shards.py	364	pass3-low	has no timestamp	not	
+scripts/test_select_capacity_shards.py	367	pass3-low	ended before it started	not	
+scripts/test_select_capacity_shards.py	384	pass3-low-identshaped	production-qualification.yml	not	
+scripts/test_select_capacity_shards.py	385	pass1-identshaped	capacity-matrix-result:	not	
+scripts/test_select_capacity_shards.py	385	pass1-identshaped	capacity-proof:	not	
+scripts/test_select_capacity_shards.py	388	pass1-identshaped	capacity-matrix-source-roster:	not	
+scripts/test_select_capacity_shards.py	389	pass1-identshaped	capacity-matrix-result:	not	
+scripts/test_select_capacity_shards.py	398	pass1-identshaped	capacity-matrix-source-roster:	not	
+scripts/test_select_capacity_shards.py	398	pass1-identshaped	capacity-matrix:	not	
+scripts/test_select_capacity_shards.py	405	pass1-identshaped	capacity-pole.json	not	
+scripts/test_select_capacity_shards.py	411	pass1-identshaped	capacity-pole.json	not	
+scripts/test_select_capacity_shards.py	413	pass1-identshaped	nope.json	not	
