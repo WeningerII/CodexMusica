@@ -222,10 +222,24 @@ def scrambled_sonnets(n, seed=7):
     return out
 
 
+#: The lyric sheet the sweep reads beside the sonnets: two verses of one
+#: collection song with their burdens, 16 sung lines, read where they stand
+#: (`corpus_lines.cite`, file, line, digest) rather than from a copy. The
+#: copy this replaced (2026-12-10, item 5 of #1085) differed in two marks,
+#: a comma and a dash, and gave the same numbers.
+LYRIC_SHEET = ("song/eng_british_robert_browning.txt", (
+    (229, "b2803037f1"), (230, "0e6b57eaaa"), (231, "0090fd75c5"),
+    (232, "b2803037f1"), (233, "79f9020a4b"), (234, "c65763814a"),
+    (235, "399cc9bc56"), (237, "07086aa0aa"), (239, "f7411e5b94"),
+    (240, "bf8162eabb"), (241, "5bff8d62f3"), (242, "e0a63b5638"),
+    (243, "bae586da7f"), (244, "b1b06c0c2e"), (245, "3b0ac7d3b2"),
+    (247, "e0a63b5638")))
+
+
 def lyric_sheet():
-    p = os.path.join(HERE, "..", "metidja.txt")
-    with open(p) as fh:
-        return [l.strip() for l in fh if l.strip()]
+    from quality import corpus_lines as CL
+    path, rows = LYRIC_SHEET
+    return [CL.cite(path, n, digest) for n, digest in rows]
 
 
 def q(xs, p):
@@ -303,7 +317,7 @@ def run_corpus(n=20, w=32):
               f"{sum(1 for r in rs if r['mute']):3d}/{len(rs):<3d} "
               f"{sum(1 for r in rs if r['n_events'] > 0):5d}")
     print()
-    for name, lines in (("metidja.txt", lyric_sheet()),
+    for name, lines in (("lyric sheet", lyric_sheet()),
                         ("REAL fixture", REAL),
                         ("SATURATED fixture", SATURATED)):
         r = probe(lines, TimeDeclaration(theta=0.80, window=w,
