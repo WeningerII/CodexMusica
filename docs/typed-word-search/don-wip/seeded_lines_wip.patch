@@ -1,0 +1,110 @@
+diff --git a/lyric-harness/quality/fixtures/seeded_lines.py b/lyric-harness/quality/fixtures/seeded_lines.py
+index c7af8c847..588b0bb75 100644
+--- a/lyric-harness/quality/fixtures/seeded_lines.py
++++ b/lyric-harness/quality/fixtures/seeded_lines.py
+@@ -54,25 +54,72 @@ def _pool(kind):
+             if len(freq) >= 8000:
+                 break
+     words = [w for w in words if w in freq]
+-    tag = _tagger()
+-    if kind == "noun":
+-        frame = lambda w: (tag(["the", w, "of", "the", "night"])[1][1] == "NN"
+-                           and tag(["a", w, "is", "here"])[1][1] == "NN"
+-                           and tag([w, ",", "stone", ",", "rope"])[0][1] == "NN"
+-                           and tag(["stone", ",", w, ",", "rope"])[2][1] == "NN"
+-                           and not w.endswith(("ed", "ing", "ly")))
+-    elif kind == "past":
+-        frame = lambda w: (w.endswith("ed")
+-                           and tag(["we", w, "the", "door"])[1][1] == "VBD")
+-    elif kind == "verb":
+-        frame = lambda w: (tag([w, "it", "now"])[0][1] == "VB"
+-                           and tag(["to", w, "it"])[1][1] == "VB")
+-    else:
+-        raise ValueError(kind)
+-    _POOLS[kind] = [w for w in words if frame(w)]
++    _POOLS[kind] = _derived_pool(kind, words)
+     return _POOLS[kind]
+ 
+ 
++#: The part of speech each kind needs, read from the tags the tagger gives the
++#: word in its OWN sung lines (never from a frame typed for it): a noun is a
++#: word tagged NN in most of its real occurrences, and the same rule holds for
++#: the other two kinds. A majority, not a single line, so a word the tagger
++#: reads once as a noun by accident is not a noun.
++_WANT = {"noun": ("NN",), "past": ("VBD",), "verb": ("VB",)}
++_OCCURRENCES_PER_WORD = 40
++
++
++def _occurrence_index(words):
++    """-> {word: [sung line, ...]}: up to `_OCCURRENCES_PER_WORD` lines of the
++    English collection in which each of `words` occurs, the lines chosen by
++    seed so the same staged assets give the same pool on every machine."""
++    from quality import corpus_lines as CL
++    wanted = set(words)
++    index = {}
++    for _name, lines in CL.collection():
++        for line in lines:
++            for tok in set(CL.words_of(line)):
++                if tok in wanted:
++                    index.setdefault(tok, []).append(line)
++    rng = random.Random("seeded-lines/occurrences")
++    for tok, lines in index.items():
++        if len(lines) > _OCCURRENCES_PER_WORD:
++            index[tok] = rng.sample(lines, _OCCURRENCES_PER_WORD)
++    return index
++
++
++def _derived_pool(kind, words):
++    """The words whose tag in their own sung lines is the kind's tag in most
++    occurrences (`_WANT`), and, for a noun, not an -ed/-ing/-ly form and,
++    for a past tense, ending -ed. Raises for an unknown kind."""
++    from collections import Counter
++    from quality.features import _tagger
++    if kind not in _WANT:
++        raise ValueError(kind)
++    want = _WANT[kind]
++    tag = _tagger()
++    index = _occurrence_index(words)
++    out = []
++    for w in words:
++        if kind == "noun" and w.endswith(("ed", "ing", "ly")):
++            continue
++        if kind == "past" and not w.endswith("ed"):
++            continue
++        counts = Counter()
++        for line in index.get(w, ()):
++            toks = _tokens(line)
++            for tok, tg in tag(toks):
++                if tok.lower() == w:
++                    counts[tg] += 1
++        total = sum(counts.values())
++        if total and sum(counts[t] for t in want) * 2 > total:
++            out.append(w)
++    return out
++
++
++def _tokens(line):
++    from quality import corpus_lines as CL
++    return CL.words_of(line)
++
++
+ def _draw(seed, kind, n):
+     rng = random.Random(f"{seed}:{kind}")
+     pool = _pool(kind)
+@@ -152,8 +199,14 @@ def pointed_return_song(lex, seed=POINTED_RETURN_SEED):
+     written, pointed = sorted(rng.sample(sorted(
+         f for f, d in G.SECTION_FUNCTIONS.items()
+         if d.returns_as == "verbatim"), 2))
+-    opening = [f"Wait for {unread[0]}", "Sing home"]
+-    other = [f"Walk by {unread[1]}", "Come home"]
++    # The four lines are DRAWN sung lines of the collection (`CL.lines`); the
++    # unread words are appended to the first line of each block, so the layer's
++    # refusal is about the unread word, not the line around it.
++    from quality import corpus_lines as CL
++    drawn = CL.lines(4, "seeded-lines/pointed-return",
++                     where=lambda l: l.isascii() and len(l.split()) >= 4)
++    opening = [f"{drawn[0]} {unread[0]}", drawn[1]]
++    other = [f"{drawn[2]} {unread[1]}", drawn[3]]
+     blocks = [(written, opening), (pointed, other), (written, opening),
+               (pointed, [other[0] + ", &c."])]
+     blueprint, bar = {"sections": [], "lines": []}, 1

@@ -1,0 +1,77 @@
+diff --git a/lyric-harness/quality/test_capacity_receipt.py b/lyric-harness/quality/test_capacity_receipt.py
+index e01111e5b..adf1e6434 100644
+--- a/lyric-harness/quality/test_capacity_receipt.py
++++ b/lyric-harness/quality/test_capacity_receipt.py
+@@ -14,18 +14,53 @@ from unittest.mock import patch
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ from quality import capacity as C
++from quality import corpus_lines as CL
+ from quality.plan import make_plan, PlanRefused
+ from quality.revise import Reviser
+ from quality.verify_capacity import verify_witness, main as verify_main
+ 
+ 
++def _drawn_ow_n():
++    """-> two DRAWN words that rhyme on OW-N (the family of this check) and
++    whose spelled endings differ, so they are two classes. By seed; PREMISE
++    named when the collection holds none."""
++    ow_n = lambda w: CL.end_key(w, "rhyme") == ("OW", "N")  # noqa: E731
++    # `spread` draws the partner evenly over the distinct words, so a common
++    # pairing is no likelier than a rare one (the engine bans a modal rhyme).
++    for a, b in CL.draw_word_pairs(200, "capacity-receipt/ow-n", relation="rhyme",
++                                   where=ow_n, spread=True):
++        if CL.spelled_end(a) != CL.spelled_end(b) and CL.onset(a) != CL.onset(b):
++            return a, b
++    raise AssertionError("PREMISE: capacity-receipt/ow-n: no drawn OW-N pair "
++                         "with two different spelled endings")
++
++
++def _refusal_words():
++    """-> (a hidden ban, a refusal, a wrong relation) as witness strings, all
++    DRAWN by seed: a rhyme pair spelled alike (refused as a same-spelled
++    ending); a word with a non-word (refused as unreadable); and a pair that
++    shares neither a rhyme nor a stressed vowel (refused as the wrong
++    relation). PREMISE named when a pool gives none."""
++    ban = CL.draw_word_pairs(5, "capacity-receipt/ban", relation="rhyme",
++                             like_spelling=True)
++    wrong = CL.draw_word_pairs(5, "capacity-receipt/none", relation="none")
++    if not ban or not wrong:
++        raise AssertionError("PREMISE: capacity-receipt: no drawn like-spelled "
++                             "rhyme pair or no drawn unrelated pair")
++    a, b = ban[0]
++    c, d = wrong[0]
++    return (f"{a} {b}", f"{CL.nonword('capacity-receipt/refusal')} {c}",
++            f"{c} {d}")
++
++
+ class CapacityReceiptTests(unittest.TestCase):
+     @classmethod
+     def setUpClass(cls):
+         cls.reviser = Reviser()
++        ow_a, ow_b = _drawn_ow_n()
+         cls.rows = [{'family': 'OW-N', 'relation': 'RHYME', 'words': 2,
+                      'classes': 2, 'chain_hi': 2, 'certified': 1, 'chain_lo': 2,
+-                     'witness': 'bone sown', 'examples': 'bone sown'}]
++                     'witness': f'{ow_a} {ow_b}', 'examples': f'{ow_a} {ow_b}'}]
+         measured = verify_witness(cls.reviser, cls.rows[0])
+         cls.receipt = {'version': 1, 'status': 'verified',
+                        'scope': 'all_certified_capacity_witnesses', 'relation': 'RHYME',
+@@ -53,7 +88,7 @@ class CapacityReceiptTests(unittest.TestCase):
+              patch.object(C, 'ADOPTED_MAX_GROUP', 2), \
+              patch.object(C, 'CERTIFY_MIN_CLASSES', 2), \
+              patch.object(C, 'families', return_value={('OW', 'N'): {
+-                 'one': ['bone'], 'own': ['sown']}}):
++                 'one': [_drawn_ow_n()[0]], 'own': [_drawn_ow_n()[1]]}}):
+             table, receipt = Path(temp, 'table.tsv'), Path(temp, 'receipt.json')
+             rows = C.CertifiedRows(C.certification_identity(self.reviser))
+             rows.extend(self.rows)
+@@ -101,7 +136,7 @@ class CapacityReceiptTests(unittest.TestCase):
+             self.validate(changed)
+ 
+     def test_actual_hidden_ban_refusal_and_wrong_relation_cannot_attest(self):
+-        for words in ('hair chair', 'wind find', 'bone bin'):
++        for words in _refusal_words():
+             row = dict(self.rows[0], witness=words)
+             with self.subTest(words=words), self.assertRaisesRegex(ValueError, 'CAPACITY_UNVERIFIED'):
+                 verify_witness(self.reviser, row)
