@@ -8,7 +8,10 @@ rhyme in English while appearing to work on the case that motivated it.
 Run: python3 quality/test_band.py
 """
 
+import collections
+import functools
 import os
+import random
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -19,10 +22,16 @@ from lyric_harness import (NEAR_RELATIONS, RHYME_RELATIONS,  # noqa: E402
                            Declaration, Lexicon, admits, admitted_relations,
                            best_score,
                            channel_agreement, line_anchors, theta_for)
+from quality import corpus_lines as CL  # noqa: E402
 
 FAILURES = []
 LEX = Lexicon()
 DECL = Declaration()
+
+#: Drawn populations (2026-12-11, no typed words): how many pairs each draw
+#: takes from a population too big to run whole. Sizes measured that day.
+N_ASSONANCE = 2000     # of 4,597,664 same-vowel, different-coda pairs
+N_CONSONANCE = 2000    # of 2,287,573 same-coda, different-vowel pairs
 
 
 def check(name, cond, detail=""):
@@ -33,13 +42,144 @@ def check(name, cond, detail=""):
         FAILURES.append(name)
 
 
+@functools.lru_cache(maxsize=None)
+def _anchors(text, promote):
+    return line_anchors(LEX, text, promote=promote)[0]
+
+
 def rel(a, b, decl=None, profile=None):
     d = decl or DECL
-    aa, _, _ = line_anchors(LEX, a, promote=d.final_promotion)
-    bb, _, _ = line_anchors(LEX, b, promote=d.final_promotion)
+    aa = _anchors(a, d.final_promotion)
+    bb = _anchors(b, d.final_promotion)
     s = best_score(aa, bb, d, a, b, profile=profile)
     # EVERY coarse relation the pair stands in (a set), and the total.
     return s["relations"], s["total"]
+
+
+# ---------------------------------------------------------------------------
+# THE WORDS ARE DERIVED OR DRAWN from cmudict.dict, read straight from the
+# file (the owner's ruling: no typed words). Every pair below is chosen on its
+# raw readings alone, never on what the band says of it.
+# ---------------------------------------------------------------------------
+
+def _raw_cmudict():
+    """-> {word: set of readings} read straight from cmudict.dict with no
+    loader in between."""
+    out = {}
+    with open(os.path.join(HERE, "..", "cmudict.dict"), encoding="utf-8") as f:
+        for line in f:
+            parts = line.split("#")[0].split()
+            if len(parts) < 2 or line.startswith(";;;"):
+                continue
+            w = parts[0].split("(")[0].lower()
+            out.setdefault(w, set()).add(tuple(parts[1:]))
+    return out
+
+
+#: {word: its ONE raw reading}: plain-letter headwords the file reads one way.
+ONE = {w: next(iter(r)) for w, r in _raw_cmudict().items()
+       if len(r) == 1 and w.isascii() and w.isalpha()}
+
+
+@functools.lru_cache(maxsize=None)
+def _lexicon_adds_nothing(w):
+    """The lexicon reads the word exactly as the file's one reading: it adds
+    no reading of its own (rule 5 lets ANY reading satisfy, so a pair said
+    NOT to rhyme must be one whose words have no other reading to rhyme on)."""
+    return [tuple(v) for v in LEX.pronunciation_variants(w)] == [ONE[w]]
+
+
+def _vowels(ph):
+    return [k for k, p in enumerate(ph) if p[-1].isdigit()]
+
+
+def _mono(w):
+    """-> (onset, vowel, coda) of a word whose one raw reading is one
+    syllable with primary stress; else None. Vowel without its mark."""
+    ph = ONE[w]
+    vs = _vowels(ph)
+    if len(vs) != 1 or ph[vs[0]][-1] != "1":
+        return None
+    i = vs[0]
+    return ph[:i], ph[i][:-1], ph[i + 1:]
+
+
+def _rng(tag):
+    return random.Random(f"{CL.seed()}/band/{tag}")
+
+
+def _draw_from_groups(groups, n, tag, keep):
+    """-> n pairs drawn (seeded) from {key: [word, ...]}: a key with weight
+    by its number of pairs, then two of its words, kept when `keep(a, b)`
+    (a premise on the raw readings). PREMISE fails by name."""
+    keys = sorted(k for k, ws in groups.items() if len(ws) > 1)
+    weights = [len(groups[k]) * (len(groups[k]) - 1) for k in keys]
+    rng = _rng(tag)
+    out, tries = [], 0
+    while len(out) < n:
+        tries += 1
+        if tries > 100 * n:
+            raise AssertionError(f"PREMISE: only {len(out)} {tag} pairs in "
+                                 f"{tries} tries at seed {CL.seed()}")
+        k = rng.choices(keys, weights)[0]
+        a, b = rng.sample(groups[k], 2)
+        if keep(a, b):
+            out.append((a, b))
+    return out
+
+
+def _assonance_pairs():
+    """Two one-syllable words on the same stressed vowel whose codas differ,
+    neither with a reading the lexicon adds."""
+    m = {w: _mono(w) for w in ONE if _mono(w) and _lexicon_adds_nothing(w)}
+    by_vowel = collections.defaultdict(list)
+    for w in sorted(m):
+        by_vowel[m[w][1]].append(w)
+    return _draw_from_groups(by_vowel, N_ASSONANCE, "assonance",
+                             lambda a, b: m[a][2] != m[b][2])
+
+
+#: Drawn once, read by sections 2 and 5.
+ASSONANCE_PAIRS = _assonance_pairs()
+print(f"drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw others): "
+      f"assonance pairs {ASSONANCE_PAIRS[:4]} ...")
+
+
+def _rhymes_per_key(vowel_final):
+    """-> (drawn pairs, failures): one seeded pair for EVERY rhyme key of the
+    raw file that ends on a vowel (`vowel_final`) or on a consonant (not).
+    A key is the word's last primary-stressed vowel onward, stress marks
+    kept, no secondary stress after it. The pair's two words have different
+    onsets before that vowel (else it is rime riche, not the rhyme asked).
+    A failure is a pair not standing in RHYME."""
+    by_key = collections.defaultdict(list)
+    for w in sorted(ONE):
+        ph = ONE[w]
+        vs = _vowels(ph)
+        prim = [k for k in vs if ph[k][-1] == "1"]
+        if not prim or any(ph[k][-1] == "2" for k in vs if k > prim[-1]) \
+                or ph[-1][-1].isdigit() != vowel_final:
+            continue
+        i = j = prim[-1]
+        while j > 0 and not ph[j - 1][-1].isdigit():
+            j -= 1
+        by_key[ph[i:]].append((w, ph[j:i]))
+    rng = _rng("vowel-final" if vowel_final else "consonant-final")
+    drawn, failed = [], []
+    for key in sorted(by_key):
+        ws = by_key[key]
+        onsets = {o for _, o in ws}
+        if len(onsets) < 2:
+            continue
+        # a seeded pick of two different onsets, then a word on each
+        oa, ob = rng.sample(sorted(onsets), 2)
+        a = rng.choice([w for w, o in ws if o == oa])
+        b = rng.choice([w for w, o in ws if o == ob])
+        drawn.append((a, b))
+        r, t = rel(a, b)
+        if "RHYME" not in r:
+            failed.append((a, b, sorted(r), round(t, 3)))
+    return drawn, failed
 
 
 def test_tripwire_open_syllables_stay_rhyme():
@@ -47,16 +187,20 @@ def test_tripwire_open_syllables_stay_rhyme():
     # Two ABSENT codas carry no EVIDENCE: the fitted matrix scored empty/empty
     # at 0.000 bits, correctly. But they plainly AGREE, and a quarter of the
     # sonnets' mandated pairs are open-syllable. Conflating the two predicates
-    # would delete them all while the sun/much test still passed.
-    for a, b in [("see", "free"), ("day", "way"), ("low", "snow"),
-                 ("die", "eye"), ("me", "be"), ("true", "you")]:
-        r, t = rel(a, b)
-        check(f"{a}/{b} stays RHYME", "RHYME" in r, f"{sorted(r)} at {t:.3f}")
-    aa, _, _ = line_anchors(LEX, "see", promote=DECL.final_promotion)
-    bb, _, _ = line_anchors(LEX, "free", promote=DECL.final_promotion)
-    nuc, coda = channel_agreement(aa[0], bb[0], DECL)
-    check("both-empty codas AGREE", coda is True,
-          "the predicate the band asks is agreement, not evidence")
+    # would delete them all while the assonance test still passed.
+    # DRAWN 2026-12-11: one pair for EVERY vowel-final rhyme key of the raw
+    # file (`_rhymes_per_key`).
+    drawn, failed = _rhymes_per_key(vowel_final=True)
+    if not drawn:
+        raise AssertionError("PREMISE: no vowel-final rhyme key has two "
+                             "onsets")
+    check("every vowel-final rhyme key stays RHYME (one drawn pair per key)",
+          not failed,
+          f"first failures: {failed[:6]}" if failed else
+          f"{len(drawn)} keys, one pair each, e.g. {drawn[:4]}")
+    # REMOVED 2026-12-11: both-empty codas AGREE (see/free) — covered by
+    # test_mut_band `every both-absent coda AGREES` (section 2, every
+    # open-syllable pair of its sample) and E-5 below.
 
 
 def test_empty_coda_evidence_scalar():
@@ -88,75 +232,170 @@ def test_empty_coda_evidence_scalar():
 
 
 def test_the_leak_closes_by_naming():
-    print("\n2. P1 — sun/much is assonance, not a non-relation")
-    r, t = rel("sun", "much")
-    check("sun/much stands in ASSONANCE and in nothing else",
-          r == frozenset({"ASSONANCE"}), f"{sorted(r)} at {t:.3f}")
+    print("\n2. P1 — same vowel, different coda is assonance, not a "
+          "non-relation")
+    # DRAWN 2026-12-11 (was sun/much): ASSONANCE_PAIRS, two one-syllable
+    # words on one stressed vowel with different codas, from the raw file.
+    wrong_set, not_near, admitted = [], [], []
+    for a, b in ASSONANCE_PAIRS:
+        r, t = rel(a, b)
+        if "ASSONANCE" not in r or "RHYME" in r:
+            wrong_set.append((a, b, sorted(r)))
+        if not (r and r <= NEAR_RELATIONS):
+            not_near.append((a, b, sorted(r)))
+        if admits({"total": t, "relations": r}, DECL.theta_rhyme,
+                  relations=RHYME_RELATIONS):
+            admitted.append((a, b, sorted(r), round(t, 3)))
+    n = len(ASSONANCE_PAIRS)
+    check("same vowel, different coda stands in ASSONANCE and not RHYME",
+          not wrong_set,
+          f"first failures: {wrong_set[:6]}" if wrong_set else
+          f"all {n} drawn pairs")
     check("it is still a named member of the taxonomy",
-          r and r <= NEAR_RELATIONS,
-          "rejecting it outright would delete assonance from a harness built "
-          "to represent it")
+          not not_near,
+          f"first failures: {not_near[:6]}" if not_near else
+          f"all {n} drawn pairs stand only in near relations; rejecting them "
+          f"outright would delete assonance from a harness built to "
+          f"represent it")
     check("but it is not admitted as RHYME",
-          not admits({"total": t, "relations": r}, DECL.theta_rhyme,
-                     relations=RHYME_RELATIONS),
-          f"scalar {t:.3f} clears the .75 band; no rhyme relation holds")
+          not admitted,
+          f"first failures: {admitted[:6]}" if admitted else
+          f"none of {n}: whatever the scalar, no rhyme relation holds")
 
 
 def test_consonance_is_named_too():
     print("\n3. the other half of the taxonomy")
-    for a, b in [("love", "prove"), ("dawn", "again")]:
+    # DRAWN 2026-12-11 (was love/prove, dawn/again): two words whose one raw
+    # reading ends on a primary-stressed vowel and a coda, the same coda,
+    # on different vowels — and not a vowel pair the Declaration licenses
+    # for these stressed vowels (read from DECL): `nucleus_licence` unless it
+    # is declared unstressed-only, and `nucleus_licence_before_r` when both
+    # codas begin with R. A licensed pair agrees on its vowel by
+    # declaration (on 2026-12-11 that excludes no pair of this population).
+    # Neither word has a reading the lexicon adds.
+    lic = set() if DECL.nucleus_licence_unstressed_only else {
+        frozenset(p) for p in DECL.nucleus_licence}
+    lic_r = {frozenset(p) for p in DECL.nucleus_licence_before_r}
+
+    def licensed(a, b):
+        pair = frozenset((last[a][0], last[b][0]))
+        return pair in lic or (pair in lic_r and last[a][1][:1] == ("R",))
+    last = {}
+    for w in sorted(ONE):
+        ph = ONE[w]
+        vs = _vowels(ph)
+        if vs and ph[vs[-1]][-1] == "1" and vs[-1] < len(ph) - 1 \
+                and _lexicon_adds_nothing(w):
+            last[w] = (ph[vs[-1]][:-1], ph[vs[-1] + 1:])
+    by_coda = collections.defaultdict(list)
+    for w in sorted(last):
+        by_coda[last[w][1]].append(w)
+    pairs = _draw_from_groups(
+        by_coda, N_CONSONANCE, "consonance",
+        lambda a, b: last[a][0] != last[b][0] and not licensed(a, b))
+    wrong, admitted = [], []
+    for a, b in pairs:
         r, t = rel(a, b)
-        check(f"{a}/{b} stands in CONSONANCE and not RHYME",
-              "CONSONANCE" in r and "RHYME" not in r,
-              f"{sorted(r)} at {t:.3f}")
-    check("love/prove is correctly NOT a rhyme in the declared dialect",
-          not admits({"total": rel("love", "prove")[1],
-                      "relations": rel("love", "prove")[0]},
-                     DECL.theta_rhyme, relations=RHYME_RELATIONS),
-          "the declaration says CMUdict General American; love/prove is an "
-          "Early Modern rhyme and the residue is a dialect mismatch, which "
-          "typing now says out loud")
+        if "CONSONANCE" not in r or "RHYME" in r:
+            wrong.append((a, b, sorted(r)))
+        if admits({"total": t, "relations": r}, DECL.theta_rhyme,
+                  relations=RHYME_RELATIONS):
+            admitted.append((a, b, sorted(r), round(t, 3)))
+    check("same coda, different vowel stands in CONSONANCE and not RHYME",
+          not wrong,
+          f"first failures: {wrong[:6]}" if wrong else
+          f"all {len(pairs)} drawn pairs, e.g. {pairs[:4]}")
+    check("...and is NOT admitted as a rhyme in the declared dialect",
+          not admitted,
+          f"first failures: {admitted[:6]}" if admitted else
+          f"none of {len(pairs)}. The declaration says CMUdict General "
+          f"American; an Early Modern rhyme on two vowels is a dialect "
+          f"mismatch, which typing says out loud")
 
 
 def test_real_rhymes_survive():
     print("\n4. the rule must not eat genuine rhyme")
-    from quality import corpus_lines as CL
-    for key in (("AY", "T"), ("AY", "ER"), ("AE", "N", "D"), ("EY", "T")):
-        a, b = CL.draw_word_pairs(1, "band/real-rhyme/" + "-".join(key),
-            where=lambda w: CL.end_key(w, "rhyme") == key, min_files=2)[0]
+    # DRAWN 2026-12-11 (was four typed keys, AY-T, AY-ER, AE-N-D, EY-T): one
+    # pair for EVERY consonant-final rhyme key of the raw file
+    # (`_rhymes_per_key`); section 1 runs every vowel-final key, so between
+    # them every key the file holds a pair on is asked.
+    drawn, failed = _rhymes_per_key(vowel_final=False)
+    if not drawn:
+        raise AssertionError("PREMISE: no consonant-final rhyme key has two "
+                             "onsets")
+    check("every consonant-final rhyme key stays RHYME (one drawn pair per "
+          "key)",
+          not failed,
+          f"{len(failed)} of {len(drawn)} keys fail, first {failed[:6]}"
+          if failed else f"{len(drawn)} keys, one pair each, e.g. "
+          f"{drawn[:4]}")
+    # Voicing-only coda contrast is the honest cost of calibrating theta_coda
+    # 0.60 -> 0.80 rather than a regression to paper over: D~T agreement
+    # (0.667) sits below the threshold and such a pair types as ASSONANCE.
+    # Most ears would accept it as a slant rhyme, and that is exactly the
+    # 0.6pp of true-positive cost the held-out sweep priced against a 2.6x cut
+    # in false positives (quality/RESULTS_REDTEAM.md). Doctrine 24 applies:
+    # the rule RELABELS, so the pair is still in the taxonomy.
+    # DERIVED 2026-12-11 (was bad/bat): EVERY pair of one-syllable words the
+    # raw file reads one way, on the same stressed vowel, different onsets,
+    # whose codas are each exactly one stop and differ only in voicing
+    # (B/P, D/T, G/K). The whole population runs: 44,453 pairs, measured
+    # that day.
+    voicing = {("B", "P"), ("D", "T"), ("G", "K")}
+    stop = {}
+    for w in sorted(ONE):
+        m = _mono(w)
+        if m and len(m[2]) == 1 and m[2][0] in "BPDTGK":
+            stop[w] = m
+    by = collections.defaultdict(lambda: collections.defaultdict(list))
+    for w in sorted(stop):
+        by[stop[w][1]][stop[w][2][0]].append(w)
+    pairs = [(a, b) for v in sorted(by) for x, y in sorted(voicing)
+             for a in by[v][x] for b in by[v][y]
+             if stop[a][0] != stop[b][0]]
+    if not pairs:
+        raise AssertionError("PREMISE: no voicing-only one-syllable pair")
+    wrong = []
+    for a, b in pairs:
         r, t = rel(a, b)
-        check(f"{a}/{b} stays RHYME", "RHYME" in r, f"{sorted(r)} at {t:.3f}")
-    # `bad`/`bat` MOVED, and it is the honest cost of calibrating theta_coda
-    # 0.60 -> 0.80 rather than a regression to paper over. The two differ only
-    # in the VOICING of the final stop, so D~T agreement (0.667) now sits below
-    # the threshold and the pair types as ASSONANCE. Most ears would accept it
-    # as a slant rhyme, and that is exactly the 0.6pp of true-positive cost the
-    # held-out sweep priced against a 2.6x cut in false positives
-    # (quality/RESULTS_REDTEAM.md). Doctrine 24 applies and is why this is
-    # survivable: the rule RELABELS, so the pair is still in the taxonomy under
-    # a name that is arguably more accurate, rather than deleted.
-    r, t = rel("bad", "bat")
-    check("bad/bat is now ASSONANCE, not RHYME — the priced cost",
-          r == frozenset({"ASSONANCE"}),
-          f"{sorted(r)} at {t:.3f}. Voicing-only coda contrast. If "
-          f"this must be RHYME again, that is a theta_coda decision with a "
-          f"measured false-positive price, not a bug fix.")
+        if "RHYME" in r or "ASSONANCE" not in r:
+            wrong.append((a, b, sorted(r), round(t, 3)))
+    check("a voicing-only coda contrast is ASSONANCE, not RHYME — the "
+          "priced cost",
+          not wrong,
+          f"{len(wrong)} of {len(pairs)} pairs fail, first {wrong[:6]}"
+          if wrong else
+          f"all {len(pairs)} pairs. If these must be RHYME again, that is a "
+          f"theta_coda decision with a measured false-positive price, not a "
+          f"bug fix.")
 
 
 def test_no_flattening():
     print("\n5. P2 — the rule must not flatten the taxonomy")
-    r, t = rel("sun", "much", profile="assonance")
-    check("the assonance profile still admits sun/much",
-          "RHYME" in r and "ASSONANCE" in r,
-          f"{sorted(r)} at {t:.3f} — that profile exists to score "
-                        f"nucleus-only agreement, so a coda requirement "
-                        f"there would be incoherent")
+    # DRAWN 2026-12-11 (was sun/much): the same ASSONANCE_PAIRS as section 2.
+    prof, off_fail = [], []
     off = Declaration(conjunctive_band=False)
-    r2, _ = rel("sun", "much", decl=off)
+    for a, b in ASSONANCE_PAIRS:
+        r, t = rel(a, b, profile="assonance")
+        if not ("RHYME" in r and "ASSONANCE" in r):
+            prof.append((a, b, sorted(r)))
+        r2, _ = rel(a, b, decl=off)
+        if "RHYME" not in r2:
+            off_fail.append((a, b, sorted(r2)))
+    n = len(ASSONANCE_PAIRS)
+    check("the assonance profile still admits same-vowel, different-coda "
+          "pairs",
+          not prof,
+          f"first failures: {prof[:6]}" if prof else
+          f"all {n} drawn pairs stand in RHYME and ASSONANCE — that profile "
+          f"exists to score nucleus-only agreement, so a coda requirement "
+          f"there would be incoherent")
     check("the rule is a declared coordinate that can be turned off",
-          "RHYME" in r2,
-          "a disagreement about the band lands in Declaration."
-          "conjunctive_band (doctrine 1)")
+          not off_fail,
+          f"first failures: {off_fail[:6]}" if off_fail else
+          f"all {n} drawn pairs are RHYME with conjunctive_band=False: a "
+          f"disagreement about the band lands in Declaration."
+          f"conjunctive_band (doctrine 1)")
     check("the relation vocabulary grew rather than shrank",
           len(RHYME_RELATIONS | NEAR_RELATIONS) >= 4,
           f"rhyme: {sorted(RHYME_RELATIONS)}; near: {sorted(NEAR_RELATIONS)}")
@@ -164,11 +403,10 @@ def test_no_flattening():
 
 def test_conjunctive_across_syllables():
     print("\n6. a strong first syllable cannot buy a weak second")
-    aa, _, _ = line_anchors(LEX, "nation", promote=DECL.final_promotion)
-    bb, _, _ = line_anchors(LEX, "nation", promote=DECL.final_promotion)
-    nuc, coda = channel_agreement(aa[0], bb[0], DECL)
-    check("identical multisyllable anchors agree on both channels",
-          nuc and coda)
+    # REMOVED 2026-12-11: identical multisyllable anchors (nation/nation)
+    # agree on both channels — cannot fail for its stated reason: identical
+    # words agree under a minimum, a mean and a maximum alike. The minimum
+    # is tested by test_mut_band `no pair reads as a maximum over syllables`.
     # the predicate is a MINIMUM over aligned syllables, not a mean
     import inspect
     src = inspect.getsource(channel_agreement)

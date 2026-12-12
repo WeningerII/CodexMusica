@@ -51,3 +51,7 @@ Raw logs and JSON here retain local fixture evidence. Transport runs actual
 application HTTP/MCP/Python code with fixture-based provider selection; no
 provider calls or hosted-service acceptance are claimed. Remote exact-head
 CI and independent acceptance are separate gates.
+
+Removed 2026-12-11: the `transport/*.json` recordings of this run (they held typed
+song words). They remain in git history; the current recordings are in
+[../transport/](../transport/).

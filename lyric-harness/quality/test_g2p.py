@@ -88,10 +88,11 @@ def fb(mode="high", **kw):
 # FIRST candidate the fallback itself accepts: the property under test is
 # what the engine does with such a form, so the engine, not the draw,
 # decides which draw is an example. A refusal is a NONWORD (`CL.nonword`),
-# which no dictionary reads. The two sets kept typed on purpose are `KNOWN`
-# (§5) and the folded `-le`/`-ly` words of §5b (tingly, singly, jingly):
-# closed known-answer tables whose every row pairs a spelling with the
-# phones it must read as, and which no source file or draw can supply.
+# which no dictionary reads. The one set kept typed on purpose is `KNOWN`
+# (§5): a closed known-answer table whose every row pairs a spelling with
+# the phones it must read as, and which no source file or draw can supply.
+# §5b's folded `-le`/`-ly` words (were tingly, singly, jingly) are derived:
+# every `-ly` word made on a `-le` headword of cmudict.dict (2026-12-11).
 # §5b's unchanged-stem words (were kindly, fondly, strongly) are no longer
 # typed: every headword of that shape is read from cmudict.dict and the
 # frequency list (2026-12-11).
@@ -465,6 +466,45 @@ def _tsv_rank():
     return rank
 
 
+def _respelled(phones):
+    """NEAR, SQUARE and CURE before a coda R (an R after a vowel and before
+    no vowel), by the lexicon's own table `lh._RESPELL_BEFORE_CODA_R`."""
+    out = list(phones)
+    vowel = lambda p: p.rstrip("012") in lh.VOWELS
+    for i in range(1, len(out)):
+        base = out[i - 1].rstrip("012")
+        if (out[i] == "R" and vowel(out[i - 1])
+                and (i + 1 == len(out) or not vowel(out[i + 1]))
+                and base in lh._RESPELL_BEFORE_CODA_R):
+            out[i - 1] = lh._RESPELL_BEFORE_CODA_R[base] + out[i - 1][len(base):]
+    return tuple(out)
+
+
+def _le_ly_population():
+    """-> two {word in `-ly`: (its `-le` headword, {expected readings})}:
+    the words the fold's frequency gate hands the fold, and the words it may
+    hand the unchanged stem (whose expected readings add the stem's own
+    + L IY0). See §5b."""
+    raw, rank = _raw_cmudict(), _tsv_rank()
+    folds, gated = {}, {}
+    for le, rs in raw.items():
+        if not (le.isalpha() and le.endswith("le")):
+            continue
+        want = {_respelled(r[:-2] + ("L", "IY0")) for r in rs
+                if len(r) >= 3 and r[-2:] == ("AH0", "L")}
+        w = le[:-2] + "ly"
+        if not want or w in raw:
+            continue
+        res = w[:-2]
+        if res in raw and not (le in rank
+                               and rank[le] < rank.get(res, 10 ** 9)):
+            gated[w] = (le, want | {_respelled(r + ("L", "IY0"))
+                                    for r in raw[res]})
+        else:
+            folds[w] = (le, want)
+    return folds, gated
+
+
 def _unchanged_stem_ly_words():
     """-> {word: its one raw reading} for every headword in `-ly` of the
     shape §5b's frequency gate decides (see the check that reads it)."""
@@ -488,24 +528,52 @@ def _unchanged_stem_ly_words():
 def test_a_stem_in_le_folds_into_ly():
     print("\n5b. `-le` folds into `-ly` (bug hunt 2026-11-20, finding 15)")
     lex = lh.Lexicon(fallback="high")
-    read = lambda w: " ".join(lex.transcribe_word(w)[0])
-    # Stripping `-ly` from `tingly` leaves `ting`, and the longest stem the
-    # suffix rule could reach was `tinge` with its `e` restored: the word
-    # read T IH1 N JH L IY0, with no G, and did not rhyme with `singly`.
-    check("`tingly` is `tingle` with its last syllable folded into `-ly`",
-          read("tingly") == "T IH1 NG G L IY0", read("tingly"))
-    check("...so it ends as `singly` does in the dictionary",
-          read("singly") == "S IH1 NG G L IY0"
-          and read("tingly").split()[1:] == read("singly").split()[1:],
-          f"{read('tingly')} / {read('singly')}")
-    check("`jingly` likewise, though `jing` is a dictionary headword: "
-          "`jingle` is the more frequent word",
-          read("jingly") == "JH IH1 NG G L IY0", read("jingly"))
     f = lex.g2p_fallback
-    r = f.read("tingly")
-    check("the reading says what it rests on",
-          r.layer == "morphology" and r.basis == ("tingle",)
-          and r.rule == "-ly on tingle", f"{r.layer} {r.rule!r} {r.basis}")
+    # Stripping `-ly` from a word like `tingly` left `ting`, and the longest
+    # stem the suffix rule could reach was `tinge` with its `e` restored: the
+    # word lost the G its `-le` word has (bug hunt 2026-11-20, finding 15).
+    # DERIVED 2026-12-11 (was tingly, jingly, typed; `singly` removed, it
+    # only repeated its dictionary entry): every word in `-ly` that is no
+    # headword, made from a cmudict.dict headword in `-le` with a reading
+    # ending AH0 L by replacing its `le` with `ly`. Expected: such a reading
+    # with AH0 L folded into L IY0, NEAR/SQUARE/CURE respelled before a coda
+    # R as the lexicon respells every reading (`lh._RESPELL_BEFORE_CODA_R`).
+    # The fold's frequency gate (`G.Fallback._le_ly`) is read from the files
+    # as a premise: the word is the fold's when its residue is no headword or
+    # its `-le` word is the more frequent in data/opensubtitles_en_50k.tsv
+    # (read with `csv`). Otherwise the unchanged stem may win, and the word
+    # reads either way, never by a restored stem (`tinge`). Red on 8 of 1,033
+    # until 2026-12-11's fix: the fold read only an `-le` word's first
+    # reading (aisly, ailurophily, nationaly), British `oe-` read before it
+    # (oesterly), and its coda R kept the vowel unrespelled (sterily, virily,
+    # caroly, buehrly).
+    folds, gated = _le_ly_population()
+    if not folds or not gated:
+        raise AssertionError("PREMISE: no `-ly` word made on a `-le` headword "
+                             "on one side of the fold's frequency gate")
+    wrong, either = {}, {}
+    for pop, out in ((folds, wrong), (gated, either)):
+        for w, (le, want) in sorted(pop.items()):
+            r = f.read(w)
+            basis = (le,) if pop is folds else None
+            if (r is None or tuple(r.phones) not in want
+                    or r.layer != "morphology"
+                    or (basis is not None and (r.basis != basis
+                                               or r.rule != f"-ly on {le}"))):
+                out[w] = (sorted(" ".join(x) for x in want),
+                          "REFUSED" if r is None else
+                          f"{' '.join(r.phones)} [{r.layer}: {r.rule}]")
+    print(f"          {len(folds)} word(s) the fold claims; {len(gated)} "
+          f"more the frequency gate may hand to the unchanged stem")
+    show = lambda bad: "; ".join(f"{w}: want {v[0]}, got {v[1]}"
+                                 for w, v in list(bad.items())[:20])
+    check("every `-ly` word made on a `-le` headword in AH0 L is that word "
+          "with its last syllable folded into `-ly`, and the reading says "
+          "what it rests on",
+          not wrong, f"{len(wrong)} wrong of {len(folds)}: {show(wrong)}")
+    check("...and a word the gate may give the unchanged stem reads as the "
+          "fold or as that stem + `-ly`, never through a restored stem",
+          not either, f"{len(either)} wrong of {len(gated)}: {show(either)}")
     # The other direction (was kindly/fondly, typed). A word in `-ly` whose
     # residue and residue + `le` are both headwords is the unchanged stem's
     # word when the residue is the more frequent: the fold must not win.
