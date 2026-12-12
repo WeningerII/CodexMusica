@@ -71,8 +71,9 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 
 import lyric_harness as L  # noqa: E402
 from lyric_harness import (Declaration, Lexicon, admits,  # noqa: E402
-                           anchor, channel_agreement, line_anchors, score,
+                           anchor, channel_agreement, score,
                            syllabify, vowel_sim)
+from quality import corpus_lines as CL  # noqa: E402
 
 SEED = 20260811
 N_PAIRS = 800          # small on purpose: this file runs inside the mutation
@@ -114,6 +115,60 @@ def sample(n):
     return out
 
 
+def _raw_cmudict():
+    """-> {word: set of readings} read straight from cmudict.dict with no
+    loader in between, so §1's expected alignment rests on the file."""
+    out = {}
+    with open(os.path.join(HERE, "..", "cmudict.dict"), encoding="utf-8") as f:
+        for line in f:
+            parts = line.split("#")[0].split()
+            if len(parts) < 2 or line.startswith(";;;"):
+                continue
+            w = parts[0].split("(")[0].lower()
+            out.setdefault(w, set()).add(tuple(parts[1:]))
+    return out
+
+
+RAW = _raw_cmudict()
+
+
+def raw_anchor(w):
+    """-> [(bare vowel, stress digit), ...] of the word's anchor, read from
+    its ONE raw cmudict.dict reading: every vowel from the last one marked
+    1 or 2 to the end (the last vowel when none is marked). None when the
+    file gives the word other than one reading, or the lexicon's first
+    reading (the one `anchor_of` reads) is not that reading."""
+    r = RAW.get(w)
+    if not r or len(r) != 1 or not w.isalpha():
+        return None
+    ph = next(iter(r))
+    v = LEX.pronunciation_variants(w)
+    if not v or tuple(v[0]) != ph:
+        return None
+    vs = [(p[:-1], int(p[-1])) for p in ph if p[-1].isdigit()]
+    marked = [k for k, (_, s) in enumerate(vs) if s in (1, 2)]
+    return vs[marked[-1] if marked else len(vs) - 1:] if vs else None
+
+
+def unequal_pairs(n):
+    """-> n pairs (a, b, raw anchor of a, raw anchor of b) whose raw anchors
+    differ in length. Words are drawn from the line-ending words of the song
+    collection (`corpus_lines.draw_words`) and paired in drawn order; a pair
+    is kept on its raw anchor lengths alone, never on what the code says."""
+    words = [d["word"] for d in CL.draw_words(
+        6 * n, "align/unequal", where=lambda w: raw_anchor(w) is not None)]
+    out = []
+    for a, b in zip(words[0::2], words[1::2]):
+        ra, rb = raw_anchor(a), raw_anchor(b)
+        if len(ra) != len(rb):
+            out.append((a, b, ra, rb))
+        if len(out) == n:
+            return out
+    raise AssertionError(f"PREMISE: {len(out)} unequal-length pairs among "
+                         f"{len(words)} drawn words at seed {CL.seed()}, "
+                         f"fewer than {n}")
+
+
 # ---------------------------------------------------------------------------
 # 1. WHICH HALF READS WHICH END — stated as a difference, not as two numbers
 # ---------------------------------------------------------------------------
@@ -121,67 +176,63 @@ def sample(n):
 def test_the_two_halves_read_opposite_ends():
     print("\n1. the band aligns from the TAIL and the scalar from the HEAD, "
           "by declaration")
-    A = anchor_of("remember")          # 2 syllables: EH ... ER
-    B = anchor_of("her")               # 1 syllable:  ER
+    # Drawn (2026-12-11, no typed words): N_PAIRS pairs of line-ending words
+    # whose anchors, read from the raw dictionary file, differ in length. On
+    # EQUAL lengths the two alignments are the same computation, which is
+    # exactly why every test in this repo passed for the life of the project
+    # (doctrine 95). The expected answer is worked out from the file's own
+    # vowels and stress marks, aligned flush RIGHT, never from `score`.
+    rows = unequal_pairs(N_PAIRS)
+    print(f"          drawn at seed {CL.seed()} (set {CL.SEED_ENV} to draw "
+          f"others): first pairs {[(a, b) for a, b, _, _ in rows[:4]]}")
     check("the fixture is unequal-length, or this file tests nothing",
-          len(A) == 2 and len(B) == 1,
-          f"remember anchors {[s['nucleus'] for s in A]}, her anchors "
-          f"{[s['nucleus'] for s in B]}. On EQUAL lengths the two alignments "
-          f"are the same computation, which is exactly why every test in this "
-          f"repo passed for the life of the project (doctrine 95).")
+          all(len(anchor_of(a)) == len(ra) and len(anchor_of(b)) == len(rb)
+              and len(ra) != len(rb) for a, b, ra, rb in rows),
+          f"{len(rows)} pairs, every one with anchors of different lengths "
+          f"by the raw file, and the engine's anchors of those same lengths")
 
-    head_nuc = vowel_sim(A[0]["nucleus"], B[0]["nucleus"])
-    tail_nuc = vowel_sim(A[-1]["nucleus"], B[-1]["nucleus"])
-    s = score(A, B, DECL, "remember", "her")
-    check("score() reports the HEADS as its first compared syllable",
-          abs(s["syllables"][0]["nucleus"] - round(head_nuc, 3)) < 1e-9,
-          f"{s['syllables'][0]['nucleus']} = vowel_sim("
-          f"{A[0]['nucleus']}, {B[0]['nucleus']}) = {head_nuc:.3f}; the TAILS "
-          f"are vowel_sim({A[-1]['nucleus']}, {B[-1]['nucleus']}) = "
-          f"{tail_nuc:.3f}. The two are different numbers here, which is what "
-          f"makes this fixture able to tell the readings apart.")
+    def expected(ra, rb, tail):
+        n = min(len(ra), len(rb))
+        xa, xb = (ra[-n:], rb[-n:]) if tail else (ra[:n], rb[:n])
+        return [(round(vowel_sim(p[0], q[0]), 3),
+                 1.0 if (p[1] > 0) == (q[1] > 0) else 0.0)
+                for p, q in zip(xa, xb)]
 
-    st = score(A, B, TAIL, "remember", "her")
+    wrong, separating = [], 0
+    for a, b, ra, rb in rows:
+        want = expected(ra, rb, tail=True)
+        separating += ([x[0] for x in want]
+                       != [x[0] for x in expected(ra, rb, tail=False)])
+        st = score(anchor_of(a), anchor_of(b), TAIL, a, b)
+        got = [(x["nucleus"], x["stress"]) for x in st["syllables"]]
+        if got != want:
+            wrong.append((a, b, got, want))
     check("...and `scalar_alignment='tail'` reports the TAILS instead",
-          abs(st["syllables"][0]["nucleus"] - round(tail_nuc, 3)) < 1e-9,
-          f"{st['syllables'][0]['nucleus']} vs {tail_nuc:.3f}. Both readings "
-          f"are REACHABLE: doctrine 84 keeps a demonstration alive rather "
-          f"than optimising it away, and an unreachable alternative is a "
-          f"claim nobody can check.")
-    check("the two readings really do give different totals here",
-          s["total"] != st["total"],
-          f"head {s['total']}, tail {st['total']}")
-
-    nuc_ok, coda_ok = channel_agreement(A, B, DECL)
-    check("the BAND, meanwhile, reads the tails whatever the scalar does",
-          nuc_ok and abs(tail_nuc - 1.0) < 1e-9,
-          f"channel_agreement -> nucleus={nuc_ok}, coda={coda_ok}. "
-          f"`remember`'s final ER against `her`'s ER is identity. The scalar "
-          f"is a MAGNITUDE and the band is a VERDICT; they are allowed to "
-          f"read the same anchors differently, and before "
-          f"`Declaration.scalar_alignment` existed nothing said that they do.")
-    check("the band's verdict is the same under both scalar readings",
-          channel_agreement(A, B, DECL) == channel_agreement(A, B, TAIL),
-          "the coordinate moves the scalar only; if this ever fails, the two "
-          "halves have become entangled and the measurement below is void")
-
-    # The case that exposed doctrine 95, kept here so this file also fails if
-    # the BAND is ever reverted to head alignment. `remember`/`her` above
-    # cannot do it: head-aligned it still returns (True, True).
-    ga, _, _ = line_anchors(LEX, "get to go", promote=False)
-    gb, _, _ = line_anchors(LEX, "receipt", promote=False)
-    A2, B2 = max(ga, key=len), min(gb, key=len)
-    head = (vowel_sim(A2[0]["nucleus"], B2[0]["nucleus"])
-            >= DECL.theta_nucleus)
-    check("on `get to go` ~ `ceipt` the band refuses, where a HEAD-aligned "
-          "band would admit",
-          channel_agreement(A2, B2, DECL) == (False, False) and head,
-          f"tail-aligned -> {channel_agreement(A2, B2, DECL)}; the heads are "
-          f"vowel_sim({A2[0]['nucleus']}, {B2[0]['nucleus']}) = "
-          f"{vowel_sim(A2[0]['nucleus'], B2[0]['nucleus']):.3f}, which clears "
-          f"theta_nucleus, and the T codas are identical — so head-aligned it "
-          f"is (True, True) and `go/receipt 0.579` was typed RHYME. This is "
-          f"the report line the whole red team round started from.")
+          not wrong,
+          f"first disagreements (pair, got, expected): {wrong[:4]}" if wrong
+          else f"{len(rows)} pairs: every compared syllable's nucleus and "
+          f"stress agree with the raw file's last vowels, aligned flush "
+          f"RIGHT. Both readings are REACHABLE: doctrine 84 keeps a "
+          f"demonstration alive rather than optimising it away, and an "
+          f"unreachable alternative is a claim nobody can check.")
+    check("the drawn pairs can tell the tail from the head at all",
+          separating >= len(rows) // 2,
+          f"{separating} of {len(rows)} pairs give different expected "
+          f"nucleus similarities aligned from the head and from the tail "
+          f"(counted from the raw file alone, stress left out); the floor "
+          f"is half")
+    # REMOVED 2026-12-11: `score()` reports the HEADS (remember/her) — covered
+    # by test_mut_band `the two halves of one comparison read the same anchor
+    # differently` (section 7), on a drawn unequal-length pair.
+    # REMOVED 2026-12-11: the two readings give different totals — repeats
+    # section 3 `the scalar total moves on most of them`.
+    # REMOVED 2026-12-11: the BAND reads the tails on remember/her — cannot
+    # fail for its stated reason: head-aligned it still returns (True, True),
+    # as this file said; test_mut_band section 1 (a) catches a head band.
+    # The verdict-equal-under-both-readings check moved into section 3's loop.
+    # REMOVED 2026-12-11: `get to go` ~ `ceipt` — repeats test_mut_band
+    # `band_is_tail_aligned` (a), the reference twin over every sampled pair,
+    # and (c), a drawn phrase whose first word alone rhymes.
 
 
 # ---------------------------------------------------------------------------
@@ -196,16 +247,22 @@ def test_the_coordinate_is_declared():
           f"got {Declaration().scalar_alignment!r}. The default is the "
           f"INCUMBENT, not the winner: nothing beat it held out, so nothing "
           f"changed. Changing this line is a decision with a test attached.")
+    # Drawn (2026-12-11): one random dictionary pair. The premise is that
+    # both anchors are read: `score` answers NO_ANCHOR before it ever looks
+    # at the alignment, so an unread word would make the refusal unreachable.
+    a, b, aa, bb = sample(1)[0]
+    if not (aa and bb):
+        raise AssertionError(f"PREMISE: {a}/{b} has an unread anchor, so "
+                             f"score() never reaches scalar_alignment")
     raised = False
     try:
-        score(anchor_of("cat"), anchor_of("hat"),
-              Declaration(scalar_alignment="middle"))
+        score(aa, bb, Declaration(scalar_alignment="middle"))
     except ValueError:
         raised = True
     check("an undeclared value RAISES rather than silently picking one",
           raised,
-          "a third value that quietly behaved like `head` would be a "
-          "coordinate that lies about its own range")
+          f"on {a}/{b}: a third value that quietly behaved like `head` "
+          f"would be a coordinate that lies about its own range")
     check("it survives the declaration's own printer",
           '"scalar_alignment": "head"' in Declaration().show(),
           "every report prints the declaration; a coordinate that does not "
@@ -222,8 +279,11 @@ def test_the_price_reproduces():
     rows = sample(N_PAIRS)
     uneq = sum(1 for _, _, a, b in rows if len(a) != len(b))
     moved = relflip = admflip = 0
+    entangled = []
     for a, b, aa, bb in rows:
         sh, st = score(aa, bb, DECL, a, b), score(aa, bb, TAIL, a, b)
+        if channel_agreement(aa, bb, DECL) != channel_agreement(aa, bb, TAIL):
+            entangled.append((a, b))
         if abs(sh["total"] - st["total"]) > 1e-9:
             moved += 1
         if sh["relations"] != st["relations"]:
@@ -248,6 +308,13 @@ def test_the_price_reproduces():
           f"{relflip} relation flips. This is why the change is a magnitude "
           f"question and not a taxonomy question, and it is the reason the "
           f"sonnet oracle cannot price it.")
+    check("the band's verdict is the same under both scalar readings",
+          not entangled,
+          f"first pairs whose verdict moved: {entangled[:4]}" if entangled
+          else f"channel_agreement equal under DECL and TAIL on all "
+          f"{len(rows)} pairs. The coordinate moves the scalar only; if this "
+          f"ever fails, the two halves have become entangled and the "
+          f"measurement in this section is void")
     check("the ADMITTED verdict moves on a handful, and that handful is the "
           "entire measurable difference",
           admflip <= len(rows) // 100,
