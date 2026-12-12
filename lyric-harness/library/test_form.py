@@ -416,26 +416,48 @@ class FormReaderTests(Drawn):
                                   for g, (sid, _, ls) in enumerate(groups) for k, l in enumerate(ls)]},
             "returns": {"rhyme_key": "orthographic"}}
 
+    def _rimes(self, counts):
+        """Distinct spelling rimes (`_rime`), one per entry of `counts`, each
+        with that many drawn lines ending on it: the candidates are the end
+        words' rimes of a seeded draw of lines, taken in draw order. -> the
+        rimes and, for each, its lines."""
+        rimes, drawn = [], []
+        for line in CL.lines(60, self.tag() + "/rimes", where=_english):
+            key = _rime(CL.words_of(line)[-1])
+            if key in rimes:
+                continue
+            try:
+                got = self._by_rime(key, counts[len(rimes)])
+            except CL.PoolTooSmall:
+                continue
+            rimes.append(key)
+            drawn.append(got)
+            if len(rimes) == len(counts):
+                return rimes, drawn
+        raise AssertionError(f"PREMISE: fewer than {len(counts)} drawable spelling rimes "
+                             f"(LYRIC_DRAW_SEED={CL.seed()})")
+
     def test_bridge_contrast_carries_its_rhyme_coverage(self):
         # #676: the Library's form output reports the rhyme channel with its
         # coverage, and a shared key stays the "does not separate" witness.
-        # The spelling rimes are those of the lines drawn: the verses end on
-        # -ay and -ight, the bridge on -ee and -ow (apart) or -ay and -ee
-        # (sharing -ay); the words come from the lines, in line order.
-        ay, ight = self._by_rime("ay", 3), self._by_rime("ight", 2)
-        ee, ow = self._by_rime("ee", 2), self._by_rime("ow", 1)
+        # Four different spelling rimes are drawn (`_rime`, the rule written
+        # above): the verses end on the first two, the bridge on the other
+        # two (apart) or on the first and the third (sharing the first); the
+        # words come from the lines, in line order. Each key list is in
+        # sorted order, as the inventory lists them.
+        (v1, v2, b1, b2), (one, two, three, four) = self._rimes((3, 2, 2, 1))
         end = lambda line: CL.words_of(line)[-1]
-        verse_one, verse_two = ay[:2], ight
-        rhyme = analyze_form(*self._contrast_work(verse_one, [ee[0], ow[0]], verse_two))
+        verse_one, verse_two = one[:2], two
+        rhyme = analyze_form(*self._contrast_work(verse_one, [three[0], four[0]], verse_two))
         self.assertEqual(rhyme["bridge_contrast"]["rhyme_inventory"],
-                         {"bridge": ["ee", "ow"], "against": ["ay", "ight"], "shared": [],
+                         {"bridge": sorted([b1, b2]), "against": sorted([v1, v2]), "shared": [],
                           "coverage": "complete", "unread": 0, "separates": True})
-        shared = analyze_form(*self._contrast_work(verse_one, [ay[2], ee[1]], verse_two))
+        shared = analyze_form(*self._contrast_work(verse_one, [one[2], three[1]], verse_two))
         # The shared key also comes with its words (#676 follow-up): the
-        # bridge's one -ay word; the verses' -ay words.
+        # bridge's one word on that rime; the verses' words on it.
         self.assertEqual(shared["bridge_contrast"]["rhyme_inventory"],
-                         {"bridge": ["ay", "ee"], "against": ["ay", "ight"], "shared": ["ay"],
-                          "shared_words": [{"key": "ay", "bridge": [end(ay[2])],
+                         {"bridge": sorted([v1, b1]), "against": sorted([v1, v2]), "shared": [v1],
+                          "shared_words": [{"key": v1, "bridge": [end(one[2])],
                                             "against": list(dict.fromkeys(end(l) for l in verse_one))}],
                           "coverage": "complete", "unread": 0, "separates": False})
         self.assertFalse([r for r in shared["refusals"] if r["code"] == "CHANNEL_NOT_MEASURED"])
@@ -754,11 +776,28 @@ class FormReaderTests(Drawn):
         from library.form import _return_key
         from quality.phonology.eng import English
         a, adlib = self.english(2)
-        last = LH.raw_final_token(a, False)
-        mark = next(c for line in self.chinese(4) for c in line
-                    if not LH.reader_line(c, False, "v2").tokens and c.strip())
+        # The end word, its token number and the ad-lib's word, by plain
+        # spelling: the drawn lines are plain (`_english`: words split by
+        # spaces, no apostrophe or hyphen, ending on a letter), so a line's
+        # last word is its last space-separated piece with edge punctuation
+        # stripped, as printed, and its token number counts the pieces that
+        # hold a letter.
+        pieces = [w.strip(".,;:!?\"") for w in a.split()]
+        pieces = [w for w in pieces if any(c.isalpha() for c in w)]
+        last, k = pieces[-1], len(pieces) - 1
+        # The mark: the first character of the drawn Chinese line that the
+        # v2 reader's token pattern cannot keep -- read from the program: a
+        # kept token holds a `LH.LATIN_SCRIPT` letter or a numeral
+        # (`LH._is_numeral`, Unicode category N) -- and is not white space.
+        line = self.chinese(4)[0]
+        marks = [c for c in line if c.strip() and not LH.LATIN_SCRIPT.match(c)
+                 and not LH._is_numeral(c)]
+        if not marks:
+            raise AssertionError(f"PREMISE: the drawn line {line!r} holds no character outside "
+                                 f"the reader's token pattern (LYRIC_DRAW_SEED={CL.seed()})")
+        mark = marks[0]
         lex = LH.Lexicon(strip_parens=False)
-        tail = LH.line_tokens(adlib, False)[-1]
+        tail = adlib.split()[-1].strip(".,;:!?\"")
         cases = {f"{a} ({tail})": last, f"({a})": last,             # named
                  f"{a} {mark} ({tail})": None, f"{a} {mark}": None}  # not
         result = analyze_language(source(list(cases), "eng"))
@@ -766,10 +805,13 @@ class FormReaderTests(Drawn):
         # The base line's own end word: every case keeps the base line's
         # tokens in front, so its index is the same in each (3PO: not
         # `.index(last)`, which finds an earlier repeat of the word).
-        k = LH.end_word_index(a, False)
+        # The declared phones are a drawn word's raw dictionary reading.
+        spoken = CL.draw_words(1, self.tag() + "/phones", where=lambda w: w in CL.cmudict() and any(
+            p.endswith("1") for p in CL.cmudict()[w]))[0]["word"]
+        phones = list(CL.cmudict()[spoken])
         for text, want in cases.items():
             decl = {"returns": {"rhyme_key": "cmudict"}, "pronunciations": [{
-                "line": text, "token": k + 1, "word": last, "phones": ["K", "AE1", "T"],
+                "line": text, "token": k + 1, "word": last, "phones": phones,
                 "basis": "declared", "source": "test: end-word binding"}]}
             key = _return_key(decl, English(lexicon=lex), "eng", [{"text": text}])
             self.assertEqual(key(last) is not None, want is not None, text)
@@ -783,11 +825,17 @@ class FormReaderTests(Drawn):
 
 
 class RepeatedGeometryRegression(unittest.TestCase):
+    # The line texts are generated non-words: `uncovered_bar_findings` reads
+    # placement, never words.
+    def texts(self, n):
+        return [CL.nonword(f"test_form/{self._testMethodName}/{i}") for i in range(n)]
+
     def test_uncovered_bars_is_keyed_by_occurrence_not_repeated_name(self):
         cycle = Cycle(4, 4, (2, 2))
         a = Placement(cycle, bar=1, beat=1, duration=4, section="chorus", section_start_bar=1, section_bars=2)
         b = Placement(cycle, bar=3, beat=1, duration=8, section="chorus", section_start_bar=3, section_bars=3)
-        fits = [LineFit(LineUnits("a"), a), LineFit(LineUnits("b"), b)]
+        one, two = self.texts(2)
+        fits = [LineFit(LineUnits(one), a), LineFit(LineUnits(two), b)]
         sections = [{"name": "chorus", "cycle": cycle, "bars": 2, "start_bar": 1},
                     {"name": "chorus", "cycle": cycle, "bars": 3, "start_bar": 3}]
         findings = uncovered_bar_findings(fits, sections)
@@ -803,7 +851,8 @@ class RepeatedGeometryRegression(unittest.TestCase):
         placement = Placement(cycle, bar=3, beat=1, duration=8, section="chorus", section_start_bar=3, section_bars=2)
         sections = [{"name": "chorus", "cycle": cycle, "bars": 2, "start_bar": 1},
                     {"name": "chorus", "cycle": cycle, "bars": 2, "start_bar": 3}]
-        findings = uncovered_bar_findings([LineFit(LineUnits("a"), placement)], sections)
+        text, = self.texts(1)
+        findings = uncovered_bar_findings([LineFit(LineUnits(text), placement)], sections)
         self.assertEqual(len(findings), 1)
         self.assertIn("0 line(s)", findings[0].evidence)
         self.assertTrue(findings[0].message.endswith(": 1, 2"))

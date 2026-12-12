@@ -39,7 +39,7 @@ input coverage or proof of the rendered page's authenticated transport.
 | Full Lyrics page | [809 assertions PASS](final-page.txt), fixture replies, no provider |
 | Writing | [90 PASS](final-writing.txt), desktop/phone and both themes; no non-GET requests |
 | Shared controls | [13 cases PASS](final-shared.txt) |
-| Inspector | [16 cases PASS](final-inspector.txt); [results](final-inspector-results.json) |
+| Inspector | [16 cases PASS](final-inspector.txt); results JSON removed 2026-12-11 (typed song words; in git history) |
 | Actual-page transport | [8 cases PASS](final-transport.txt); [per-case summary](transport/summary.json) |
 | Viewport | [30 cases PASS](final-viewport.txt) |
 | Natural editing/resize | [40 cases PASS](final-natural.txt) |
@@ -64,31 +64,42 @@ authenticated request binding.
 
 The [repeated-spelling/UTF-16 case](transport/sections-blanks-repeated-utf16-go.json)
 includes section headers, internal blank rows, an astral header character and
-repeated `cat`. Go selects the specified third part at UTF-16 offsets [49,52],
-and the actual editor selection is `cat`.
-[Tampered projection](transport/tampered-projection.json),
+a repeated word drawn by seed (the draw is recorded in the file's `draw` field;
+every file in [transport/](transport/) was re-recorded 2026-12-11 by
+`scripts/check_lyrics_inspection_transport.mjs`).
+Go selects the specified part of the repeated word's last copy at the UTF-16
+offsets the file records under `exactGo`, and the actual editor selection is
+that word.
+[Tampered projection](transport/tampered-projection.json) correctly remains
+unknown with Go disabled. Since Run review became review-only (#636), the agent
+builds `lyric_recover` and `lyric_check` from the signed page context and
+discards the model's own arguments, so
 [changed groups](transport/changed-groups.json),
-[changed readings](transport/changed-readings.json), and
+[changed readings](transport/changed-readings.json) and
 [unsupported transformation](transport/unsupported-text-transformation.json)
-correctly remain unknown with Go disabled.
+now bind as current: the recorder asserts that recover and the real check ran
+on the page's own context. Mismatch rejection itself is pinned by
+`mcp/test_lyrics_evidence_binding.mjs` and `scripts/test_lyrics_evidence.js`.
 
 ## Limits and retained failures
 
 The [line-edge whitespace case](transport/sections-whitespace-repeated-utf16.json)
-is a passing **stale/refusal** check, not positive current-binding coverage.
-`artifact.final_draft` strips line-edge spaces/tabs and the existing page applies
-that result. Original bound bytes then differ from the current document even
-though semantic IDs agree. Freshness remains truthfully stale and Go is disabled;
-no identity comparison was weakened. The earlier intended-current expectation
-failed and led to this measured distinction. Internal blank rows are covered by
+binds as **current** with Go enabled (corrected 2026-12-11). It was first
+recorded as a passing stale/refusal check: the reply's `artifact.final_draft`
+stripped line-edge spaces/tabs and the page applied it, so the bound bytes
+differed from the current document. Since #636 a review never rewrites the
+draft: the reply carries no final draft, the recorder asserts the draft is left
+unchanged, and the bound text is the current text, line-edge whitespace
+included. No identity comparison was weakened.
+Internal blank rows are covered by
 the positive Go case; arbitrary normalization or transformed results are not.
 Unproved continuation context remains unknown. Equality of sung lines alone does
 not establish declaration identity or authorize navigation/painting.
 
 Historical failures are retained:
 
-- [Initial runtime failure](before-binding-runtime.txt): missing `nltk` caused a staged-resource refusal, exit 2. The pinned-runtime binding retry passed; the final pipeline passes three checks.
-- [Before-section transport](before-section-transport.json): 4 PASS / 1 FAIL, ordinary sections unknown instead of current. The final ordinary-section receipt above closes this positive-path gap.
+- Initial runtime failure (its log was removed 2026-12-11 for typed song words; it is in git history): missing `nltk` caused a staged-resource refusal, exit 2. The pinned-runtime binding retry passed; the final pipeline passes three checks.
+- Before-section transport (its receipt was removed 2026-12-11 for typed song words; it is in git history): 4 PASS / 1 FAIL, ordinary sections unknown instead of current. The final ordinary-section receipt above closes this positive-path gap.
 - [Before-menu check](before-menu.txt): 13 cases, one failure because Undo was not visible and hit-testable at 844 × 390. [Before](menu-before.json)/[after](menu-after.json) geometry and the final shared gate cover the repair.
 - [Build 7 page gate](before-page7.txt): two unexpected J3 stale-suggestion failures. Final Build 8 passes both the full 809-assertion gate and focused J3. No contention cause is claimed.
 
