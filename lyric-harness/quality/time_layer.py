@@ -149,8 +149,9 @@ class TimeDeclaration:
     #: DOCTRINE 28's TRIPWIRE. If this share of RANDOM re-pairings already
     #: passes the band, the item's own phonological inventory makes rhyme
     #: unsurprising and a within-item null cannot discriminate. A constructed
-    #: quatrain whose whole inventory is one rhyme class (rattle/cattle/saddle/
-    #: battle) returns zero events for that reason alone, which is a TRUE
+    #: quatrain whose whole inventory is one rhyme class
+    #: (`fwer_family.SATURATED`, generated from drawn words since 2026-12-11)
+    #: returns zero events for that reason alone, which is a TRUE
     #: statement about a within-item null and not a fixable defect. The layer
     #: says so instead of reporting 0%.
     #:

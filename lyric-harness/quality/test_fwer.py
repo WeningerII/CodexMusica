@@ -43,13 +43,15 @@ from lyric_harness import Declaration  # noqa: E402
 #: the fixtures, the pre-b1d7f64 comparator and the probe all live in the
 #: runner that measured them, so the test and the measurement cannot drift
 #: apart -- and its Lexicon is reused rather than loaded twice.
+from quality import corpus_lines as CL  # noqa: E402
 from quality.fwer_family import (GRID_NUCLEUS, LEX, REAL,  # noqa: E402
-                                 SATURATED, SCALAR_NUCLEUS_GUARD,
+                                 REAL_PAIR, SATURATED, SCALAR_NUCLEUS_GUARD,
                                  TAIL_ALIGNED, head_agreement, probe,
                                  scrambled_sonnets)
 from quality.time_layer import (TimeDeclaration, _bh,  # noqa: E402
-                                _candidate_pairs, _pvalue, grid_index,
-                                null_scores, rhyme_events, syllable_stream)
+                                _candidate_pairs, _pvalue, _raw_score,
+                                grid_index, null_scores, rhyme_events,
+                                syllable_stream)
 
 FAILURES = []
 DECL = Declaration()
@@ -120,53 +122,116 @@ def h0_rate(decl, n=N_H0_FAST, **kw):
 
 def test_a_per_pair_threshold_cannot_control_a_family():
     print("\n1. the defect is reachable, and its size is DERIVED not recalled")
-    # WAS: `sat_none > 0.60`. That constant was 70.0% measured flush-left at
-    # theta_coda 0.60; the band moved and the same run gives 55.0%, so the
-    # assertion failed while nothing about the mechanism had changed. The
-    # mechanism is arithmetic: a position compared against m candidates at a
-    # per-pair false-positive rate r is an event with probability 1-(1-r)^m,
-    # and BOTH r and m are measurable from the item under whatever band is
-    # declared. Assert the arithmetic, not last month's answer.
+    # The mechanism is arithmetic: a position compared against m candidates
+    # at a per-pair false-positive rate r is an event with probability
+    # 1-(1-r)^m, and BOTH r and m are measurable from the item under whatever
+    # band is declared. Assert the arithmetic, not an answer read off one run.
     #
-    # UPDATED 2026-09-24: run at a DECLARED scalar nucleus. Under the licensed
-    # default (#375) the per-pair FPR r falls 0.0105 -> 0.0041 on this item
-    # and 1-(1-r)^m reads 37.4% -- still 7.5x alpha, the defect is not gone,
-    # and that is asserted on the shipped band below. The "far past alpha"
-    # check keeps its 10x and demonstrates the defect where the band passes
-    # enough for it to be large (70.0% at scalar), the same move section 2
-    # made with `coda_agreement`: the claim is about a per-pair threshold,
-    # not about which nucleus shape ships.
+    # RESTATED 2026-12-11, when `REAL` became a DRAWN item (`fwer_family.py`).
+    # Each check below is what the layer guarantees for ANY item the draw's
+    # rule admits, so it holds at every seed; the SIZE of the defect is a
+    # property of the item and is printed with the seed, never asserted. The
+    # typed fixture this replaced was asserted at 10x alpha, a size that held
+    # for that one item (its near rhymes raised r) and that drawn items at
+    # other seeds do not reach. The check runs at a DECLARED scalar nucleus
+    # (2026-09-24), where the band passes enough for the defect to be large,
+    # and is asserted on the shipped licensed band too.
     t = TimeDeclaration(theta=0.80, window=32,
                         max_null_band_pass=SCALAR_NUCLEUS_GUARD)
     p = probe(REAL, SCALAR, t)
     r, m = p["r"], p["m_cand"]
     predicted = p["predicted_none"]
-    ts = TimeDeclaration(theta=0.80, window=32)
-    ps = probe(REAL, DECL, ts)
-    check("on the SHIPPED licensed band the implied per-position error is "
-          "still past alpha, and observed saturation tracks it",
-          ps["predicted_none"] > ts.alpha
-          and ps["sat_none"] >= 0.5 * ps["predicted_none"],
-          f"1-(1-r)^m = {ps['predicted_none']:.1%} with r={ps['r']:.4f}, "
-          f"m={ps['m_cand']}; observed uncorrected {ps['sat_none']:.1%}")
-    check("the declaration implies a per-position error far past alpha "
+    print(f"          {CL.said()}: 1-(1-r)^m / alpha = "
+          f"{predicted / t.alpha:.1f}x at the declared scalar nucleus")
+    check("the declaration implies a per-position error past alpha "
           "(declared nucleus_agreement='scalar')",
-          predicted > 10 * t.alpha,
+          predicted > t.alpha,
           f"1-(1-r)^m = {predicted:.1%} with r={r:.4f} (per-pair FPR at "
           f"theta={t.theta}, over ALL valid chance draws) and m={m} "
           f"(candidate comparisons per position); alpha={t.alpha}")
     check("the uncorrected saturation tracks that prediction",
           p["sat_none"] >= 0.5 * predicted,
           f"observed {p['sat_none']:.1%} against predicted {predicted:.1%}; "
-          f"the prediction over-reads by a stable ~1.4x across all four band "
-          f"settings because the median family overstates a typical "
-          f"position's DISTINCT comparisons and the tests are positively "
-          f"dependent")
+          f"the prediction over-reads because the median family overstates "
+          f"a typical position's DISTINCT comparisons and the tests are "
+          f"positively dependent")
     check("corrected saturation lands inside the declared ceiling",
           p["sat_corr"] < t.max_saturation,
           f"{p['sat_corr']:.1%} against {t.max_saturation:.0%}")
     check("each position really is a family of many comparisons",
           m >= 5, f"median family {m}")
+    # ON THE SHIPPED LICENSED BAND, A BRANCH ON r, BOTH SIDES ASSERTED
+    # (2026-12-11). r is the share of the item's chance re-pairings that clear
+    # theta. On a drawn item it can be exactly 0 (the licensed band passes no
+    # chance re-pairing at all), and then 1-(1-r)^m is 0 and the defect has
+    # nothing to act on. That is a branch, not a filter: each drawn item is
+    # checked on the side it takes, and a PREMISE over the drawn items
+    # requires that the main claim runs on at least one of them at this seed.
+    ts = TimeDeclaration(theta=0.80, window=32)
+    main = []
+    for name, item in (("REAL", REAL), ("SATURATED", SATURATED)):
+        ps = probe(item, DECL, ts)
+        pred = ps["predicted_none"]
+        size = (f"1-(1-r)^m = {pred:.1%} = {pred / ts.alpha:.1f}x alpha, with "
+                f"r={ps['r']:.4f}, m={ps['m_cand']}; observed uncorrected "
+                f"{ps['sat_none']:.1%}, corrected {ps['sat_corr']:.1%}")
+        if ps["r"] > 0 and pred > ts.alpha:
+            main.append(name)
+            print(f"          {name} takes the r > 0 branch: {size}")
+            check(f"licensed band, {name}, r > 0: the uncorrected saturation "
+                  f"tracks the per-position error a per-pair threshold "
+                  f"implies", ps["sat_none"] >= 0.5 * pred, size)
+            check(f"licensed band, {name}, r > 0: the corrected rate is "
+                  f"inside the declared ceiling",
+                  ps["sat_corr"] < ts.max_saturation, size)
+        elif ps["r"] > 0:
+            print(f"          {name} takes the r > 0 branch below alpha: "
+                  f"{size}")
+            check(f"licensed band, {name}, 0 < r with 1-(1-r)^m <= alpha: "
+                  f"the corrected rate is inside the declared ceiling",
+                  ps["sat_corr"] < ts.max_saturation, size)
+        else:
+            # WHAT MUST FOLLOW FROM r = 0. No chance re-pairing clears theta,
+            # so no uncorrected event is chance's: every observed pair that
+            # clears theta has NO null draw at or above it and sits at the
+            # p-value floor 1/(n_valid+1). It does NOT follow that the item
+            # has 0 uncorrected events -- its own pairs, the planted one
+            # among them, may clear theta (LYRIC_DRAW_SEED=2: 8.7% at r = 0).
+            print(f"          {name} takes the r = 0 branch: {size}")
+            st = syllable_stream(LEX, item)
+            pairs = _candidate_pairs(st, ts)
+            null, n_valid = null_scores(st, pairs, DECL, ts, None)
+            hits = [v for v in (_raw_score(st, a, b, DECL, None)
+                                for a, b in pairs)
+                    if v is not None and v >= ts.theta]
+            floor = 1.0 / (n_valid + 1)
+            check(f"licensed band, {name}, r = 0: the implied per-position "
+                  f"error is 0", pred == 0.0, size)
+            if hits:
+                check(f"licensed band, {name}, r = 0: every pair at or above "
+                      f"theta sits at the p-value floor, so no uncorrected "
+                      f"event is chance's",
+                      all(_pvalue(v, null, n_valid) == floor for v in hits),
+                      f"{len(hits)} pairs at or above theta={ts.theta}, "
+                      f"floor {floor:.2e}; {size}")
+            else:
+                # NO PAIR REACHES THETA, so the floor check would hold of an
+                # empty list. Say so, and assert what does follow: with no
+                # pair at or above theta there is no uncorrected event.
+                print(f"          {name}: no pair reaches theta={ts.theta}, "
+                      f"so there is no pair to sit at the floor")
+                check(f"licensed band, {name}, r = 0 and no pair reaches "
+                      f"theta: no uncorrected event", ps["sat_none"] == 0,
+                      size)
+    # WHICH ITEM MEETS THE PREMISE. SATURATED takes the main branch at every
+    # seed measured (2026-12-11: 20261201, 1, 3, 7, 11, 17, 29); REAL takes it
+    # at 20261201, 7, 17 and 29 and the below-alpha branch at 1, 3 and 11, so
+    # at those three seeds the premise is met by SATURATED alone.
+    print(f"          the main branch (r > 0, past alpha) was taken by: "
+          f"{', '.join(main) or 'NO drawn item'}")
+    check("PREMISE: at least one drawn item takes the r > 0 branch, so the "
+          "main claim runs at this seed",
+          bool(main), f"{CL.said()}; r > 0 and past alpha: {main or 'none'}")
 
 
 def test_the_family_is_measured_over_the_comparisons_made():
@@ -249,34 +314,89 @@ def test_false_event_rate_is_controlled():
           f"and the layer says which")
 
 
+def _planted_positions(stream):
+    """-> the stream positions of `REAL_PAIR`'s two words. Read only to
+    REPORT whether the layer's events include the planted rhyme."""
+    line, a, b = REAL_PAIR
+    return {i for i, s in enumerate(stream) if s["line"] == line
+            and set(CL.words_of(s["word"])) & {a, b}}
+
+
 def test_tripwire_a_planted_rhyme_survives():
-    print("\n4. P3 TRIPWIRE — REGISTERED FORM FALSIFIED, kept and restated")
+    print("\n4. P3 TRIPWIRE — the refusal rule, both ways")
     # Doctrine 17: a check may be kept after its premise is falsified, but
     # never quoted as if it were not. P3 as registered was `n > 0` on an item
-    # with one planted internal rhyme, and at the honest family size it is
-    # FALSE. That is not a reason to loosen m -- it is the measurement.
-    sat, n, slots, det = run(REAL)
+    # with one planted internal rhyme; at the honest family size it was
+    # FALSE on the typed fixture. That is not a reason to loosen m -- it is
+    # the measurement.
+    #
+    # RESTATED 2026-12-11, when `REAL` became a DRAWN item. Whether a drawn
+    # item fires is a property of that item (at some seeds it does), so this
+    # section asserts what the layer guarantees for ANY item: its refusal
+    # rule, both ways. `min_p` and the loosest cut are RECOMPUTED from the
+    # item by `time_attainable.probe`, an independent implementation that
+    # `time_attainable.py --verify` checks pair by pair, not read from the
+    # layer's own `detail`.
+    from quality.time_attainable import probe as item_probe
+    t = TimeDeclaration(theta=0.80, window=32)
+    st = syllable_stream(LEX, REAL)
+    det = {}
+    ev = rhyme_events(LEX, st, DECL, t, None, det)
+    sat, n, slots, _det = run(REAL)
+    item = item_probe(REAL, t)
+    min_p, cut = item["min_p"], item["loosest_cut"]
+    reachable = bool(item["n_scored"]) and min_p <= cut
+    refused = "cannot_tell" in det
+    print(f"          {CL.said()}: best attainable p {min_p:.2e}, loosest "
+          f"cut {cut:.2e} -> an event is "
+          f"{'REACHABLE' if reachable else 'NOT reachable'}; the layer "
+          f"reports {n} events{' and CANNOT TELL' if refused else ''}")
     print(f"          P3 as registered (n > 0): "
-          f"{'HOLDS' if n > 0 else 'FALSIFIED'} — {n} events at {sat:.0%}")
-    check("an unfirable item REFUSES instead of reporting zero events",
-          n > 0 or "cannot_tell" in det,
-          (det.get("cannot_tell") or f"{n} events")[:200])
-    check("the refusal is arithmetic anyone can check",
-          n > 0 or (det.get("min_attainable_p", 0) > det.get("loosest_cut", 1)),
-          f"best attainable p {det.get('min_attainable_p', 0):.2e} against "
-          f"the loosest per-position cut {det.get('loosest_cut', 0):.2e}; the "
-          f"floor is the number of CHANCE re-pairings of this item's own "
-          f"spans that are themselves perfect rhymes")
-    # PRICE THE COST OUT LOUD (doctrine 94). The planted rhyme DID survive at
-    # the undercounted family size, so the fix is a real loss of events and the
-    # test says so rather than only recording the pass.
+          f"{'HOLDS' if n > 0 else 'FALSIFIED'} on this item")
+    check("no event reachable -> the layer refuses: CANNOT TELL, 0 events",
+          reachable or (refused and n == 0),
+          (det.get("cannot_tell") or f"{n} events, no refusal")[:200])
+    check("an event reachable -> the layer does NOT refuse",
+          not reachable or not refused,
+          f"min_p {min_p:.2e}, loosest cut {cut:.2e}; refusal: "
+          f"{(det.get('cannot_tell') or 'none')[:120]}")
+    check("events are reported only where the best p clears the loosest cut",
+          n == 0 or min_p <= cut,
+          f"{n} events; min_p {min_p:.2e}, loosest cut {cut:.2e}")
+    if n:
+        planted = _planted_positions(st)
+        print(f"          the item FIRES: the planted rhyme "
+              f"{REAL_PAIR[1]}/{REAL_PAIR[2]} is "
+              f"{'AMONG' if planted & ev else 'NOT among'} its events "
+              f"(reported, not asserted)")
+    # PRICE THE COST OUT LOUD (doctrine 94). Each position's candidate family
+    # holds its scored family, so its cut can only be tighter and its events
+    # can only be fewer; a comparison that failed the band is what makes the
+    # families differ.
+    # THE LAYER EXPOSES WHICH POSITIONS ARE EVENTS (the set `rhyme_events`
+    # returns), not which comparisons, so the cost is asserted as a SUBSET of
+    # positions -- stronger than comparing counts. It is `<=`, never `<`:
+    # failing the band adds comparisons to a family, which can only tighten
+    # its cut; it need not remove an event (an earlier draw read 3 and 3).
+    ts_ = TimeDeclaration(theta=0.80, window=32, family="scored")
+    det_s = {}
+    ev_s = rhyme_events(LEX, st, DECL, ts_, None, det_s)
     _s, n_old, _sl, _d = run(REAL, family="scored")
-    check("the cost is priced, not buried",
-          n_old > n,
-          f"family='scored' returns {n_old} events here and "
-          f"family='candidate' returns {n}. Those {n_old} were bought by a "
-          f"cut {det.get('loosest_cut', 0):.1e} -> looser, i.e. by not "
-          f"counting the comparisons that failed the band")
+    loss = n_old - n
+    check("the candidate cut is at or under the scored cut",
+          det["loosest_cut"] <= det_s["loosest_cut"] + 1e-15
+          and det["per_pair_cut"] <= det_s["per_pair_cut"] + 1e-15,
+          f"loosest {det['loosest_cut']:.2e} against "
+          f"{det_s['loosest_cut']:.2e}; median-family cut "
+          f"{det['per_pair_cut']:.2e} against {det_s['per_pair_cut']:.2e}")
+    check("the candidate family's events are a SUBSET of the scored "
+          "family's (positions), so their count is at or under it",
+          ev <= ev_s and n <= n_old,
+          f"family='scored' returns {n_old} events and family='candidate' "
+          f"{n}: the cost is {loss} events, {len(ev - ev_s)} candidate "
+          f"event positions outside the scored set. "
+          f"{det['n_candidate_pairs'] - det['n_scored']} of "
+          f"{det['n_candidate_pairs']} candidate comparisons failed the band")
 
 
 def test_a_saturated_inventory_says_cannot_tell():
@@ -287,7 +407,7 @@ def test_a_saturated_inventory_says_cannot_tell():
           and "alignment" in t.max_null_band_pass_basis,
           t.max_null_band_pass_basis[:150])
     # THE HALF THAT WENT SILENT. Tail alignment alone moved the degenerate
-    # item's band-pass rate 0.429 -> 0.226 and the 0.25 constant stopped
+    # item's band-pass rate below the 0.25 constant and it stopped
     # firing, so the mechanism that distinguishes "none" from "cannot tell"
     # was dead while every test still passed. The threshold was stale, not the
     # guard -- shown from the null's own distribution over 30 sonnets, where
