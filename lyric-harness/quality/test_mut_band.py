@@ -532,16 +532,9 @@ def test_reduction_and_absence():
           f"{straddle} of {len(multi)} multisyllabic pairs straddle "
           f"theta_nucleus {scalar.theta_nucleus}. If this reaches 0 the check "
           f"above is vacuous.")
-    # ...and in words: a strong stressed syllable cannot buy a weak one.
-    ya, be = anchor_of("yellow"), anchor_of("belly")
-    got = channel_agreement(ya, be, scalar)
-    check("yellow/belly at a scalar nucleus: the identical stressed EH does "
-          "NOT buy the unstressed OW~IY", got == (False, True),
-          f"got {got}, anchors of {len(ya)} and {len(be)} syllables. "
-          f"vowel_sim(EH, EH) = {vowel_sim('EH', 'EH'):.3f}, "
-          f"vowel_sim(OW, IY) = {vowel_sim('OW', 'IY'):.3f} against "
-          f"theta_nucleus {scalar.theta_nucleus}; every consonant agrees. A "
-          f"maximum reads (True, True): both channels agree, i.e. RHYME.")
+    # REMOVED 2026-12-11: yellow/belly at a scalar nucleus — repeats the
+    # check above (`...and at a DECLARED scalar nucleus no pair reads as a
+    # maximum`), which runs every multisyllabic pair of the sample.
 
     # doctrine 25's tripwire, at corpus scale rather than on one pair. The
     # filter is "EVERY aligned syllable has both codas absent", because the
