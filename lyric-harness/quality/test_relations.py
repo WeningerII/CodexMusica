@@ -912,19 +912,22 @@ def test_p3_forall():
 @_cached
 def _verb_exceptions():
     """-> [(form, lemma), ...]: every row of WordNet's verb exception list
-    (`corpora/wordnet/verb.exc` on the NLTK data path, as `quality/senses.py`
-    finds its WordNet release: the inflected forms WordNet's suffix rules
-    do not reach) that names one lemma, both words plain dictionary words
-    whose first reading holds a vowel, in the file's order. No list found
-    is no rows, which the check counts as a rule that read no case."""
+    (`corpora/wordnet/verb.exc` under `quality.features.nltk_data_dir()`,
+    the staged directory `quality/fetch_data.py --research` fills and
+    `quality/senses.py` reads its WordNet release from: the inflected forms
+    WordNet's suffix rules do not reach) that names one lemma, both words
+    plain dictionary words whose first reading holds a vowel, in the file's
+    order. No list found is no rows, which the check counts as a rule that
+    read no case."""
+    from quality.features import nltk_data_dir
     words = set(_plain_words())
     out = []
     try:
-        import nltk
-        found = nltk.data.find("corpora/wordnet/verb.exc")
-    except (ImportError, LookupError):
+        fh = open(os.path.join(nltk_data_dir(), "corpora", "wordnet",
+                               "verb.exc"), encoding="utf-8")
+    except OSError:
         return out
-    with found.open(encoding="utf-8") as fh:
+    with fh:
         for raw in fh:
             parts = raw.split()
             if (len(parts) == 2 and parts[0] != parts[1]
