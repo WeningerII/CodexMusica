@@ -99,7 +99,8 @@ ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
 
-from lyric_harness import VOWELS, fold_apostrophes, has_numeral  # noqa: E402
+from lyric_harness import (VOWELS, _respell, fold_apostrophes,  # noqa: E402
+                           has_numeral)
 
 DATA = os.path.join(ROOT, "data")
 LETTER_RULES_PATH = os.path.join(DATA, "g2p_letter_rules.tsv")
@@ -783,11 +784,28 @@ class Fallback:
         lost its rhyme with `singly` (bug hunt 2026-11-20, finding 15).
 
         WHEN IT APPLIES. The stem with `-le` restored must be a CMUdict
-        headword ending in the syllable AH0 L. It then outranks every other
-        restored or doubled stem. Against the UNCHANGED stem (`kind` for
-        `kindly`, where `kindle` is also a word) it wins only when it is the
-        more frequent word in the lexicon's own `freq_rank`, the tie-break
-        `_suffix` already declares.
+        headword with a reading ending in the syllable AH0 L, any of its
+        readings and not only the first (`aisle` is AY1 L, then AY1 AH0 L:
+        `aisly` folds). It then outranks every other restored or doubled
+        stem. Against the UNCHANGED stem (`kind` for `kindly`, where `kindle`
+        is also a word), a dictionary headword the suffix rule picked as its
+        best stem, it wins only when it is the more frequent word in the
+        lexicon's own `freq_rank`, the tie-break `_suffix` already declares.
+        When the best stem is a restored or doubled one instead (`tinge` for
+        `tingly`), the fold wins whatever the frequencies, save the case
+        below. A residue that is no headword (`oester`, read only through the
+        British `oe-` spelling) is not an unchanged stem and never gates.
+
+        WHY THE GATE IS NOT WIDER (2026-12-11). Gating against every
+        unchanged stem that is a headword, whichever stem the suffix rule
+        picked, reads `singly` as `sing` + `-ly` (S IH1 NG L IY0, no G) and
+        scores 913 of the 1,820 below, not 914; it gains no word. So the gate
+        stays where the code had it, and this text now says so.
+
+        THE FOLDED READING is respelled as the lexicon respells every
+        reading (`lyric_harness._respell`): folding AH0 L into L IY0 can
+        leave an R closing the syllable (`sterile` -> `sterily`), and NEAR,
+        SQUARE and CURE before a coda R are IA, EA and UA, as in `barely`.
 
         MEASURED 2026-11-21 on CMUdict's 1,820 headwords in `-ly` (longer
         than four letters), each read by `_suffix` as if it were unknown and
@@ -797,34 +815,42 @@ class Fallback:
         condition three were (`kindly`, `fondly` and a surname).
 
         AN UNATTESTED `-le` WORD (2026-12-11). When the best stem is not the
-        residue (`curly`: `cure`, its `e` restored, outranks `cur`), the gate
-        above never ran, and `curle`, a surname the frequency list never
-        attests, folded `curly` to K AO1 R L IY0. Such a word now yields to
-        the residue when the list attests the residue: `cur` + `-ly`, the
-        dictionary's K ER1 L IY0. Remeasured: 914 with the fold, none lost.
+        residue (`curly`: `cure`, its `e` restored, outranks `cur`), the
+        frequency gate never ran, and `curle`, a surname the frequency list
+        never attests, folded `curly` to K AO1 R L IY0. Such a word now
+        yields to the residue when the list attests the residue: `cur` +
+        `-ly`, the dictionary's K ER1 L IY0. Remeasured: 914 with the fold,
+        none lost; unchanged by the three fixes of 2026-12-11 (any `-le`
+        reading, the respelling, the fold ahead of the spelling layer).
         """
         if not w.endswith("ly") or len(w) < 4:
             return None
         residue = w[:-2]
         stem = residue + "le"
-        ph = self._lookup(stem)
-        if not ph or len(ph) < 3 or ph[-2:] != ["AH0", "L"]:
+        ph = next((list(p) for p in self.entries.get(stem) or ()
+                   if len(p) >= 3 and list(p[-2:]) == ["AH0", "L"]), None)
+        if ph is None:
             return None
         rank = getattr(self.lex, "freq_rank", None) or {}
-        if best_stem == residue:
-            if not rank.get(stem, 10 ** 9) < rank.get(residue, 10 ** 9):
+        rph = self._lookup(residue)
+        if rph and not rank.get(stem, 10 ** 9) < rank.get(residue, 10 ** 9):
+            if best_stem == residue:
                 return None
-        elif stem not in rank:
-            # An `-le` word the frequency list never attests (a surname:
-            # `curle`) does not outrank the unchanged stem when that stem is
-            # a headword the list does attest: `curly` is `cur` + `-ly`, not
-            # `curle` folded, nor `cure` with its `e` restored.
-            rph = self._lookup(residue)
-            if rph and residue in rank:
+            if stem not in rank and residue in rank:
+                # An `-le` word the frequency list never attests (a surname:
+                # `curle`) does not outrank an attested unchanged stem:
+                # `curly` is `cur` + `-ly`, not `curle` folded, nor `cure`
+                # with its `e` restored.
                 return Reading(tuple(list(rph) + ["L", "IY0"]), "morphology",
                                f"-ly on {residue}", (residue,))
-        return Reading(tuple(ph[:-2] + ["L", "IY0"]), "morphology",
+        return Reading(tuple(_respell(ph[:-2] + ["L", "IY0"])), "morphology",
                        f"-ly on {stem}", (stem,))
+
+    def _le_fold(self, w):
+        """The `-le` fold, ahead of the spelling layer: a word the fold reads
+        (`oesterly` on `oesterle`) is not respelled first (`esterly`)."""
+        r = self._suffix(w) if w.endswith("ly") else None
+        return r if r is not None and r.basis == (w[:-2] + "le",) else None
 
     def _spelling_phones(self, w):
         r = self._spelling(w)
@@ -978,7 +1004,10 @@ class Fallback:
             # attested table has the right one. A tier that is a CLOSED LIST OF
             # ATTESTED FORMS therefore outranks a tier that is a productive
             # rule, always, and `quality/test_g2p.py` pins exactly this case.
-            for fn in (self._elision, self._spelling, self._suffix,
+            # The `-le` fold reads before the spelling table (2026-12-11):
+            # `oesterly` is `oesterle` folded, not `esterly` by British oe-.
+            for fn in (self._elision, self._le_fold, self._spelling,
+                       self._suffix,
                        self._final_apostrophe, self._prefix):
                 r = fn(w)
                 if r is not None:
