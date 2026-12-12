@@ -34,7 +34,16 @@ const { start } = require('./_pages_server.js');
 
 const root = path.resolve(__dirname, '..');
 const CID = 'collection_c98dc032-daaf-56af-aaf4-2496e825bd9d';
-const NAME = 'cym alun strict';
+// The collection's display name is read from the shipped index, never typed:
+// each entry is [id, name, language, ...] (library/data/collections.json).
+const NAME = (() => {
+  const entry = require(path.join(root, 'library/data/collections.json')).collections.find(
+    (c) => c[0] === CID
+  );
+  if (!entry || typeof entry[1] !== 'string' || !entry[1])
+    throw new Error(`PREMISE: ${CID} is not in library/data/collections.json`);
+  return entry[1];
+})();
 const REFUSAL = 'This browser cannot read the Library data';
 const selfTest = process.argv.includes('--self-test');
 // Plants whose target text wasn't in the served chunk: a self-test failure,
