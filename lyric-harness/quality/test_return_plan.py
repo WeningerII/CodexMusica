@@ -98,6 +98,13 @@ SEED_CAP = 1000
 #: a copy inside a rhyme group is rarer (2 of the first 80 seed-and-shape
 #: draws offer one). The walk's first is open seed 4054, about 81 minutes on
 #: one process beside other work; the cap is left where it was.
+#: REPINNED 2026-12-11 (the owner's typed-words rule: the fixture's lines are
+#: drawn, `quality/fixtures/seeded_lines.py`, and its stack, phrase, clause
+#: and imperative frames now fill only with words the tagger reads in that
+#: slot): the walk's first was ~~open seed 4054~~. The drafts drawn from the
+#: changed word pools moved. The walk's first is verse-chorus seed 431, found
+#: by a full walk to the cap in 59 minutes on three processes beside other
+#: work; no seed below it, in any form, offers such a note.
 MERGE_SEED_CAP = 4200
 #: (seed, form) of the walk's first merge note that says more than the
 #: copy, and what the walk found there: the copied line, the note's groups
@@ -107,8 +114,10 @@ MERGE_SEED_CAP = 4200
 #: ~~(65, ("K", "S"), (40, 41, 65, 67, 69))~~.
 #: REPINNED 2026-12-08, as above: ~~(234, "verse-chorus")~~ and
 #: ~~(96, ("J", "Z"), (25, 33, 35, 93, 96))~~.
-MERGE_WITNESS = (4054, "open")
-MERGE_WITNESS_SHAPE = (27, ("H", "J"), (20, 23, 25, 27))
+#: REPINNED 2026-12-11, as above: ~~(4054, "open")~~ and
+#: ~~(27, ("H", "J"), (20, 23, 25, 27))~~.
+MERGE_WITNESS = (431, "verse-chorus")
+MERGE_WITNESS_SHAPE = (20, ("B", "G"), (4, 7, 19, 20))
 #: `--slow` walks the merge-note search instead of grading its witness
 SLOW = "--slow" in sys.argv
 
@@ -1656,8 +1665,8 @@ def test_a_merge_note_that_says_more_stands():
         # process. The witness is still drawn by seed, not picked: the
         # default run grades the walk's own find, and `--slow` walks again.
         # (2026-11-23: the walk's find was open seed 52; 2026-11-28:
-        # verse-chorus seed 234; 2026-12-08: open seed 4054;
-        # `MERGE_WITNESS` says why each moved.)
+        # verse-chorus seed 234; 2026-12-08: open seed 4054; 2026-12-11:
+        # verse-chorus seed 431; `MERGE_WITNESS` says why each moved.)
         case = next(_merge_notes_saying_more(k, [MERGE_WITNESS]), None)
         b, groups, locs = MERGE_WITNESS_SHAPE
         check(f"{MERGE_WITNESS[1]} seed {MERGE_WITNESS[0]}, the walk's first "

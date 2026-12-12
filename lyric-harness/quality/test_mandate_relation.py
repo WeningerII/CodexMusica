@@ -38,6 +38,9 @@ Sections:
   16 M-319 — a DECLARED perfect rhyme admits the promoted final (owner
      ruling 2026-10-11, option (b)) at the line end, where the declaration
      promotes, and nowhere else
+  17 holorhyme reads every syllable of both lines (bug hunt F20)
+  18 the grader promotes only an unstressed final syllable, as its rule row
+     says (owner, 2026-12-11), over the whole dictionary
 """
 
 import functools
@@ -2464,6 +2467,63 @@ def test_holorhyme_reads_every_syllable_of_both_lines():
           f"controls {control_bad[:2]}; identical {same_bad[:2]}")
 
 
+def test_the_grader_promotes_only_an_unstressed_final():
+    """THE PROMOTED FINAL IS AN UNSTRESSED ONE (owner, 2026-12-11: "Fix the
+    grader"). The rule row the plan prints for PROMOTED_RHYME
+    (`plan._CLASS_RULES`) says the promoted syllable is "an unstressed
+    syllable that counts as stressed because it ends the line and follows a
+    stressed one", and the relation layer's `_promotable_final` asks the
+    same. `LH.line_anchors` promoted the last syllable of every anchor of
+    two or more syllables whatever its stress, so a final that carries its
+    own stress (an IY2 or EY2 final, the second half of a compound) was
+    promoted as well, and a pair stood in PROMOTED_RHYME beside the RHYME it
+    already stood in on that syllable's own anchor.
+
+    Asked of the WHOLE DICTIONARY, every word the lexicon reads as a
+    one-word line, both ways: each promoted anchor is the last syllable of
+    one of the word's own anchors of two or more syllables, where that
+    syllable is unstressed; and each such unstressed final is offered at
+    stress 1. Nothing is drawn and no word is named."""
+    print("\n18. the grader promotes only an unstressed final syllable, as "
+          "its rule row says")
+    lex = LH.Lexicon()
+    words = sorted(w for w in lex.entries if w.isalpha() and w.islower())
+
+    def syl(s):
+        return (s["nucleus"], tuple(s["coda"]), tuple(s.get("onset") or ()))
+    stray, missed, read, offered, stressed_finals = [], [], 0, 0, 0
+    for w in words:
+        plain = LH.line_anchors(lex, w, promote=False)[0]
+        if not plain:
+            continue
+        read += 1
+        prom = LH.line_anchors(lex, w, promote=True)[0]
+        unstressed = {syl(a[-1]) for a in plain
+                      if len(a) >= 2 and a[-1]["stress"] == 0}
+        stressed_finals += any(len(a) >= 2 and a[-1]["stress"] > 0
+                               for a in plain)
+        for a in prom:
+            if any(s.get("promoted") for s in a):
+                offered += 1
+                if (len(a) != 1 or a[0]["stress"] != 1
+                        or syl(a[0]) not in unstressed):
+                    stray.append((w, [(s["nucleus"], s["stress"])
+                                      for s in a]))
+        held = {syl(a[0]) for a in prom if len(a) == 1
+                and a[0]["stress"] == 1}
+        if not unstressed <= held:
+            missed.append(w)
+    check(f"over the {read} words the dictionary reads, each of the "
+          f"{offered} promoted finals is an UNSTRESSED last syllable after a "
+          f"stressed one, read at stress 1; none of the {stressed_finals} "
+          "words whose last syllable carries its own stress has it promoted",
+          read > 0 and offered > 0 and stressed_finals > 0 and not stray,
+          f"{len(stray)} promoted otherwise: {stray[:6]}")
+    check("...and every unstressed final after a stressed syllable is "
+          "promoted",
+          not missed, f"{len(missed)} missed: {missed[:8]}")
+
+
 if __name__ == "__main__":
     for fn in (test_vocabulary, test_judge, test_mandate_coordinate,
                test_grade_routing, test_position_is_declared,
@@ -2479,7 +2539,8 @@ if __name__ == "__main__":
                test_the_edge_label_carries_two_relations_over_one_pair,
                test_m319_declared_perfect_rhyme_admits_the_promoted_final,
                test_eod_assigned_type_and_identical_words,
-               test_holorhyme_reads_every_syllable_of_both_lines):
+               test_holorhyme_reads_every_syllable_of_both_lines,
+               test_the_grader_promotes_only_an_unstressed_final):
         fn()
     print("=" * 62)
     if FAILURES:
