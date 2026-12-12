@@ -8320,6 +8320,13 @@ if (!runs('offline') || PART === null) {
           `PREMISE: pool exhausted, no drawn like-spelled pair free of MODAL_RHYME (seed ${LIVE_SEED}; passed over [${screenPassed.join('; ')}])`
         );
         const named = screenPair.join('/');
+        // A screen refused for missing staged data is a PREMISE, named: the live data
+        // is not staged (CI stages it in ci.yml, step "Stage the lyric harness").
+        if (screened.exit_code === 2 && /MISSING\s+the tagger model/.test(String(screened.report))) {
+          assert.fail('PREMISE: the lyric live data is not staged: the tagger model '
+            + '(nltk taggers/averaged_perceptron_tagger_eng) is MISSING; run '
+            + '`python3 quality/fetch_data.py --runtime` in lyric-harness, as ci.yml does');
+        }
         assert.equal(screened.exit_code, 0, 'screen exit 0 — the pair is an ANSWER');
         // A screen answers at exit 0 while naming prohibited writing pairs.
         assert.match(screened.report, /BANNED/, 'the writing ban reaches the whole stack');
