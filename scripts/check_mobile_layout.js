@@ -54,6 +54,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { chromiumPath } = require('./_chromium_path');
 
 const ROOT = path.join(__dirname, '..');
 const flags = {};
@@ -176,18 +177,6 @@ function loadPlaywright() {
     console.error('playwright not installed — run: npm install');
     process.exit(2);
   }
-}
-
-// Chromium may be preinstalled at a different build than the pinned playwright.
-function chromiumPath() {
-  const base = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!base || !fs.existsSync(base)) return undefined;
-  for (const d of fs.readdirSync(base)) {
-    if (!/^chromium-\d+$/.test(d)) continue;
-    const exe = path.join(base, d, 'chrome-linux', 'chrome');
-    if (fs.existsSync(exe)) return exe;
-  }
-  return undefined;
 }
 
 // Measures one control: is it laid out, on screen, and does a tap at its centre
