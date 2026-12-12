@@ -40,7 +40,19 @@ const DRAWN = drawBatch({
   },
 });
 const SAID = `corpus draw seed ${DRAWN.rhyme.seed}, tag inspection-transport/rhyme`;
-const FIXED = 'SETUP rhyme groups head VERSE CHORUS';
+// Section labels READ FROM THE PROGRAM: the page's section table
+// (LY_SECTION_NAMES in src/pages/lyrics.js), its first two names in table
+// order, upper-cased as the page's Add section writes a header
+// ('ly-add-section' -> lyInsertSection(name.toUpperCase()) -> "[NAME]").
+const [SEC1, SEC2] = (() => {
+  const src = fs.readFileSync(path.join(root, 'src/pages/lyrics.js'), 'utf8');
+  const table = /const LY_SECTION_NAMES = \[([^\]]*)\]/.exec(src);
+  if (!table) throw new Error('PREMISE: src/pages/lyrics.js holds LY_SECTION_NAMES');
+  const names = [...table[1].matchAll(/'([^']*)'/g)].map((m) => m[1].toUpperCase());
+  if (names.length < 2) throw new Error('PREMISE: the section table names two sections');
+  return names;
+})();
+const FIXED = `SETUP rhyme groups head ${SEC1} ${SEC2}`;
 const READINGS = dictionaryReadings(DRAWN.rhyme.word_pairs.flat());
 const WORDS = [];
 for (const pair of DRAWN.rhyme.word_pairs) {
@@ -77,26 +89,26 @@ const cases = [
   },
   {
     name: 'ordinary-sections',
-    text: `[SETUP — rhyme groups — 1,2]\n[VERSE]\n${A}\n[CHORUS]\n${B}`,
+    text: `[SETUP — rhyme groups — 1,2]\n[${SEC1}]\n${A}\n[${SEC2}]\n${B}`,
     args: { lines: [A, B], groups: '1,2' },
     current: true,
   },
   {
     name: 'sections-whitespace-repeated-utf16',
-    text: `[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n \t${A} ${C} ${A}  \n\n[CHORUS]\n  ${B}\t `,
+    text: `[SETUP — rhyme groups — 1,2]\n[${SEC1} 😀]\n\n \t${A} ${C} ${A}  \n\n[${SEC2}]\n  ${B}\t `,
     args: { lines: [`${A} ${C} ${A}`, B], groups: '1,2' },
     current: true,
   },
   {
     name: 'sections-blanks-repeated-utf16-go',
-    text: `[SETUP — rhyme groups — 1,2]\n[VERSE 😀]\n\n${A} ${C} ${A}\n\n[CHORUS]\n${B}`,
+    text: `[SETUP — rhyme groups — 1,2]\n[${SEC1} 😀]\n\n${A} ${C} ${A}\n\n[${SEC2}]\n${B}`,
     args: { lines: [`${A} ${C} ${A}`, B], groups: '1,2' },
     current: true,
     exactGo: true,
   },
   {
     name: 'tampered-projection',
-    text: `[SETUP — rhyme groups — 1,2]\n[VERSE]\n${A}\n[CHORUS]\n${B}`,
+    text: `[SETUP — rhyme groups — 1,2]\n[${SEC1}]\n${A}\n[${SEC2}]\n${B}`,
     args: { lines: [A, B], groups: '1,2' },
     current: false,
     tamper: true,
@@ -136,8 +148,39 @@ const cases = [
     modelArgsIgnored: true,
   },
 ];
+// What each case's name promises, held as a PREMISE on its own input (the
+// drawn words set inside the case's text), checked before anything runs.
+const rowsOf = (text) => text.split('\n');
+const sung = (row) => row.trim() && !/^\[.*\]$/.test(row.trim());
+const PROMISES = {
+  headerless: (c) => !rowsOf(c.text).some((r) => /^\[(?!SETUP)/.test(r)),
+  sections: (c) => rowsOf(c.text).some((r) => /^\[(?!SETUP).*\]$/.test(r)),
+  blanks: (c) => rowsOf(c.text).slice(1, -1).includes(''),
+  whitespace: (c) => rowsOf(c.text).some((r) => sung(r) && r !== r.trim()),
+  repeated: (c) =>
+    rowsOf(c.text).some((r) => {
+      const w = r.trim().split(/\s+/);
+      return sung(r) && w.some((x, i) => w.indexOf(x) !== i);
+    }),
+  utf16: (c) => /[\uD800-\uDBFF][\uDC00-\uDFFF]/.test(c.text),
+  tampered: (c) => c.tamper === true,
+  groups: (c) => c.args.groups !== '1,2' && c.text.includes('rhyme groups — 1,2'),
+  readings: (c) => Array.isArray(c.args.pronunciations) && c.args.pronunciations.length > 0,
+  transformation: (c) =>
+    JSON.stringify(c.args.lines) !==
+    JSON.stringify(
+      rowsOf(c.text)
+        .filter(sung)
+        .map((r) => r.trim())
+    ),
+};
 const results = [];
 try {
+  // Inside the try, so a failed premise still closes the browser and backend.
+  for (const c of cases)
+    for (const [word, holds] of Object.entries(PROMISES))
+      if (c.name.split('-').includes(word) && !holds(c))
+        throw new Error(`PREMISE: case ${c.name} promises ${word} (${SAID})`);
   for (const scenario of cases.filter(
     (c) => !process.env.TEST_CASE || c.name === process.env.TEST_CASE
   )) {
@@ -369,7 +412,7 @@ try {
     }
     fs.writeFileSync(
       path.join(out, scenario.name + '.json'),
-      JSON.stringify({ record, posts, replies, pageErrors }, null, 2)
+      JSON.stringify({ draw: SAID, record, posts, replies, pageErrors }, null, 2)
     );
     results.push(record);
     await context.close();
@@ -378,7 +421,7 @@ try {
   await browser.close();
   await backend.close();
 }
-fs.writeFileSync(path.join(out, 'summary.json'), JSON.stringify(results, null, 2));
+fs.writeFileSync(path.join(out, 'summary.json'), JSON.stringify({ draw: SAID, results }, null, 2));
 for (const result of results)
   console.log(
     `${result.pass ? 'PASS' : 'FAIL'} ${result.name}: ${result.freshness || ''}${
