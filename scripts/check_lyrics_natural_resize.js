@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { chromiumPath } = require('./_chromium_path');
 const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const out = process.env.TEST_EVIDENCE || '/tmp/ui-natural-correction/run';
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
@@ -21,14 +22,7 @@ const settle = async (p) => {
   await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 };
 (async () => {
-  const base = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  const executablePath =
-    base &&
-    fs
-      .readdirSync(base)
-      .filter((n) => /^chromium-\d+$/.test(n))
-      .map((n) => path.join(base, n, 'chrome-linux/chrome'))
-      .find(fs.existsSync);
+  const executablePath = chromiumPath();
   const browser = await chromium.launch({
     headless: true,
     executablePath,
