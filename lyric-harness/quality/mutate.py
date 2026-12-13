@@ -5,7 +5,7 @@
     python3 quality/mutate.py --full      # every mutation against every green test
     python3 quality/mutate.py --dry-run   # only check the mutation list still applies
     python3 quality/mutate.py --only M1 M12 --jobs 4
-    python3 quality/mutate.py --only QF1 --tests quality/test_floor.py
+    python3 quality/mutate.py --only QF2 --tests quality/test_floor.py
 
 WHAT IS MUTATED, AND THE GAP THAT WAS FOUND IN 2026-08-13
 ---------------------------------------------------------
@@ -868,21 +868,21 @@ MUTATIONS = [
     # The floor is CLAUDE.md's value layer at song length: it decides what
     # counts as slop and it is the only shipped gate whose thresholds are
     # calibrated rather than declared.
-    Mutation(
-        name="QF1", layer="value", file=FLOOR,
-        old='            return default if exact else "note"',
-        new='            return default',
-        subset=T_FLOOR,
-        rationale=(
-            "`SlopFloor.check`'s `sev()` no longer downgrades an EXTRAPOLATED "
-            "finding to a note, so a text inside a profile's tolerance band "
-            "but outside its measured range is REJECTED on a threshold that "
-            "was never measured at its length. Doctrine 15 (length is a "
-            "coordinate, not a detail) and the module's own rule that an "
-            "extrapolated measurement may not reject. The mutant is silent on "
-            "every text of a measured length, which is every positive case "
-            "anybody writes by hand — doctrine 94 exactly."),
-    ),
+    # ~~QF1~~ (`SlopFloor.check`'s `sev()` no longer downgrades an
+    # extrapolated finding to a note): RETIRED 2026-12-12. `sev()` had two
+    # callers, the FUNCTION_WORD_HEAVY flag and the cliche-pair severity, and
+    # #1063 (2026-12-08, the owner's ruling) removed both. `sev()` is still
+    # defined and still handed to `_relation_findings`, but nothing calls it,
+    # so the mutant changed no output and no test could catch it. MEASURED:
+    # every Production qualification from 2026-12-09 on failed in
+    # `mutation-2` (the shard that held QF1): the subset missed, the sweep
+    # escalated to the whole 130-file baseline, and the component was killed
+    # at its 7,200 s budget (run 48992772278: baseline done at 171 s, then
+    # `escalation baseline: 124 test file(s)`). QF1 was last caught on
+    # 2026-12-07 (nightly shard 2/4, `test_floor.py`). If a flag is ever
+    # routed through `sev()` again, this mutation comes back with it.
+    # `test_mutation.py`'s DECLARED pins and `qualification_order` moved in
+    # this commit.
     Mutation(
         name="QF2", layer="value", file=FLOOR,
         old="                if len(ps) >= 2 and len(ps) / npairs >= need}",
