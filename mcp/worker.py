@@ -41,7 +41,6 @@ os.chdir(HARNESS)
 sys.path.insert(0, HARNESS)
 
 import lyric_harness  # noqa: E402
-from quality import memo_scope  # noqa: E402
 
 try:
     _malloc_trim = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6").malloc_trim
@@ -245,9 +244,15 @@ def main():
             req = json.loads(line)
             family = req.get("family", "lyrics")
             if family == "forget":
-                # One song's memos go (quality/memo_scope.py). Nothing is
-                # printed: the bridge sends this without waiting for a reply.
-                memo_scope.forget(req.get("scope"))
+                # One song's memos go (quality/memo_scope.py, which
+                # lyric_harness.main enters per request; imported here only
+                # when a song is forgotten). Nothing is printed: the bridge
+                # sends this without waiting for a reply.
+                try:
+                    from quality import memo_scope
+                    memo_scope.forget(req.get("scope"))
+                except ImportError:
+                    pass  # no memo module, so no song's memos to delete
                 continue
             if family not in ("lyrics", "reader"):
                 raise ValueError("worker family is not supported")
