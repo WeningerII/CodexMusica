@@ -1298,7 +1298,9 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // recorded settings the planner now refuses.
   // REPINNED 2026-11-30: bare ~~24~~ 25. One row joined the table: a resume
   // of an operation whose saved progress another engine wrote.
-  assert.deepEqual(shapes, { receipt: 34, bare: 25 });
+  // REPINNED 2026-12-14: bare ~~25~~ 26. One row joined the table: a call on
+  // a song deleted when its final result was delivered (SESSION_FINISHED).
+  assert.deepEqual(shapes, { receipt: 34, bare: 26 });
 });
 
 test('every coded refusal in the source has a row, and the gate has 19 texts', () => {
