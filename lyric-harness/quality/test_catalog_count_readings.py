@@ -49,6 +49,15 @@ class CatalogCountReadings(unittest.TestCase):
         self.assertFalse(self.readers("fire", 2, stressEnding="/"))
         self.assertTrue(self.readers("fire", 2, stressEnding="."))
 
+    def test_count_choices_cannot_combine_incompatible_accents(self):
+        form = {"lineRequirements": [{"line": 1, "syllables": 2},
+                                     {"line": 2, "syllables": 1}]}
+        readers = list(count_readers(self.lex, ["higher", "fire"], {"song_form": form}))
+        self.assertTrue(readers)
+        for reader in readers:
+            self.assertTrue(lh.accents_agree((reader, r["word"], r["phones"])
+                                            for r in reader.pronunciations))
+
     def test_pasted_nonet_has_positioned_lines_without_sections(self):
         lex = copy.copy(self.lex)
         lh._catalog_creation(["brief", "--catalog-form=nonet"], lex)

@@ -74,7 +74,8 @@ def count_readers(lex, lines, blueprint):
     for combination in islice(product(*choices.values()), 16):
         pinned = pin_readings(lex, (p for line in combination for p in line),
                               "catalog exact count")
-        if pinned is not None:
+        if pinned is not None and lh.accents_agree(
+                (lex, r["word"], r["phones"]) for r in pinned.pronunciations if r["line"] in lines):
             yield pinned
 
 
