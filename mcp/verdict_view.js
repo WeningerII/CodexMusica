@@ -376,7 +376,7 @@ function screenAt(content) {
   }
 }
 
-const SCREEN_KEPT = ['screen_limit', 'exit_code', 'meaning', 'measurement_status', 'refusal'];
+const SCREEN_KEPT = ['multiword_relations', 'exit_code', 'meaning', 'measurement_status', 'refusal'];
 const SCREEN_DETAIL_NOTE =
   'The rest of this screen is kept with the operation: get_operation with this operation_id and ' +
   'detail "pairs" (every pair in full: its schemas, the schemas undecided at the pair and the ' +
@@ -459,7 +459,7 @@ function screenView(content, detail) {
 // session view is the brief, exactly as stored, and the verdict's own fields
 // without that copy; `detail` "plan" returns it.
 const PLAN_KEPT = [
-  'screen_limit',
+  'multiword_relations',
   'exit_code',
   'meaning',
   'measurement_status',
@@ -550,9 +550,24 @@ function sweepReasons(reasons) {
       }
     }
   }
-  return [...groups.values()];
+  const rows = [...groups.values()];
+  if (rows.every((g) => Array.isArray(g.seeds) && g.seeds.length)) {
+    for (const g of rows) g.seeds = [...g.seeds].sort((a, b) => a - b);
+    rows.sort((a, b) => a.seeds[0] - b.seeds[0]);
+  }
+  return rows;
 }
 
+// THE SWEEP (writer plan, stage 2). A sweep's verdict is one small block, and
+// the session publishes it whole but for one thing: each planner reason's
+// complete text. The reason itself is the refusal's first line; the lines
+// after it (what the draw refused on, what to change) are kept with the
+// operation, and `detail` "refusals" returns every reason with them. Before
+// this a sweep had no detail at all, and its reason arrived cut off mid-word.
+const SWEEP_DETAIL_NOTE =
+  'Each planner reason above is the first line of that refusal. get_operation with this ' +
+  'operation_id and detail "refusals" returns every reason with its complete text; "report" ' +
+  'returns the engine report and "full" the whole verdict.';
 function sweepAt(content) {
   if (content.length !== 1) return -1;
   try {
@@ -572,25 +587,38 @@ function sweepView(content, detail) {
     else out.report = v.report ?? null;
     return [{ type: 'text', text: JSON.stringify(out) }];
   }
-  const { next, next_call, report, outcome, ...rest } = v;
-  const short = { next, next_call };
-  if (typeof report === 'string') {
-    const lines = report.split('\n');
-    const action = lines.findIndex((line) => line.trimStart().startsWith('NEXT:'));
-    if (action >= 0) lines.unshift(lines.splice(action, 1)[0].trimStart());
-    short.report = lines.join('\n');
-    if (reasons.length)
-      short.report = short.report.replace(
-        /^ +THE PLANNER'S REASONS .*\n(?: +(?:seed|request) — seed\(s\) .*\n| +… and .*reason\(s\)\n)+/m,
-        ''
-      );
+  if (!reasons.some((g) => g && typeof g.text === 'string')) {
+    if (!reasons.length && !v.report?.includes('NEXT:')) return content;
+    const { next, next_call, report, outcome, ...rest } = v;
+    const short = { next, next_call };
+    if (typeof report === 'string') {
+      const lines = report.split('\n');
+      const action = lines.findIndex((line) => line.trimStart().startsWith('NEXT:'));
+      if (action >= 0) lines.unshift(lines.splice(action, 1)[0].trimStart());
+      short.report = lines.join('\n');
+      if (reasons.length)
+        short.report = short.report.replace(
+          /^ +THE PLANNER'S REASONS .*\n(?: +(?:seed|request) — seed\(s\) .*\n| +… and .*reason\(s\)\n)+/m,
+          ''
+        );
+    }
+    if (reasons.length) rest.planner_refusals = sweepReasons(reasons);
+    return [{ type: 'text', text: JSON.stringify({ ...short, ...rest, outcome }) }];
   }
-  if (reasons.length) {
-    rest.planner_refusals = sweepReasons(reasons);
-    rest.detail =
-      'Use get_operation with this operation_id and detail "refusals" for complete reasons, "report" for the original report or "full" for the whole verdict.';
-  }
-  return [{ type: 'text', text: JSON.stringify({ ...short, ...rest, outcome }) }];
+  const { outcome, next_call, next, ...rest } = v;
+  return [
+    {
+      type: 'text',
+      text: JSON.stringify({
+        ...rest,
+        planner_refusals: reasons.map(({ text: _text, ...g }) => g),
+        detail: SWEEP_DETAIL_NOTE,
+        ...(outcome !== undefined ? { outcome } : {}),
+        ...(next_call !== undefined ? { next_call } : {}),
+        ...(next !== undefined ? { next } : {}),
+      }),
+    },
+  ];
 }
 
 // What a finished result can serve to `detail`, read from the result itself:

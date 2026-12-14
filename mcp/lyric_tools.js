@@ -1264,9 +1264,6 @@ const HARNESS_VERB_TOOL = {
   verify: 'lyric_verify',
   types: 'lyric_types',
 };
-const SCREEN_LIMIT =
-  'lyric_screen checks single words only. In a creation session, screen candidate words as usual, including every gradable pair. For mosaic rhyme, lyric_grade checks the full spans in the draft.';
-
 function publishedReport(text) {
   if (typeof text !== 'string') return text;
   return (
@@ -3195,7 +3192,6 @@ export function registerLyricTools(server, tool) {
       // two end words, `undecided` the schemas that could not decide.
       if (r.lyric_result?.status === 'screened' && Array.isArray(r.lyric_result.pairs))
         v.pairs = r.lyric_result.pairs;
-      if (v.pairs) v.screen_limit = SCREEN_LIMIT;
       return v;
     }
   );
@@ -3250,10 +3246,8 @@ export function registerLyricTools(server, tool) {
           const report = wrote >= 0 ? r.stdout.slice(0, wrote).trimEnd() + '\n' : r.stdout;
           const plan = JSON.parse(await readFile(path.join(dir, 'plan.json'), 'utf8'));
           verdict.plan = plan;
-          if (
-            [plan.relation, ...Object.values(plan.relations ?? {})].includes('schema:mosaic rhyme')
-          )
-            verdict.screen_limit = SCREEN_LIMIT;
+          const spans = r.lyric_result?.multiword_relations;
+          if (spans && Object.keys(spans).length) verdict.multiword_relations = spans;
           verdict.plan_sha256 = planSha256Of(plan);
           verdict.plan_request = planRequest(plan);
           // How each thing a new song states was stated, and what the plan

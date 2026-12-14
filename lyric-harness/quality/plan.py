@@ -1331,6 +1331,19 @@ def _schema_of(name):
     return (bare, sch) if sch is not None else (None, None)
 
 
+def multiword_relations(plan):
+    """Required cross-word placements in the relations actually drawn."""
+    result = {}
+    for relation in dict.fromkeys(plan["relations"].values()):
+        name, schema = _schema_of(relation)
+        if schema:
+            for rule in schema.placement:
+                if rule.polarity and rule.kind in {
+                        "either_multiword", "both_multiword", "word_count_differs"}:
+                    result[name] = rule.kind
+    return result
+
+
 def _domain_cap(sch):
     """-> (largest group this type's Differ claims allow, reason) — a
     pairwise Differ on a channel with d values is a clique needing d distinct

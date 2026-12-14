@@ -2626,10 +2626,10 @@ test(
 );
 
 test(
-  'nonet session keeps the mosaic obligation after a bare-word screen',
+  'a catalog session keeps multiword obligations after a bare-word screen',
   { timeout: 900000 },
   async (t) => {
-    const directory = mkdtempSync(join(tmpdir(), 'mosaic-'));
+    const directory = mkdtempSync(join(tmpdir(), 'span-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     const sessions = new WorkflowSessions({ store: new JobStore(directory) });
     let id = sessions.open('lyrics').session_id;
@@ -2639,31 +2639,80 @@ test(
       const r = sessions.status(q.operation_id, 'lyrics');
       id = r.session_id ?? id;
       assert(r.tool_result, JSON.stringify(r).slice(0, 500));
-      return verdictOf(r.tool_result);
+      const verdict = verdictOf(r.tool_result);
+      assert(verdict, JSON.stringify(r.tool_result).slice(0, 1200));
+      return verdict;
     };
+    const { automaticFormCandidates } = await import('./lyric_form.js');
+    const { catalogSelection } = await import('./lyric_workflow.js');
+    const { execFileSync } = await import('node:child_process');
+    const candidates = await automaticFormCandidates({ seed_from: DRAWN.seed });
+    const settings = candidates.filter(
+      (c) =>
+        c.rhymeGroups.length &&
+        !c.returnGroups.length &&
+        !c.lineRequirements &&
+        !c.lineProfile &&
+        c.sections.every((section) => Number.isInteger(section.lines))
+    );
+    const probe = `
+import json, sys
+from quality.plan import make_plan, PlanRefused, SC, _schema_of
+from quality.floor import declaration_for
+from math import comb
+start, settings = json.load(sys.stdin)
+for seed in range(start, start + len(settings)):
+    for setting in settings:
+        try:
+            plan = make_plan(seed, song_form=setting)
+        except PlanRefused:
+            continue
+        lines = plan["total_lines"]
+        if declaration_for(lines, lines)[0] is None:
+            continue
+        names = {}
+        pairs = 0
+        for i, group in enumerate(plan["groups"].split(";")):
+            name, schema = _schema_of(plan["relations"].get(SC.label((i,))))
+            for rule in schema.placement if schema else ():
+                if rule.polarity and rule.kind.endswith("_multiword"):
+                    names[name] = rule.kind
+                    pairs += comb(len(group.split(",")), 2)
+        if "either_multiword" in names.values():
+            print(json.dumps([seed, setting, pairs, names]))
+            sys.exit()
+raise ValueError("no catalog plan with a required cross-word span")
+`;
+    const [seed, song_form, pairs, names] = JSON.parse(
+      execFileSync('python3', ['-c', probe], {
+        cwd: new URL('../lyric-harness/', import.meta.url),
+        input: JSON.stringify([DRAWN.seed, settings]),
+        encoding: 'utf8',
+      })
+    );
+    const selection = catalogSelection({ song_form });
     const sweep = await run(
       'lyric_sweep',
-      stated({ seed_from: 0, count: 8, catalog_form: 'nonet' })
+      stated({ ...selection, seed_from: seed, count: song_form.rhymeGroups.length })
     );
     assert.match(sweep.report, /^NEXT:/);
-    assert.equal(JSON.stringify(sweep).split('CATALOG_SYLLABLE_BINDINGS').length, 2);
-    assert.deepEqual(
-      sweep.planner_refusals.find((g) => g.reason.startsWith('CATALOG_SYLLABLE_BINDINGS'))
-        .lines_by_seed[2],
-      ['L9']
-    );
-    const seed = sweep.accepted_shown[0];
+    assert.equal(sweep.accepted_shown[0], seed);
     const plan = await run('lyric_plan', { seed });
-    assert.match(plan.screen_limit, /mosaic rhyme/);
+    assert.deepEqual(plan.multiword_relations, names);
     assert.equal(plan.next_call.tool, 'lyric_screen');
     const screen = await run('lyric_screen', WORDS);
-    assert.equal(screen.screen_limit, plan.screen_limit);
-    assert.equal(screen.pairs.length, 1);
-    const grade = await run('lyric_grade', { seed, draft: Array(9).fill(SCREEN_WORDS[0]) });
-    assert.equal(grade.exit_code, 3);
+    assert.deepEqual(screen.multiword_relations, names);
+    assert.equal(screen.pairs.length, (WORDS.words.length * (WORDS.words.length - 1)) / 2);
+    const grade = await run('lyric_grade', {
+      seed,
+      draft: Array(plan.plan_lines).fill(SCREEN_WORDS[0]),
+    });
+    assert.equal(grade.exit_code, 3, JSON.stringify(grade).slice(0, 1200));
     assert.equal(
-      grade.blocking.filter((s) => /SCHEME_VIOLATION.*schema:mosaic rhyme/.test(s)).length,
-      12
+      grade.blocking.filter(
+        (s) => s.includes('SCHEME_VIOLATION') && Object.keys(names).some((name) => s.includes(name))
+      ).length,
+      pairs
     );
   }
 );

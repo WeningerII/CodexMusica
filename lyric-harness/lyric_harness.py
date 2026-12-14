@@ -14416,6 +14416,7 @@ def main():
         else:
             print(json.dumps(payload, indent=1, sort_keys=True))
         _lyric_result(**_lexicon_kw(), status="planned", exit=0,
+                      multiword_relations=PLN.multiword_relations(the_plan),
                       plan_lines=the_plan["total_lines"],
                       plan_version=the_plan["plan_version"])
         print()

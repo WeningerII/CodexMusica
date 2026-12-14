@@ -574,7 +574,7 @@ test('a sweep publishes each planner reason as its first line; detail returns th
   );
   assert.match(short.detail, /detail "refusals"/);
   assert.equal(short.report, '<report>', 'the report stays in the default view');
-  assert.deepEqual(Object.keys(short).slice(0, 1), ['next']);
+  assert.deepEqual(Object.keys(short).slice(-2), ['outcome', 'next']);
   const part = (detail) => JSON.parse(sessionView('lyric_sweep', content, { detail })[0].text);
   assert.deepEqual(part('refusals'), {
     exit_code: 2,
@@ -587,10 +587,7 @@ test('a sweep publishes each planner reason as its first line; detail returns th
   const accepted = [
     { type: 'text', text: JSON.stringify(sweepVerdict({ exit_code: 0, planner_refusals: [] })) },
   ];
-  assert.deepEqual(
-    JSON.parse(sessionView('lyric_sweep', accepted)[0].text),
-    JSON.parse(accepted[0].text)
-  );
+  assert.deepEqual(sessionView('lyric_sweep', accepted), accepted);
   assert.deepEqual(verdictShape('lyric_sweep', accepted), { ready: true, lines: null });
   // An arguments refusal has no counts and keeps its shape.
   const refused = [{ type: 'text', text: JSON.stringify({ exit_code: 2, refusal: '<refusal>' }) }];
@@ -598,21 +595,58 @@ test('a sweep publishes each planner reason as its first line; detail returns th
   assert.deepEqual(verdictShape('lyric_sweep', refused), { ready: false, lines: null });
 });
 
-test('sweep groups only equal conflicts within one scope and keeps every address', () => {
-  const prefix = 'catalog line requirements conflict with the drawn plan: ';
-  const reason = 'CATALOG_SLOTS_EXCEEDED: <detail>';
-  const rows = [
-    { scope: 'seed', seeds: [1, 2], reason: prefix + `L3 ${reason}; L4 ${reason}` },
-    { scope: 'seed', seeds: [3], reason: prefix + `L5 ${reason}` },
-    { scope: 'request', seeds: [4], reason: prefix + `L6 ${reason}` },
-  ];
-  const v = sweepVerdict({ planner_refusals: rows, swept: 4 });
+test('a catalog sweep keeps grouped conflicts in seed order with every address', async () => {
+  const { automaticFormCandidates } = await import('./lyric_form.js');
+  const seed_from = DRAWN.song.seed;
+  const candidates = await automaticFormCandidates({ seed_from });
+  const settings = candidates.filter((c) => c.lineRequirements?.length);
+  const probe = `
+import json, sys
+from quality.plan import sweep
+start, count, settings = json.load(sys.stdin)
+for setting in settings:
+    rows = sweep(range(start, start + count), song_form=setting)["refusals"]
+    if any("; L" in row["reason"] for row in rows) and len(rows) > 1:
+        print(json.dumps([{k: v for k, v in row.items() if k != "text" or v != row["reason"]}
+                          for row in rows]))
+        sys.exit()
+raise ValueError("no repeated catalog line conflicts")
+`;
+  const swept = DRAWN.song.lines.length;
+  const rows = JSON.parse(
+    execFileSync('python3', ['-c', probe], {
+      cwd: new URL('../lyric-harness/', import.meta.url),
+      input: JSON.stringify([seed_from, swept, settings]),
+      encoding: 'utf8',
+    })
+  );
+  const expected = [];
+  for (const { scope, seeds, reason } of rows) {
+    const parts = reason.matchAll(/(L\d+) (CATALOG_\w+: .*?)(?=; L\d+ CATALOG_|$)/g);
+    for (const [, address, detail] of parts)
+      for (const seed of seeds) expected.push(JSON.stringify([scope, seed, address, detail]));
+  }
+  assert(expected.length);
+  const v = sweepVerdict({ planner_refusals: rows.reverse(), swept });
   const content = [{ type: 'text', text: JSON.stringify(v) }];
   const read = (detail) => JSON.parse(sessionView('lyric_sweep', content, { detail })[0].text);
   const groups = read().planner_refusals;
-  assert.equal(groups.length, 2);
-  assert.deepEqual(groups[0].lines_by_seed, { 1: ['L3', 'L4'], 2: ['L3', 'L4'], 3: ['L5'] });
-  assert.deepEqual(groups[1].lines_by_seed, { 4: ['L6'] });
+  const sorted = (seeds) => [...seeds].sort((a, b) => a - b);
+  const starts = groups.map((g) => g.seeds[0]);
+  assert.deepEqual(starts, sorted(starts));
+  const actual = [];
+  const keys = new Set();
+  for (const { scope, seeds, reason, lines_by_seed } of groups) {
+    assert.deepEqual(seeds, sorted(seeds));
+    if (!lines_by_seed) continue;
+    const key = JSON.stringify([scope, reason]);
+    assert(!keys.has(key));
+    keys.add(key);
+    for (const seed of seeds)
+      for (const address of lines_by_seed[seed])
+        actual.push(JSON.stringify([scope, seed, address, reason]));
+  }
+  assert.deepEqual(actual.sort(), expected.sort());
   assert.deepEqual(read('refusals').planner_refusals, rows);
 });
 
