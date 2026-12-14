@@ -172,10 +172,20 @@ const opened = (v) => {
 };
 const comparable = (x) =>
   JSON.stringify(x, (k, v) => (SET_ASIDE.has(k) ? undefined : opened(v)), 2);
+// The memo lines of a raw call's report (a result's text is its verdict as
+// JSON, whose `report` holds the lines).
+const reportOf = (text) => {
+  try {
+    const v = JSON.parse(text);
+    return typeof v?.report === 'string' ? v.report : '';
+  } catch {
+    return String(text);
+  }
+};
 const memoLines = (outputs) =>
   outputs
     .flatMap((o) => o.content || [])
-    .flatMap((text) => String(text).split('\n'))
+    .flatMap((text) => reportOf(text).split('\n'))
     .filter((l) => /\bMEMO\b/.test(l));
 
 test(`no song's output depends on the songs before it (run seed ${RUN_SEED})`, async (t) => {
@@ -223,6 +233,18 @@ test(`no song's output depends on the songs before it (run seed ${RUN_SEED})`, a
   }
 
   // The witness: shared memos do show earlier songs, so a leak would show.
+  // The witness's revision ran (its check gave it a brief): a refused call
+  // prints no memo lines, and would prove nothing.
+  for (const [label, out] of [
+    ['clean', clean],
+    ['history', after],
+  ]) {
+    const revise = out.witness.find((s) => s.step === 'raw lyric_revise');
+    assert.ok(
+      revise && !revise.is_error,
+      `${label}: the witness's raw lyric_revise ran:\n${String(revise?.content?.[0]).slice(0, 2000)}`
+    );
+  }
   const cleanMemo = memoLines(clean.witness);
   const afterMemo = memoLines(after.witness);
   console.log(

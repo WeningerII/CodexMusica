@@ -8,7 +8,8 @@
 //   via 'session': the song runs in its own lyric session (begin_lyrics,
 //   phase edit): lyric_check, then lyric_revise when the check did not end the
 //   song, each read with detail 'full' and then as get_operation delivers it.
-//   via 'raw': lyric_revise is called once without a session.
+//   via 'raw': lyric_check, then lyric_revise, each called once without a
+//   session.
 // out: { [name]: [{ step, ... }] }
 
 import fs from 'node:fs';
@@ -50,15 +51,18 @@ const out = {};
 for (const song of plan.songs) {
   const record = (out[song.name] = []);
   if (song.via === 'raw') {
-    const r = await client.callTool(
-      {
-        name: 'lyric_revise',
-        arguments: { draft: song.lines, scheme: song.scheme, writer: 'interview', ...BUDGET },
-      },
-      undefined,
-      { timeout: 600_000 }
-    );
-    record.push({ step: 'raw lyric_revise', content: (r.content || []).map((c) => c.text) });
+    // A revision needs the draft's check first (the brief), as in a session.
+    for (const [name, args] of [
+      ['lyric_check', { lines: song.lines, scheme: song.scheme }],
+      ['lyric_revise', { draft: song.lines, scheme: song.scheme, writer: 'interview', ...BUDGET }],
+    ]) {
+      const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 600_000 });
+      record.push({
+        step: `raw ${name}`,
+        is_error: r.isError === true,
+        content: (r.content || []).map((c) => c.text),
+      });
+    }
     continue;
   }
   const opened = sessions.open('lyrics', { phase: 'edit' });
