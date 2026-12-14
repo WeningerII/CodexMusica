@@ -13,7 +13,9 @@ import { buildWorkflowServer } from './workflow_tools.js';
 import { legacySession, legacySweep } from './statement_fixture.mjs';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
 import { formWords } from './form_words_fixture.mjs';
-import { anyReadingShares, dictionaryReadings } from './corpus_lines.mjs';
+import { automaticFormCandidates } from './lyric_form.js';
+import { catalogSelection, DRAWABLE } from './lyric_workflow.js';
+import { anyReadingShares, dictionaryReadings, drawLines } from './corpus_lines.mjs';
 import { execFileSync } from 'node:child_process';
 
 // CI runs this file as four processes, one per group named for it in
@@ -3330,53 +3332,94 @@ for (const [variant, draft] of [
 }
 
 test(
-  'nonet grade keeps a refused count and its word in the short and line-filtered views',
+  'catalog coverage locates unresolved readings in the draft and line-filtered detail',
   { timeout: 180_000 },
   async (t) => {
-    const host = await sessionHost(t);
-    await host.begin();
-    const seed = 5;
-    const sweep = measured(
-      await host.run('lyric_sweep', {
-        catalog_form: 'nonet',
-        lines: 9,
-        draw: ['functions', 'melody'],
-        seed_from: seed,
-        count: 1,
-      })
-    );
-    assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
-    measured(await host.run('lyric_plan', { seed, lines: 9 }));
-    measured(await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' }));
-    const draft = Array.from({ length: 9 }, (_, i) =>
-      Array(9 - i)
-        .fill('one')
-        .join(' ')
-    );
-    draft[2] = 'one qzxv one';
-    const op = await host.run('lyric_grade', { seed, draft });
-    const summary = measured(op);
-    assert.equal(summary.exit_code, 2);
-    assert.equal(summary.certified, false);
-    assert.match(summary.next, /`blocking`/);
-    for (const text of [summary.next, summary.blocking.join(' ')])
-      assert.match(text, /catalog:nonet:syllables:.*L3 token 2 “qzxv” — No verified reading/);
-    const { coverage } = measured(
-      await host.call('get_operation', {
-        operation_id: op.operation_id,
-        detail: 'coverage',
-        lines: [3],
-      })
-    );
-    const rows = coverage.obligations.filter((o) => o.layer === 'catalog_form');
-    assert.ok(
-      rows.every((row) => row.lines.includes(3)),
-      JSON.stringify(rows)
-    );
-    const counts = rows.filter((row) => row.id.startsWith('catalog:nonet:syllables:'));
-    assert.equal(counts.length, 1, JSON.stringify(rows));
-    assert.deepEqual(counts[0].lines, [3]);
-    assert.equal(counts[0].reading_issues[0].word, 'qzxv');
+    for (const kind of ['syllables', 'stress']) {
+      const host = await sessionHost(t);
+      const { tools } = await host.tools();
+      const fields = (name) => tools.find((tool) => tool.name === name).inputSchema.properties;
+      const tag = `catalog-refusal/${kind}`;
+      const draw = drawLines({
+        tag,
+        n: fields('lyric_screen').words.minItems,
+        wordList: true,
+        letters: true,
+        readable: true,
+      });
+      const candidates = await automaticFormCandidates({ seed_from: draw.seed });
+      const measures = (r) => r[kind] && (kind === 'stress' || !r.stress);
+      const form = candidates.find((c) => c.lineRequirements?.some(measures));
+      assert.ok(form);
+      await host.begin();
+      const sweep = measured(
+        await host.run('lyric_sweep', {
+          ...catalogSelection({ song_form: form }),
+          draw: DRAWABLE,
+          seed_from: draw.seed,
+          count: Math.min(form.lineRequirements.length, fields('lyric_sweep').count.maximum),
+        })
+      );
+      const [seed] = sweep.accepted_shown;
+      assert.ok(Number.isInteger(seed), sweep.report);
+      const planned = await host.run('lyric_plan', { seed });
+      const { plan } = measured(await host.read(planned.operation_id, 'full'));
+      const words = draw.words.map(({ word }) => word);
+      measured(await host.run('lyric_screen', { words }));
+      const targets = form.lineRequirements.filter(measures);
+      const { line } = targets[seed % targets.length];
+      const source = drawLines({
+        tag: `${tag}/draft`,
+        seed,
+        n: plan.total_lines,
+        nonwords: words.length,
+        readable: true,
+        plain: true,
+        letters: true,
+      });
+      const draft = source.lines.map(({ line }) => line);
+      const word = source.nonwords.join('-');
+      draft[line - 1] = [...words, word].join(' ');
+      const token = draft[line - 1].split(' ').indexOf(word) + 1;
+      const op = await host.run('lyric_grade', { seed, draft });
+      const summary = measured(op);
+      assert.equal(summary.exit_code, 2);
+      assert.equal(summary.certified, false);
+      assert.match(summary.next, /`blocking`/);
+      const { coverage } = measured(
+        await host.call('get_operation', {
+          operation_id: op.operation_id,
+          detail: 'coverage',
+          lines: [line],
+        })
+      );
+      const rows = coverage.obligations.filter((o) => o.layer === 'catalog_form');
+      assert.ok(rows.every((row) => row.lines.includes(line)));
+      const [row, ...duplicates] = rows.filter((o) => o.kind === kind);
+      assert.ok(row && !duplicates.length, JSON.stringify(rows));
+      assert.equal(row.status, 'refused');
+      assert.deepEqual(row.lines, [line]);
+      assert.ok(summary.blocking.some((s) => s.includes(row.id)));
+      assert.deepEqual(
+        row.reading_issues.map((issue) => issue.piece),
+        source.nonwords
+      );
+      for (const issue of row.reading_issues) {
+        assert.equal(issue.token, token);
+        assert.equal(issue.word, word);
+        assert.equal(issue.line, line);
+        assert.equal(issue.source, 'unknown');
+        assert.ok(issue.reason);
+        for (const text of [summary.next, ...summary.blocking.filter((s) => s.includes(row.id))]) {
+          assert.ok(
+            text.includes(row.id) &&
+              text.includes(`L${line} token ${token} “${word}”`) &&
+              text.includes(issue.reason),
+            text
+          );
+        }
+      }
+    }
   }
 );
 
@@ -3416,11 +3459,28 @@ test(
       const full = measured(await host.read(op.operation_id, 'full'));
       assert.ok(full.coverage?.catalog_form, full.stderr || full.report);
       if (tool === 'lyric_grade' && full.coverage.catalog_form.verdict === 'unknown') {
-        const rows = summary.blocking.filter((line) => line.includes('declared-textual-function'));
-        assert.equal(rows.length, 2);
-        assert.match(rows[0], /section 1 .*confession.*catalog_function_readings/);
-        assert.match(rows[1], /section 2 .*farewell.*catalog_function_readings/);
-        assert.doesNotMatch(rows.join(' '), /pronunciations/);
+        const rows = full.coverage.obligations.filter(
+          (o) => o.kind === 'declared-textual-function'
+        );
+        const blocked = summary.blocking.filter((s) => s.includes('declared-textual-function'));
+        assert.equal(blocked.length, plan.sections.length);
+        assert.doesNotMatch(blocked.join(' '), /pronunciations/);
+        assert.equal(rows.length, plan.sections.length);
+        for (const [index, section] of plan.sections.entries()) {
+          const { role } = section.divisionPath.at(-1);
+          assert.ok(
+            blocked.some(
+              (s) =>
+                s.includes(`section ${index + 1} (${role})`) &&
+                s.includes('catalog_function_readings')
+            )
+          );
+          assert.ok(
+            rows.some(
+              (row) => row.section === index + 1 && row.role === role && row.status === 'refused'
+            )
+          );
+        }
       }
       return full.coverage.catalog_form;
     };

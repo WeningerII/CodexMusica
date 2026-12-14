@@ -1314,38 +1314,55 @@ def _catalog_refusal(lex, lines, check):
     """Explain an unknown without changing its outcome or guessing from its id."""
     import lyric_harness as lh
     row = {k: check[k] for k in ("kind", "address", "addresses", "label", "lines", "section",
-                                 "sections", "role", "expected", "reason") if k in check}
+                                 "sections", "role", "expected", "reason", "basis") if k in check}
+    if check.get("comparedLines"):
+        row["lines"] = sorted(set(row.get("lines", ())) | set(check["comparedLines"]))
+    kind = check["kind"]
     if row.get("reason"):
         return row
-    kind = check["kind"]
     if kind == "declared-textual-function":
         row["reason"] = "No valid attributed reading for this section and draft"
         if check.get("draft_sha256") and check.get("criterion"):
             row["declaration"] = "catalog_function_readings"
         return row
     row["reason"] = "The catalog check reported no specific cause"
-    if kind not in ("syllables", "syllable-count", "stress", "stresses"):
+    count = kind in ("syllables", "syllable-count") or check.get("basis") == "relative sung syllable counts"
+    stress = kind in ("stress", "stresses", "regular-anapestic-line") or (
+        kind == "role" and check.get("expected") in (
+            "stressed-ending", "unstressed-ending", "masculine-ending", "feminine-ending", "alexandrine"))
+    ending = kind in ("rhyme", "rhyme-distinct")
+    if not (count or stress or ending or kind in ("alliterative-long-line", "caesural-rhyme")):
         return row
     issues = []
-    for n in check.get("lines", []):
+    for n in row.get("lines", ()):
         if not 1 <= n <= len(lines):
             continue
         text = lines[n - 1]
+        tokens = lh.line_tokens(text, lex.strip_parens, "v2")
+        end = lh.end_token_index(lh.reader_line(text, lex.strip_parens, "v2")) if ending and tokens else None
         for word in lh._meter_words(lex, text) or ():
             token, piece = word["token"], word["word"]
+            if ending and token - 1 != end:
+                continue
+            issue = {"line": n, "token": token, "word": tokens[token - 1], "source": word["source"]}
+            if piece != issue["word"]:
+                issue["piece"] = piece
             source = word["source"]
-            issue = {"line": n, "token": token, "word": piece}
             if source not in ("dictionary", "declared", "rule"):
                 issue["reason"] = f"No verified reading (source: {source})"
-            elif kind in ("syllables", "syllable-count"):
-                reader = lex.for_line(text).for_token(token - 1)
-                variants = reader.pronunciation_variants(piece)
-                counts = sorted({len(lh._stress_digits(v)) for v in variants})
-                if len(counts) < 2:
-                    continue
-                issue.update(reason="Readings differ in syllable count", counts=counts)
             else:
-                continue
+                if not (count or stress):
+                    continue
+                reader = lex.for_line(text).for_token(token - 1)
+                weak = lh.weak_token(reader, piece, phrase_final=token == len(tokens))
+                masks = {"".join("." if weak or d == "0" else "/" for d in lh._stress_digits(v))
+                         for v in reader.pronunciation_variants(piece)}
+                values = sorted({len(m) if count else m.count("/") if kind == "stresses" else m
+                                 for m in masks})
+                if len(values) < 2:
+                    continue
+                issue["counts" if count else "stress"] = values
+                issue["reason"] = "Readings differ in syllable count" if count else "Unresolved word readings"
             issues.append(issue)
     if issues:
         row.update(reason="Unresolved word readings", reading_issues=issues)
