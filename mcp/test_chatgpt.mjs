@@ -1888,11 +1888,14 @@ test('a rejected diff can be corrected in either lyrics phase without committing
   }
 });
 
-test('edit refusals preserve the edit phase and leave terminal and read-only calls alone', () => {
+test('edit refusals name the next edit or a safe read without replay', () => {
   const session = { task: { domain: 'lyrics', phase: 'edit' } };
-  const refused = (tool, text, args = {}) =>
+  const operation_id = randomBytes(32).toString('hex');
+  const refused = (tool, text, args = {}, uncertain_proposal = false) =>
     receiptOutcome(
       {
+        operation_id,
+        uncertain_proposal,
         tool,
         status: 'completed',
         tool_error: true,
@@ -1904,9 +1907,22 @@ test('edit refusals preserve the edit phase and leave terminal and read-only cal
     );
   for (const tool of ['lyric_recover', 'lyric_check', 'lyric_verify'])
     assert.deepEqual(refused(tool, 'invalid input').call, { tool, args: {} });
-  assert.equal(refused('lyric_revise', 'Error: BRIEF_LEDGER_UNAVAILABLE: offline'), null);
-  assert.equal(refused('lyric_revise', 'nothing to recover', { recover_only: true }), null);
-  assert.equal(refused('lyric_types', 'invalid input'), null);
+  const blocked = 'Error: BRIEF_LEDGER_UNAVAILABLE: offline';
+  assert.equal(refused('lyric_revise', blocked).call.tool, 'lyric_check');
+  session.recovery = {};
+  assert.deepEqual(refused('lyric_revise', blocked).call, {
+    tool: 'lyric_revise',
+    args: { recover_only: true },
+  });
+  const read = {
+    kind: 'unknown',
+    by: 'writer',
+    call: { tool: 'get_operation', args: { operation_id } },
+  };
+  assert.deepEqual(refused('lyric_revise', 'nothing to recover', { recover_only: true }), read);
+  assert.deepEqual(refused('lyric_revise', blocked, {}, true), read);
+  assert.deepEqual(refused('lyric_revise', undefined), read);
+  assert.equal(refused('lyric_types', 'invalid input').call.tool, 'lyric_types');
   assert.deepEqual(refused('lyric_revise', 'BRIEF_REQUIRED: restore changes').call, {
     tool: 'lyric_revise',
     args: { new_run: true },

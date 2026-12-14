@@ -9620,7 +9620,7 @@ if (!runs('offline') || PART === null) {
           []
         );
         assert.match(cleanCheck.meaning, /Check complete/);
-        assert.equal(cleanCheck.outcome.call, null);
+        assert.deepEqual(cleanCheck.outcome, { kind: 'finished' });
         assert.equal(cleanCheck.next, undefined, 'a clean check names no next step');
         assert.equal(cleanCheck.next_call, undefined);
         // The one large field is asked for. Left out, the result says how to

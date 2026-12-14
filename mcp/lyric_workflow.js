@@ -1675,7 +1675,7 @@ export function withNextCall(text, task, carried, name, args = null) {
 //   unknown    what the last action did is not known. `call`, when there is
 //              one, only READS what happened; the action is never repeated
 //              on this outcome.
-//   finished   the finished-revise record. Never a clean grade or check.
+//   finished   a finished revision or a completed certified check of supplied lyrics.
 // `call` is {tool, args}: the tool and the arguments the server sets, never
 // a draft or an answer. Where a verdict already names its call (`next_call`),
 // that same object is used, so the two cannot disagree; the `next` sentence
@@ -1755,7 +1755,7 @@ export function outcomeOf(tool, v, args = {}) {
       v.findings_measured === true &&
       v.certified === true
     )
-      return choose('person', null);
+      return { kind: 'finished' };
     // Measured and not all judged, or refused: words to change or a reading
     // to declare, then the same tool again.
     return choose(declarationOnly(v) ? 'person' : 'writer', callOf(tool));

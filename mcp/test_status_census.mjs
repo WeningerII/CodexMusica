@@ -233,7 +233,7 @@ const CASES = [
     'a check with nothing standing',
     'lyric_check',
     { exit_code: 0, findings_measured: true, certified: true },
-    { kind: 'decision', by: 'person', call: null },
+    { kind: 'finished' },
   ],
   [
     'a check with a flag standing',
@@ -430,9 +430,14 @@ test('every case carries one of the four outcomes, with its actor and its call',
     assert.ok(OUTCOME_KINDS.includes(got.kind), what);
     reached.add(got.kind);
     if (got.kind === 'finished') {
-      // Only the finished-revise record is finished.
-      assert.equal(tool, 'lyric_revise', what);
-      assert.equal(verdict.status, 'finished_clean', what);
+      assert.equal(verdict.exit_code, 0, what);
+      if (tool === 'lyric_check') {
+        assert.equal(verdict.findings_measured, true, what);
+        assert.equal(verdict.certified, true, what);
+      } else {
+        assert.equal(tool, 'lyric_revise', what);
+        assert.equal(verdict.status, 'finished_clean', what);
+      }
       assert.deepEqual(Object.keys(got), ['kind'], what);
       continue;
     }
@@ -464,7 +469,7 @@ test('every case carries one of the four outcomes, with its actor and its call',
   assert.deepEqual([...reviseExits].sort(), [0, 1, 2, 3, 4, 5]);
 });
 
-test('a clean grade or check is never finished; a verdict-less result has no outcome', () => {
+test('a status alone never finishes a check or grade; a verdict-less result has no outcome', () => {
   for (const tool of ['lyric_grade', 'lyric_check', 'lyric_plan', 'lyric_sweep', 'lyric_screen'])
     for (const exit_code of [0, 3])
       assert.notEqual(outcomeOf(tool, { exit_code, status: 'finished_clean' })?.kind, 'finished');

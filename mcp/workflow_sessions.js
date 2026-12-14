@@ -177,13 +177,12 @@ export function receiptOutcome(receipt, session, domain, args = null) {
   if (receipt.tool_error && session?.task?.domain === 'lyrics') {
     if (session.task.phase === 'edit') {
       const reason = receipt.tool_result?.content?.[0]?.text;
-      if (
-        !reason ||
-        args?.recover_only ||
-        receipt.uncertain_proposal ||
-        /^(?:Error: )?BRIEF_LEDGER_UNAVAILABLE:/.test(reason)
-      )
-        return null;
+      if (!reason || receipt.uncertain_proposal || args?.recover_only)
+        return act('unknown', 'get_operation', { operation_id: id });
+      if (/^(?:Error: )?BRIEF_LEDGER_UNAVAILABLE:/.test(reason))
+        return session.recovery || session.native?.continuation?.args?.state
+          ? act('next_call', 'lyric_revise', { recover_only: true })
+          : act('decision', 'lyric_check');
       if (
         receipt.tool === 'lyric_revise' &&
         reason.includes('Call lyric_revise with the latest session_id and `recover_only: true`')
@@ -195,9 +194,13 @@ export function receiptOutcome(receipt, session, domain, args = null) {
         (receipt.tool === 'lyric_revise' && args?.seed != null)
       )
         return act('decision', 'lyric_recover');
-      if (['lyric_recover', 'lyric_check', 'lyric_verify', 'lyric_revise'].includes(receipt.tool))
+      if (
+        ['lyric_recover', 'lyric_check', 'lyric_verify', 'lyric_revise', 'lyric_types'].includes(
+          receipt.tool
+        )
+      )
         return act('decision', receipt.tool);
-      return null;
+      return act('unknown', 'get_operation', { operation_id: id });
     }
     // On a copy: reading the creation receipts fills in an empty workflow.
     // After the brief gate's refusal the caller reaches for the grade of the

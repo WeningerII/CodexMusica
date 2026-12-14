@@ -4,6 +4,7 @@
 // the parked new song's continuation is in test_chatgpt_parked.mjs.
 
 import test from 'node:test';
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -236,53 +237,78 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
     assert(!receipt.tool_error, JSON.stringify(receipt.tool_result));
     return { ...receipt, verdict: verdictOf(receipt.tool_result) };
   };
-  const pair = drawLines({
-    n: 8,
+  const pairs = execFileSync(
+    'python3',
+    [
+      '-B',
+      '-c',
+      [
+        'from quality import corpus_lines as corpus',
+        'from random import Random',
+        'options = next(a.choices for a in corpus._parser()._actions if a.dest == "pairs")',
+        'print(Random(corpus.seed()).choice(options))',
+      ].join('\n'),
+    ],
+    { cwd: new URL('../lyric-harness/', import.meta.url), encoding: 'utf8' }
+  ).trim();
+  const draw = drawLines({
+    n: POOL.length,
     tag: 'edit-session/recheck',
-    pairs: 'assonance',
-    words: '3-6',
+    pairs,
     letters: true,
-    nonwords: 1,
+    unlikeSpelling: true,
+    nonwords: POOL.length,
   });
-  const mandate = { scheme: 'AA', relation: 'class:ASSONANCE' };
-  // Select a clean control first. The drawn pair can itself carry writing flags.
-  let lines;
-  for (const candidate of pair.pairs) {
-    const { verdict } = await run('lyric_check', { ...mandate, lines: candidate });
+  let control;
+  for (const [index, candidate] of draw.pairs.entries()) {
+    const { verdict: recovered } = await run('lyric_recover', { lines: candidate });
+    assert.match(recovered.meaning, /leave meter unjudged/);
+    assert.ok(recovered.refusals.some((row) => row.coordinate === 'meter'));
+    if (!recovered.mandate.groups) continue;
+    const {
+      lines,
+      mandate: { groups },
+    } = recovered;
+    const { verdict } = await run('lyric_check', { groups, lines });
     if (verdict.exit_code === 0) {
-      lines = candidate;
+      control = { lines, groups, unread: draw.nonwords[index] };
       break;
     }
     assert.equal(verdict.exit_code, 3);
   }
-  assert.ok(lines, `no clean pair for draw seed ${pair.seed}`);
-  const recovered = await run('lyric_recover', { lines });
-  assert.match(recovered.verdict.meaning, /leave meter unjudged/);
-  const limits = { attempts: 0, backtrack: 0, max_rounds: 1 };
-  const draft = [lines[0], lines[1].replace(/[A-Za-z']+([^A-Za-z']*)$/, pair.nonwords[0] + '$1')];
-  const stopped = await run('lyric_revise', { draft, ...mandate, ...limits });
+  assert.ok(control, `no clean pair for draw seed ${draw.seed}`);
+  const { lines, groups, unread } = control;
+  const draft = lines.slice();
+  draft[draft.length - 1] = lines.at(-1).replace(/[A-Za-z']+([^A-Za-z']*)$/, unread + '$1');
+  const stopped = await run('lyric_revise', { draft, groups, attempts: 0 });
   assert.equal(stopped.verdict.exit_code, 2);
+  assert.equal(stopped.verdict.certified, false);
   assert.match(
     stopped.tool_result.content[0].text,
     /CONTINUE: .*lyric_check, then call lyric_revise/
   );
   const next = stopped.verdict.outcome.call;
   assert.equal(next.tool, 'lyric_check');
-  const check = await run(next.tool, { ...next.args, ...mandate, lines });
+  const check = await run(next.tool, { ...next.args, groups, lines });
   assert.match(check.verdict.not_checked.join(' '), /meter/i);
   assert.equal(check.verdict.exit_code, 0);
   assert.equal(check.verdict.certified, true);
   assert.match(check.verdict.meaning, /Check complete/);
   assert.deepEqual(check.verdict.blocking, []);
   assert.equal(check.verdict.next_call, undefined);
-  assert.equal(check.verdict.outcome.call, null);
+  assert.deepEqual(check.verdict.outcome, { kind: 'finished' });
   const full = data(
     await call(client, 'get_operation', { operation_id: check.operation_id, detail: 'full' })
   );
-  assert.equal(verdictOf(full.tool_result).blueprint_declared, false);
+  const measured = verdictOf(full.tool_result);
+  assert.equal(measured.blueprint_declared, false);
+  assert.equal(
+    measured.coverage.obligations.find((row) => row.id === 'meter:draft')?.status,
+    'not_requested'
+  );
   for (const field of ['flags', 'whole_flags', 'coverage', 'unreadable'])
     assert.ok(Object.hasOwn(verdictOf(full.tool_result), field), field);
-  const revised = await run('lyric_revise', { draft: lines, ...mandate, ...limits, new_run: true });
+  const revised = await run('lyric_revise', { draft: lines, groups, new_run: true });
   assert.equal(revised.verdict.exit_code, 0);
   assert.equal(revised.verdict.status, 'finished_clean');
   assert.equal(revised.verdict.certified, true);
