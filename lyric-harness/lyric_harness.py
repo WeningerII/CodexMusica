@@ -5893,6 +5893,14 @@ def _reading_provenance(reader, piece, phones, is_oov, *, alternative=False):
     w = raw.strip("'")
     entries = getattr(reader, "entries", {})
     if variants and (list(variants[0]) == phones or alternative and phones in variants):
+        # Explicit -in' takes a CMU reduction before its own matching
+        # entry, except when the supplement leads with an exact reading.
+        reduced = w.endswith("in") and any(
+            list(row[-2:]) == ["IH0", "NG"] and list(row[:-1]) + ["N"] == phones
+            for row in getattr(reader, "cmu_entries", entries).get(w + "g", ()))
+        if (reduced and raw.endswith("in'")
+                and (raw, tuple(phones)) not in getattr(reader, "_reading_sources", {})):
+            return "rule", {"rule": "dropped g (-in')", "from": w + "g"}
         # Mirror pronunciation_variants: the first eligible marked entry,
         # then the bare spelling. Never credit a spelling by letters alone.
         keys = [w]
@@ -5934,14 +5942,8 @@ def _reading_provenance(reader, piece, phones, is_oov, *, alternative=False):
                     plain = plain[:at + 1]
                     break
             return "rule", {"rule": MARKED_LETTER_RULE, "from": plain}
-        # Not a row: `pronunciation_variants` reduced `-ing` to `-in'`.
-        # Re-derive that reduction exactly, or claim nothing.
-        if w.endswith("in"):
-            for row in entries.get(w + "g", ()):
-                row = list(row)
-                if row[-2:] == ["IH0", "NG"] and row[:-1] + ["N"] == phones:
-                    return "rule", {"rule": "dropped g (-in')",
-                                    "from": w + "g"}
+        if reduced:
+            return "rule", {"rule": "dropped g (-in')", "from": w + "g"}
         return "unclassified", {}
     if not variants:
         for suffix in ("'s", "s"):
