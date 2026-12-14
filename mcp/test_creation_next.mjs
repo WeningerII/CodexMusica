@@ -2624,3 +2624,46 @@ test(
     assert.equal(repeated.tool_result.content[0].text, told);
   }
 );
+
+test(
+  'nonet session keeps the mosaic obligation after a bare-word screen',
+  { timeout: 900000 },
+  async (t) => {
+    const directory = mkdtempSync(join(tmpdir(), 'mosaic-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const sessions = new WorkflowSessions({ store: new JobStore(directory) });
+    let id = sessions.open('lyrics').session_id;
+    const run = async (name, args) => {
+      const q = sessions.submit(id, 'lyrics', name, args);
+      await sessions.wait(q.operation_id);
+      const r = sessions.status(q.operation_id, 'lyrics');
+      id = r.session_id ?? id;
+      assert(r.tool_result, JSON.stringify(r).slice(0, 500));
+      return verdictOf(r.tool_result);
+    };
+    const sweep = await run(
+      'lyric_sweep',
+      stated({ seed_from: 0, count: 8, catalog_form: 'nonet' })
+    );
+    assert.match(sweep.report, /^NEXT:/);
+    assert.equal(JSON.stringify(sweep).split('CATALOG_SYLLABLE_BINDINGS').length, 2);
+    assert.deepEqual(
+      sweep.planner_refusals.find((g) => g.reason.startsWith('CATALOG_SYLLABLE_BINDINGS'))
+        .lines_by_seed[2],
+      ['L9']
+    );
+    const seed = sweep.accepted_shown[0];
+    const plan = await run('lyric_plan', { seed });
+    assert.match(plan.screen_limit, /mosaic rhyme/);
+    assert.equal(plan.next_call.tool, 'lyric_screen');
+    const screen = await run('lyric_screen', WORDS);
+    assert.equal(screen.screen_limit, plan.screen_limit);
+    assert.equal(screen.pairs.length, 1);
+    const grade = await run('lyric_grade', { seed, draft: Array(9).fill(SCREEN_WORDS[0]) });
+    assert.equal(grade.exit_code, 3);
+    assert.equal(
+      grade.blocking.filter((s) => /SCHEME_VIOLATION.*schema:mosaic rhyme/.test(s)).length,
+      12
+    );
+  }
+);

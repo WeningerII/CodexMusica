@@ -4935,11 +4935,10 @@ def sweep(seeds, wants=(), **plan_kw):
     for s, st, _, why in rows:
         if st == "refused":
             scope, reason, text = why
-            groups.setdefault((scope, reason),
-                              {"text": text, "seeds": []})["seeds"].append(s)
-    refusals = [{"scope": scope, "reason": reason, "text": g["text"],
-                 "seeds": g["seeds"]}
-                for (scope, reason), g in groups.items()]
+            groups.setdefault((scope, reason, text), []).append(s)
+    refusals = [{"scope": scope, "reason": reason, "text": text,
+                 "seeds": seeds}
+                for (scope, reason, text), seeds in groups.items()]
     return {"accepted": accepted, "planned": planned, "refused": refused,
             "wants": wants, "seeds": len(seeds), "passed": passed,
             "refusals": refusals}

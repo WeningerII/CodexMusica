@@ -14110,19 +14110,20 @@ def main():
             if res["refusals"]:
                 print(f"    THE PLANNER'S REASONS ({res['refused']} seed(s) "
                       f"refused; first line of each):")
-                for g in res["refusals"][:12]:
-                    ss, more = g["seeds"][:12], len(g["seeds"]) - 12
-                    print(f"      {g['scope']} — seed(s) "
-                          + ", ".join(str(x) for x in ss)
-                          + (f" and {more} more" if more > 0 else "")
-                          + f": {g['reason']}")
+                for i, g in enumerate(res["refusals"]):
+                    if i < 12:
+                        ss, more = g["seeds"][:12], len(g["seeds"]) - 12
+                        print(f"      {g['scope']} — seed(s) "
+                              + ", ".join(str(x) for x in ss)
+                              + (f" and {more} more" if more > 0 else "")
+                              + f": {g['reason']}")
                     # `text`: the refusal's lines after the first, kept
                     # for a reader who asks (a session's detail read); only
                     # where there are any.
                     reasons.append({"scope": g["scope"], "reason": g["reason"],
                                     **({"text": g["text"]} if g.get("text")
                                        and g["text"] != g["reason"] else {}),
-                                    "seeds": ss, "more_seeds": max(0, more)})
+                                    "seeds": g["seeds"], "more_seeds": 0})
                 if len(res["refusals"]) > 12:
                     print(f"      … and {len(res['refusals']) - 12} more "
                           f"reason(s)")

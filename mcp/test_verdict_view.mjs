@@ -574,7 +574,7 @@ test('a sweep publishes each planner reason as its first line; detail returns th
   );
   assert.match(short.detail, /detail "refusals"/);
   assert.equal(short.report, '<report>', 'the report stays in the default view');
-  assert.deepEqual(Object.keys(short).slice(-2), ['outcome', 'next']);
+  assert.deepEqual(Object.keys(short).slice(0, 1), ['next']);
   const part = (detail) => JSON.parse(sessionView('lyric_sweep', content, { detail })[0].text);
   assert.deepEqual(part('refusals'), {
     exit_code: 2,
@@ -587,12 +587,33 @@ test('a sweep publishes each planner reason as its first line; detail returns th
   const accepted = [
     { type: 'text', text: JSON.stringify(sweepVerdict({ exit_code: 0, planner_refusals: [] })) },
   ];
-  assert.deepEqual(sessionView('lyric_sweep', accepted), accepted);
+  assert.deepEqual(
+    JSON.parse(sessionView('lyric_sweep', accepted)[0].text),
+    JSON.parse(accepted[0].text)
+  );
   assert.deepEqual(verdictShape('lyric_sweep', accepted), { ready: true, lines: null });
   // An arguments refusal has no counts and keeps its shape.
   const refused = [{ type: 'text', text: JSON.stringify({ exit_code: 2, refusal: '<refusal>' }) }];
   assert.deepEqual(sessionView('lyric_sweep', refused), refused);
   assert.deepEqual(verdictShape('lyric_sweep', refused), { ready: false, lines: null });
+});
+
+test('sweep groups only equal conflicts within one scope and keeps every address', () => {
+  const prefix = 'catalog line requirements conflict with the drawn plan: ';
+  const reason = 'CATALOG_SLOTS_EXCEEDED: <detail>';
+  const rows = [
+    { scope: 'seed', seeds: [1, 2], reason: prefix + `L3 ${reason}; L4 ${reason}` },
+    { scope: 'seed', seeds: [3], reason: prefix + `L5 ${reason}` },
+    { scope: 'request', seeds: [4], reason: prefix + `L6 ${reason}` },
+  ];
+  const v = sweepVerdict({ planner_refusals: rows, swept: 4 });
+  const content = [{ type: 'text', text: JSON.stringify(v) }];
+  const read = (detail) => JSON.parse(sessionView('lyric_sweep', content, { detail })[0].text);
+  const groups = read().planner_refusals;
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0].lines_by_seed, { 1: ['L3', 'L4'], 2: ['L3', 'L4'], 3: ['L5'] });
+  assert.deepEqual(groups[1].lines_by_seed, { 4: ['L6'] });
+  assert.deepEqual(read('refusals').planner_refusals, rows);
 });
 
 test('a stopped revise names the session continuation, not run_id or state', () => {

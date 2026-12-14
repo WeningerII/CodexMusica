@@ -376,7 +376,7 @@ function screenAt(content) {
   }
 }
 
-const SCREEN_KEPT = ['exit_code', 'meaning', 'measurement_status', 'refusal'];
+const SCREEN_KEPT = ['screen_limit', 'exit_code', 'meaning', 'measurement_status', 'refusal'];
 const SCREEN_DETAIL_NOTE =
   'The rest of this screen is kept with the operation: get_operation with this operation_id and ' +
   'detail "pairs" (every pair in full: its schemas, the schemas undecided at the pair and the ' +
@@ -459,6 +459,7 @@ function screenView(content, detail) {
 // session view is the brief, exactly as stored, and the verdict's own fields
 // without that copy; `detail` "plan" returns it.
 const PLAN_KEPT = [
+  'screen_limit',
   'exit_code',
   'meaning',
   'measurement_status',
@@ -521,16 +522,37 @@ function planView(content, detail) {
   return [...content.slice(0, at), { type: 'text', text: JSON.stringify(short) }];
 }
 
-// THE SWEEP (writer plan, stage 2). A sweep's verdict is one small block, and
-// the session publishes it whole but for one thing: each planner reason's
-// complete text. The reason itself is the refusal's first line; the lines
-// after it (what the draw refused on, what to change) are kept with the
-// operation, and `detail` "refusals" returns every reason with them. Before
-// this a sweep had no detail at all, and its reason arrived cut off mid-word.
-const SWEEP_DETAIL_NOTE =
-  'Each planner reason above is the first line of that refusal. get_operation with this ' +
-  'operation_id and detail "refusals" returns every reason with its complete text; "report" ' +
-  'returns the engine report and "full" the whole verdict.';
+// Group only the planner's addressed catalog conflicts. Keep seed-to-line
+// attribution and fall back to the whole first line for any other grammar.
+function sweepReasons(reasons) {
+  const groups = new Map();
+  for (const { text: _text, ...g } of reasons) {
+    if (!Array.isArray(g.seeds) || g.more_seeds) {
+      groups.set(g, g);
+      continue;
+    }
+    const prefix = 'catalog line requirements conflict with the drawn plan: ';
+    const parts = g.reason.startsWith(prefix)
+      ? g.reason
+          .slice(prefix.length)
+          .split(/; (?=L\d+ CATALOG_)/)
+          .map((s) => /^(L\d+) (CATALOG_\w+: .+)$/.exec(s))
+      : [];
+    const rows = parts.length && parts.every(Boolean) ? parts : [[null, null, g.reason]];
+    for (const [, line, reason] of rows) {
+      const key = JSON.stringify([g.scope, reason, !!line]);
+      if (!groups.has(key))
+        groups.set(key, { ...g, reason, seeds: [], ...(line ? { lines_by_seed: {} } : {}) });
+      const group = groups.get(key);
+      for (const seed of g.seeds) {
+        if (!group.seeds.includes(seed)) group.seeds.push(seed);
+        if (line) (group.lines_by_seed[seed] ??= []).push(line);
+      }
+    }
+  }
+  return [...groups.values()];
+}
+
 function sweepAt(content) {
   if (content.length !== 1) return -1;
   try {
@@ -550,21 +572,25 @@ function sweepView(content, detail) {
     else out.report = v.report ?? null;
     return [{ type: 'text', text: JSON.stringify(out) }];
   }
-  if (!reasons.some((g) => g && typeof g.text === 'string')) return content;
-  const { outcome, next_call, next, ...rest } = v;
-  return [
-    {
-      type: 'text',
-      text: JSON.stringify({
-        ...rest,
-        planner_refusals: reasons.map(({ text: _text, ...g }) => g),
-        detail: SWEEP_DETAIL_NOTE,
-        ...(outcome !== undefined ? { outcome } : {}),
-        ...(next_call !== undefined ? { next_call } : {}),
-        ...(next !== undefined ? { next } : {}),
-      }),
-    },
-  ];
+  const { next, next_call, report, outcome, ...rest } = v;
+  const short = { next, next_call };
+  if (typeof report === 'string') {
+    const lines = report.split('\n');
+    const action = lines.findIndex((line) => line.trimStart().startsWith('NEXT:'));
+    if (action >= 0) lines.unshift(lines.splice(action, 1)[0].trimStart());
+    short.report = lines.join('\n');
+    if (reasons.length)
+      short.report = short.report.replace(
+        /^ +THE PLANNER'S REASONS .*\n(?: +(?:seed|request) — seed\(s\) .*\n| +… and .*reason\(s\)\n)+/m,
+        ''
+      );
+  }
+  if (reasons.length) {
+    rest.planner_refusals = sweepReasons(reasons);
+    rest.detail =
+      'Use get_operation with this operation_id and detail "refusals" for complete reasons, "report" for the original report or "full" for the whole verdict.';
+  }
+  return [{ type: 'text', text: JSON.stringify({ ...short, ...rest, outcome }) }];
 }
 
 // What a finished result can serve to `detail`, read from the result itself:
