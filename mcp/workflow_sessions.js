@@ -291,23 +291,21 @@ function creationNote(receipt, outcome) {
       ? 'Graded, not finished'
       : 'Not graded';
   const next = outcome.call?.tool;
+  if (outcome.by !== 'writer' || !next) return;
   let move;
   if (outcome.kind === 'unknown') move = 'Read only if a recovery call is given. Do not resubmit.';
-  else if (outcome.by === 'person')
-    move = 'Stop and ask the person before acting on this decision.';
   else if (next === 'lyric_grade')
     move =
       tool === 'lyric_screen'
         ? 'Write the complete draft and call lyric_grade.'
         : 'Address the blockers and call lyric_grade with the complete corrected draft.';
   else if (next === 'lyric_revise' && v?.exit_code === 4)
-    move = 'Answer the pending question with lyric_revise.';
+    move = "Answer the revision's pending question yourself with lyric_revise.";
   else if (next === 'lyric_revise' && tool === 'lyric_revise' && v?.exit_code === 3)
     move = 'Resolve the open flags and send the full draft to lyric_revise.';
   else if (next === 'lyric_revise' && tool === 'lyric_grade')
     move = 'Call lyric_revise on the recorded draft without changing it.';
-  else if (next) move = `Follow outcome.call for ${next} with the requested inputs.`;
-  else move = 'Report the blocker.';
+  else move = `Follow outcome.call: ${next} with the args it names.`;
   return `${state}. ${move} ${gate}`;
 }
 

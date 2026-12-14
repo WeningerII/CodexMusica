@@ -22,7 +22,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JobStore } from './job_store.js';
-import { WorkflowSessions } from './workflow_sessions.js';
+import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { requestContext } from './execution_context.js';
 import { continuationSemanticIdentity } from './state_codec.js';
@@ -464,7 +464,7 @@ test('every case carries one of the four outcomes, with its actor and its call',
   assert.deepEqual([...reviseExits].sort(), [0, 1, 2, 3, 4, 5]);
 });
 
-test('a clean grade or check is never finished; a verdict-less result has no outcome', () => {
+test('a clean grade or check is never finished; a verdict-less result has no outcome', async () => {
   for (const tool of ['lyric_grade', 'lyric_check', 'lyric_plan', 'lyric_sweep', 'lyric_screen'])
     for (const exit_code of [0, 3])
       assert.notEqual(outcomeOf(tool, { exit_code, status: 'finished_clean' })?.kind, 'finished');
@@ -484,6 +484,32 @@ test('a clean grade or check is never finished; a verdict-less result has no out
   assert.equal(withOutcome('lyric_revise', refused), refused);
   const recipe = { content: [{ type: 'text', text: JSON.stringify({ exit_code: 0 }) }] };
   assert.equal(withOutcome('render_recipe', recipe), recipe);
+  const noted = new Set();
+  for (const [, tool, verdict] of CASES) {
+    if (!['lyric_grade', 'lyric_revise'].includes(tool)) continue;
+    const result = withOutcome(tool, {
+      content: [{ type: 'text', text: JSON.stringify(verdict) }],
+    });
+    const outcome = verdictOf(result)?.outcome;
+    if (!outcome || outcome.kind === 'finished') continue;
+    const sessions = new WorkflowSessions({
+      store: new JobStore(),
+      execute: async (session) => ({ session, result }),
+    });
+    const { session_id } = sessions.open('lyrics');
+    const { operation_id } = sessions.submit(session_id, 'lyrics', tool, {});
+    await sessions.wait(operation_id);
+    const receipt = sessions.status(operation_id, 'lyrics');
+    const action = receipt.outcome ?? verdictOf(receipt.tool_result).outcome;
+    const executable = action.by === 'writer' && !!action.call?.tool;
+    assert.equal('note' in receipt, executable);
+    noted.add(executable);
+    if (!executable || action.kind === 'unknown') continue;
+    const move = receipt.note.split(' Show only after ')[0];
+    assert.deepEqual(move.match(/lyric_\w+/g), [action.call.tool]);
+    if (verdict.exit_code === 4) assert.match(move, /pending question yourself/);
+  }
+  assert.deepEqual(noted, new Set([false, true]));
 });
 
 // Real calls through the raw engine: the field is on what comes back.
@@ -1609,7 +1635,7 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
     })
   );
   assert.equal(twice.tool_error, true);
-  assert.match(twice.note, /Follow outcome.call for lyric_sweep/);
+  assert.match(twice.note, /Follow outcome.call: lyric_sweep/);
   assert.doesNotMatch(twice.note, /Stop and ask/);
   assert.deepEqual(twice.outcome, {
     kind: 'decision',

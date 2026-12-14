@@ -248,6 +248,10 @@ test('a seeded session restores omitted plan declarations when grading after rec
     await sessions.wait(operation_id);
     const receipt = sessions.status(operation_id, 'lyrics', { detail: 'full' });
     assert.ok(!receipt.tool_error, name);
+    const outcome = receipt.outcome ?? verdictOf(receipt.tool_result).outcome;
+    assert.equal(outcome.by, 'writer');
+    const move = receipt.note.split(' Show only after ')[0];
+    assert.deepEqual(move.match(/lyric_\w+/g), [outcome.call.tool]);
     session_id = receipt.session_id;
     return verdictOf(receipt.tool_result);
   };

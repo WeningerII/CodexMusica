@@ -476,7 +476,8 @@ test('new-song receipts keep the draft and distinguish a stop from a certified f
     } else {
       assert.equal(published.outcome.by, 'writer');
       assert.ok(published.outcome.call?.tool);
-      assert.ok(note.includes(published.outcome.call.tool));
+      const move = note.split(' Show only after ')[0];
+      assert.deepEqual(move.match(/lyric_\w+/g), [published.outcome.call.tool]);
       assert.doesNotMatch(note, /Present|stop and ask/i);
       assert.match(note, /Graded, not finished/);
       assert.ok(read.content[0].text.startsWith(result.content[0].text.split('\n\nCONTINUE:')[0]));
