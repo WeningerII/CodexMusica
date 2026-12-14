@@ -730,7 +730,7 @@
           "group": "remaining"
         },
         {
-          "name": "a crash with no authenticated result or checkpoint names a fresh session in the same phase",
+          "name": "a bare crash reopens only when the new session draws a fresh start",
           "group": "remaining"
         },
         {

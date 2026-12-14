@@ -1,9 +1,10 @@
 // Clients own short capabilities; the service owns exact workspaces and receipts.
 // JobStore's single-successor admission makes a retried submission observe the
 // same operation. A process restart never silently redispatches paid work.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
+import { sweepCount } from './lyric_form.js';
 import { z } from 'zod';
 import {
   BRIEF_WIRE_SONG,
@@ -27,7 +28,10 @@ import { HTTP_REQUEST_BYTES, jsonBytes } from './payload_limits.js';
 import { sessionView, verdictShape, DETAIL_FOR, LINE_PARTS, LINE_TOOLS } from './verdict_view.js';
 import {
   PLAN_FIELDS,
+  MAX_SWEEP_START,
   droppedOf,
+  failedScreenNote,
+  retainedDraftCall,
   nextCreationCall,
   planChanged,
   sameDeclaration,
@@ -151,7 +155,51 @@ const act = (kind, tool, args = {}) => ({ kind, by: 'writer', call: { tool, args
 const NO_RESULT =
   "No result from the failed call was kept. Call begin_lyrics in the same phase and continue from the person's original request.";
 const reopen = (phase) => act('next_call', 'begin_lyrics', { phase });
-const sweepInputs = z.object(LYRIC_TOOL_SCHEMAS.lyric_sweep).strict();
+const unresolvedWrite = (record, session) =>
+  !!(
+    record.uncertain_proposal ||
+    session.uncertain ||
+    record.progress?.uncertain_proposal ||
+    record.proposer_usage?.accounting_unknown ||
+    (record.state === 'interrupted' && record.proposer_usage?.in_flight)
+  );
+
+function recoveryWire(record, session) {
+  return (
+    (record.state === 'interrupted' && record.progress && JSON.stringify(record.progress)) ||
+    session.native?.continuation?.args?.state ||
+    session.recovery ||
+    null
+  );
+}
+
+function canExport(record, session) {
+  const wire = recoveryWire(record, session);
+  if (!wire) return false;
+  try {
+    recoverState(wire);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const lyricOpening = (record, session) =>
+  session.task.domain === 'lyrics' && record.intent.action === 'open';
+function followsSweep(parent, args) {
+  if (parent.state !== 'completed' || parent.intent.action?.tool !== 'lyric_sweep') return false;
+  const next = verdictOf(parent.response?.body?.result)?.outcome;
+  return (
+    next?.kind === 'next_call' &&
+    next.call?.tool === 'lyric_sweep' &&
+    requestDigest(next.call.args) === requestDigest(args)
+  );
+}
+
+const sweepInputs = z
+  .object(LYRIC_TOOL_SCHEMAS.lyric_sweep)
+  .partial({ seed_from: true, count: true })
+  .strict();
 
 // Only an interrupted sweep with no plan or later work can cross engines.
 // Read the submitted action, never a sweep result with its resolved draws.
@@ -641,8 +689,10 @@ export async function executeNative(session, name, input) {
       session: next.native,
       verifySurface: false,
     });
-    const result = await withExecutionContext(childExecutionContext({ hostDraft }), () =>
-      client.call(name, args)
+    const drawnSweepCount = name === 'lyric_sweep' && session.given_sweep_count === undefined;
+    const result = await withExecutionContext(
+      childExecutionContext({ hostDraft, drawnSweepCount }),
+      () => client.call(name, args)
     );
     // The client drops a stopped run's continuation itself: a stop's archived
     // journal is provenance, not another pending question.
@@ -675,6 +725,8 @@ export class WorkflowSessions {
     execute = executeNative,
     createBudget = createOperationBudget,
     maxActive = 16,
+    drawSweepStart = () => randomInt(MAX_SWEEP_START + 1),
+    drawSweepCount = sweepCount,
   } = {}) {
     this.store = store;
     this.legacyStore = legacyStore;
@@ -682,6 +734,8 @@ export class WorkflowSessions {
     this.execute = execute;
     this.createBudget = createBudget;
     this.maxActive = maxActive;
+    this.drawSweepStart = drawSweepStart;
+    this.drawSweepCount = drawSweepCount;
     this.active = new Map();
     // Only lyric work is queued in the background; recipe calls are awaited
     // by their own request and do not count against the lyric queue.
@@ -819,7 +873,8 @@ export class WorkflowSessions {
 
   // Whether an interrupted operation can continue with resume_operation.
   resumable(record, session) {
-    if (record.state !== 'interrupted' || this.store.failure) return false;
+    if (record.state !== 'interrupted' || this.store.failure || lyricOpening(record, session))
+      return false;
     try {
       this.resumeSnapshot(record, session);
       return true;
@@ -944,6 +999,31 @@ export class WorkflowSessions {
         tool === 'lyric_revise' && !args.new_run ? session.native?.continuation?.args : null;
       admitLyricCall(tool, carried ? { ...carried, ...definedArgs(args) } : args);
     }
+    // Keep the caller's action intact for duplicate matching. Journal the draw
+    // alongside it so even a crash before the first worker turn is recoverable.
+    let effectiveSeed;
+    let effectiveCount;
+    if (tool === 'lyric_sweep') {
+      effectiveSeed =
+        args.seed_from ??
+        (resumed
+          ? parent.intent.effective_seed_from
+          : (session.drawn_sweep_start ?? this.drawSweepStart()));
+      if (args.seed_from === undefined) {
+        if (!resumed && session.drawn_sweep_start === undefined)
+          session.sweep_start_origin = 'drawn';
+        session.drawn_sweep_start = effectiveSeed;
+      } else if (!resumed && !followsSweep(parent, args)) {
+        session.sweep_start_origin = 'given';
+      }
+      if (args.count !== undefined) session.given_sweep_count = args.count;
+      // Older interrupted sweeps had a required count in the original action.
+      effectiveCount = resumed
+        ? (parent.intent.effective_count ?? args.count)
+        : (session.given_sweep_count ??
+          this.drawSweepCount(effectiveSeed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count));
+      args = { ...args, seed_from: effectiveSeed, count: effectiveCount };
+    }
     // A receipt written by an earlier release is copied here unchanged, so the
     // single-successor rule holds for it in the store that admits the
     // successor; the store adopts it in the same admission as the new record.
@@ -957,6 +1037,9 @@ export class WorkflowSessions {
           ...(parent ? { continuation_id: sessionId } : {}),
           integration: INTEGRATION,
           action,
+          ...(tool === 'lyric_sweep'
+            ? { effective_seed_from: effectiveSeed, effective_count: effectiveCount }
+            : {}),
         },
         this.build,
         {
@@ -1082,8 +1165,12 @@ export class WorkflowSessions {
   resumeSnapshot(record, original, { vouch = false } = {}) {
     const session = clone(original);
     this.assertSemantics(session);
-    if (record.intent.action.tool !== 'lyric_revise') return session;
-    if (session.writer === 'kitchen') throw retiredWriter();
+    if (session.task.domain === 'lyrics' && session.writer !== 'interview') throw retiredWriter();
+    if (record.intent.action.tool !== 'lyric_revise') {
+      if (session.task.domain === 'lyrics' && unresolvedWrite(record, session))
+        throw fail('CONTINUATION_UNCERTAIN', restartStep(session.task.domain));
+      return session;
+    }
     const progress = record.progress;
     const goOn =
       session.task.phase === 'edit'
@@ -1091,11 +1178,8 @@ export class WorkflowSessions {
         : "grade the draft you keep with lyric_grade, then call lyric_revise with that draft and new_run: true, using the session_id the grade's receipt returns.";
     if (
       !progress ||
-      record.uncertain_proposal ||
-      progress.uncertain_proposal ||
+      unresolvedWrite(record, session) ||
       progress.status === 'proposing' ||
-      record.proposer_usage?.in_flight ||
-      record.proposer_usage?.accounting_unknown ||
       progress.new_run_required ||
       ['journal_capacity', 'finished'].includes(progress.status) ||
       !Array.isArray(progress.input_draft) ||
@@ -1171,6 +1255,7 @@ export class WorkflowSessions {
         'RESUME_NOT_INTERRUPTED',
         `Only an interrupted operation can be resumed; this one is ${record.state}. Read it with get_operation and continue from its session_id.`
       );
+    if (lyricOpening(record, session)) return this.status(id, domain);
     const { tool, arguments: args } = record.intent.action;
     return this.submit(id, session.task.domain, tool, tool === 'lyric_revise' ? {} : args, {
       resumed: true,
@@ -1191,11 +1276,7 @@ export class WorkflowSessions {
       );
     // The store holds a checkpoint as the worker wrote it, not as a wire; hand
     // it over as the plain JSON journal it is (no checksum is claimed for it).
-    const wire =
-      (record.state === 'interrupted' && record.progress && JSON.stringify(record.progress)) ||
-      session.native?.continuation?.args?.state ||
-      session.recovery ||
-      null;
+    const wire = recoveryWire(record, session);
     if (!wire)
       throw fail(
         'NOTHING_TO_RECOVER',
@@ -1227,7 +1308,7 @@ export class WorkflowSessions {
     );
   }
 
-  status(id, domain, { detail, lines } = {}) {
+  status(id, domain, { detail, lines, exported = false } = {}) {
     const found = this.lookup(id);
     if (found?.state === 'retired') {
       const retired = {
@@ -1245,7 +1326,7 @@ export class WorkflowSessions {
         uncertain_proposal: false,
       };
       if (!retired.successor_id && found.lyric_phase && domain !== 'recipe' && !this.store.failure)
-        return { ...retired, note: NO_RESULT, outcome: reopen(found.lyric_phase) };
+        return { ...retired, outcome: reopen(found.lyric_phase) };
       return { ...retired, outcome: receiptOutcome(retired, null, domain) };
     }
     const { record, session } = this.record(id, domain);
@@ -1285,49 +1366,70 @@ export class WorkflowSessions {
       durable: this.store.durable,
       retention_ms: this.store.ttlMs,
       expires_at: record.updated_at + this.store.ttlMs,
-      uncertain_proposal: !!(
-        record.uncertain_proposal ||
-        session.uncertain ||
-        record.progress?.uncertain_proposal ||
-        record.proposer_usage?.accounting_unknown
-      ),
+      uncertain_proposal: unresolvedWrite(record, session),
     };
-    if (
-      !receipt.successor_id &&
-      !this.store.failure &&
-      session.task.domain === 'lyrics' &&
-      session.writer === 'interview' &&
-      !receipt.uncertain_proposal
-    ) {
-      const inputs = interruptedSweep(record, session);
-      if (inputs) return { ...receipt, outcome: act('next_call', 'lyric_sweep', inputs) };
+    if (!receipt.successor_id && session.task.domain === 'lyrics' && receipt.status !== 'pending') {
+      const interrupted = receipt.status === 'interrupted';
       const verdict =
-        receipt.status === 'completed' &&
-        ['lyric_sweep', 'lyric_plan', 'lyric_revise', 'lyric_check', 'lyric_recover'].includes(
-          receipt.tool
-        )
-          ? verdictOf(result)
-          : null;
-      if (
-        verdict?.exit_code === 1 &&
-        verdict.measurement_status === 'no_authenticated_verdict' &&
-        !verdict.uncertain_proposal &&
-        !verdict.checkpoint &&
-        !verdict.state &&
-        !verdict.final_draft &&
-        !session.recovery &&
-        !session.native?.continuation &&
-        !accepted
-      ) {
-        const outcome = reopen(session.task.phase);
-        return {
-          ...receipt,
-          note: NO_RESULT,
-          outcome,
-          tool_result: withOutcome(receipt.tool, receipt.tool_result, {}, (_, v) =>
-            v?.exit_code === 1 ? outcome : null
-          ),
-        };
+        !interrupted && Object.hasOwn(LYRIC_TOOL_SCHEMAS, receipt.tool) ? verdictOf(result) : null;
+      const route = (outcome, fields = {}) => ({
+        ...receipt,
+        ...fields,
+        outcome,
+        ...(verdict?.exit_code === 1
+          ? {
+              tool_result: withOutcome(receipt.tool, receipt.tool_result, {}, (_, v) =>
+                v?.exit_code === 1 ? outcome : null
+              ),
+            }
+          : {}),
+      });
+      const fresh = reopen(session.task.phase);
+      const failed =
+        verdict?.exit_code === 1 && verdict.measurement_status === 'no_authenticated_verdict';
+      const unresolved = receipt.uncertain_proposal || verdict?.uncertain_proposal;
+      if (this.store.failure && (interrupted || failed || unresolved))
+        return route(act('unknown', 'get_operation', { operation_id: id }), {
+          note: this.store.publicRecord(record).persistence_error,
+        });
+      if (!this.store.failure) {
+        if (session.writer !== 'interview' || (lyricOpening(record, session) && interrupted))
+          return route(fresh);
+        if (unresolved || (interrupted && !resumable) || failed) {
+          const inputs = !unresolved && interruptedSweep(record, session);
+          if (inputs) return route(act('next_call', 'lyric_sweep', inputs));
+          if (canExport(record, session))
+            return route(
+              exported ? fresh : act('next_call', 'lyric_revise', { recover_only: true })
+            );
+          if (unresolved || session.semantic_identity !== continuationSemanticIdentity())
+            return route(fresh);
+          const task = session.native?.task;
+          if (failed && receipt.tool === 'lyric_screen' && task?.workflow?.plan) {
+            const next = !session.native.continuation && retainedDraftCall(task, accepted);
+            return next
+              ? route(act('next_call', next.tool, next.args))
+              : route(act('next_call', 'lyric_screen'), { note: failedScreenNote(verdict) });
+          }
+          if (accepted) {
+            const next = retainedDraftCall(task, accepted);
+            return route(next ? act('next_call', next.tool, next.args) : fresh);
+          }
+          if (failed) {
+            const kept =
+              verdict.checkpoint ||
+              verdict.state ||
+              verdict.final_draft ||
+              session.recovery ||
+              session.native?.continuation;
+            if (
+              !kept &&
+              (session.task.phase !== 'create' || session.sweep_start_origin !== 'drawn')
+            )
+              return receipt;
+            return route(fresh, kept ? {} : { note: NO_RESULT });
+          }
+        }
       }
     }
     const outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -7,8 +7,16 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { JobStore } from './job_store.js';
-import { WorkflowSessions, SESSION_STORE_LIMITS, publicToolResult } from './workflow_sessions.js';
+import {
+  WorkflowSessions,
+  SESSION_STORE_LIMITS,
+  publicToolResult,
+  executeNative,
+} from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
+import { LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
+import { automaticFormCandidates, sweepCount } from './lyric_form.js';
+import { catalogSelection } from './lyric_workflow.js';
 import { stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
 import { startRecipe, editRecipe, renderRecipe } from './engine.js';
@@ -1939,4 +1947,144 @@ test('get_operation refuses a detail or lines the operation cannot serve; an edi
   // measured grade in the test above).
   const unmeasured = await read(graded.operation_id, { detail: 'findings', lines: [2] });
   assert.match(text(unmeasured), /^DETAIL_NOT_READY: this lyric_grade finished without a verdict/);
+});
+
+test('automatic sweep journals one start before dispatch and resumes the original request', async (t) => {
+  const { store, directory } = storeFor(t);
+  const draws = [];
+  const counted = [];
+  const drawSweepCount = (start, bounds) => {
+    counted.push(start);
+    return sweepCount(start, bounds);
+  };
+  const drawSweepStart = () => {
+    assert.ok(draws.length, 'unexpected redraw');
+    return draws.shift();
+  };
+  const first = new WorkflowSessions({
+    store,
+    drawSweepStart,
+    drawSweepCount,
+    execute: async () => new Promise(() => {}),
+  });
+  const client = await connect(t, 'lyrics', first);
+  const { inputSchema } = (await client.listTools()).tools.find(
+    (tool) => tool.name === 'lyric_sweep'
+  );
+  assert.deepEqual(inputSchema.required, ['session_id']);
+  const fields = inputSchema.properties;
+  const countFor = (start) => sweepCount(start, LYRIC_TOOL_SCHEMAS.lyric_sweep.count);
+  const minimum = fields.seed_from.minimum;
+  const catalog = await automaticFormCandidates({ seed_from: DRAWN.lines.seed });
+  const forms = [
+    ...new Set(catalog.map((song_form) => catalogSelection({ song_form }).catalog_form)),
+  ];
+  const starts = forms.map(
+    (id) => createHash('sha256').update(id).digest().readUInt32BE() % (fields.seed_from.maximum + 1)
+  );
+  const [firstStart, independent, namedStart] = starts;
+  draws.push(firstStart, independent, namedStart);
+  const legal = new Set();
+  for (let n = fields.count.minimum; n <= fields.count.maximum; n++) legal.add(n);
+  const observed = new Set();
+  for (const start of starts) {
+    for (const offset of legal)
+      observed.add(countFor((start + offset) % (fields.seed_from.maximum + 1)));
+  }
+  assert.deepEqual(observed, legal);
+  const count = starts.map(countFor).find((size) => size !== countFor(minimum));
+  assert.ok(legal.has(count));
+  const args = { session_id: data(await call(client, 'begin_lyrics', {})).session_id };
+  const sweep = async (c, a) => data(await call(c, 'lyric_sweep', a)).operation_id;
+  const operation_id = await sweep(client, args);
+  const { intent } = store.get(operation_id);
+  assert.deepEqual(intent.action.arguments, {});
+  assert.equal(intent.effective_count, countFor(firstStart));
+  assert.equal(intent.effective_seed_from, firstStart);
+  assert.equal(await sweep(client, args), operation_id);
+
+  const dispatched = [];
+  const sessions = new WorkflowSessions({
+    store: new JobStore(directory),
+    drawSweepStart,
+    drawSweepCount,
+    execute: (session, tool, input) => {
+      dispatched.push([input.seed_from, input.count]);
+      return executeNative(session, tool, input);
+    },
+  });
+  const c = await connect(t, 'lyrics', sessions);
+  assert.equal(await sweep(c, args), operation_id);
+  const resumed = data(await call(c, 'resume_operation', { operation_id }));
+  const finish = async (id, start, count = countFor(start)) => {
+    await sessions.wait(id);
+    const r = data(await call(c, 'get_operation', { operation_id: id }));
+    assert.equal(r.tool_error, undefined, JSON.stringify(r).slice(0, 400));
+    assert.deepEqual(dispatched.shift(), [start, count]);
+    assert.equal(sessions.store.get(id).intent.effective_count, count);
+    const { window } = value(r);
+    assert.deepEqual(window, {
+      seed_from: start,
+      count,
+      next_seed_from: (start + count) % (fields.seed_from.maximum + 1),
+    });
+    return { session_id: r.session_id, seed_from: window.next_seed_from };
+  };
+  const next = await finish(resumed.operation_id, firstStart);
+  assert.deepEqual(counted, [firstStart]);
+  assert.equal(await sweep(c, args), operation_id);
+  const repeat = async ({ session_id }) => finish(await sweep(c, { session_id }), firstStart);
+  const nextArgs = await repeat(next);
+  const automatic = await finish(await sweep(c, nextArgs), nextArgs.seed_from);
+  assert.deepEqual(counted, [firstStart, firstStart, nextArgs.seed_from]);
+  // Even a value equal to the previous draw is a given count when explicitly sent.
+  const given = { ...automatic, count: countFor(nextArgs.seed_from) };
+  const id = await sweep(c, given);
+  assert.equal(await sweep(c, given), id);
+  const later = await finish(id, given.seed_from, given.count);
+  assert.equal(await sweep(c, given), id);
+  const kept = await finish(await sweep(c, later), later.seed_from, given.count);
+  const changed = starts.map(countFor).find((size) => size !== given.count);
+  assert.ok(legal.has(changed));
+  const replacement = { ...kept, count: changed };
+  const replaced = await finish(await sweep(c, replacement), kept.seed_from, changed);
+  await finish(await sweep(c, replaced), replaced.seed_from, changed);
+  assert.deepEqual(counted, [firstStart, firstStart, nextArgs.seed_from]);
+  const fresh = async () => ({
+    session_id: data(await call(c, 'begin_lyrics', {})).session_id,
+    count,
+  });
+  const zero = await finish(
+    await sweep(c, { ...(await fresh()), seed_from: minimum }),
+    minimum,
+    count
+  );
+  await finish(await sweep(c, { session_id: zero.session_id }), independent, count);
+  const end = await finish(
+    await sweep(c, { ...(await fresh()), seed_from: fields.seed_from.maximum }),
+    fields.seed_from.maximum,
+    count
+  );
+  await finish(await sweep(c, end), end.seed_from, count);
+  const shared = await connectShared(t, sessions);
+  const raw = await call(shared, 'lyric_sweep', { seed_from: firstStart });
+  assert.equal(raw.isError, true);
+  assert.match(raw.content[0].text, /count/);
+  const named = await sweep(
+    shared,
+    stated({ session_id: (await fresh()).session_id, catalog_form: forms.at(0) })
+  );
+  await sessions.wait(named);
+  assert.equal(sessions.store.get(named).intent.effective_seed_from, namedStart);
+  assert.deepEqual(dispatched, [[namedStart, countFor(namedStart)]]);
+  assert.deepEqual(draws, []);
+  const { session_id } = await fresh();
+  for (const [name, fields] of [
+    ['lyric_plan', {}],
+    ['lyric_grade', { draft: PASTED }],
+  ]) {
+    const refused = await call(c, name, { session_id, ...fields });
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0].text, /seed/);
+  }
 });

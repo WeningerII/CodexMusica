@@ -19,7 +19,7 @@ import { expectedSurface } from './surface_contract.js';
 import { executeNative, publicToolResult } from './workflow_sessions.js';
 import { DETAIL_PARTS } from './verdict_view.js';
 import { OUTCOME_ACTORS } from './lyric_workflow.js';
-import { CONNECTOR_VERSION } from './contract_version.js';
+import { CONNECTOR_VERSION, LYRIC_PHASES } from './contract_version.js';
 
 // /mcp is the endpoint the discovery card and server.json describe, so it
 // reports the same version they do.
@@ -207,6 +207,13 @@ const RAW_RESTART =
 const SESSION_RESTART =
   '`new_run: true` with no draft and the latest session_id starts from the song as the last lyric_revise left it';
 function sessionDescription(name, text, compatibility) {
+  if (name === 'lyric_sweep')
+    return text.replace(
+      'The window size can affect which catalog setting and seed are accepted.',
+      compatibility
+        ? 'In a session, follow the call named in the outcome.'
+        : 'Follow the call named in the outcome.'
+    );
   if (name !== 'lyric_revise' || !text.includes(RAW_RESTART)) return text;
   return text.replace(
     RAW_RESTART,
@@ -356,7 +363,7 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
           "Open a private Codex Musica lyrics session and return its session_id. Phase 'create' (the default) is for a new song: the session enforces sweep → plan → screen → exact-draft grade → revise from receipts the server records. Phase 'edit' is for lyrics the user supplied: it skips those receipts and refuses lyric_sweep, lyric_plan and a seeded lyric_grade or lyric_revise. The phase is fixed for the session. You write every line; the service plans and grades, and lyric_revise asks you each question it needs answered. No lyric call reaches a model provider or spends money.",
         inputSchema: z.object({
           phase: z
-            .enum(['create', 'edit'])
+            .enum(LYRIC_PHASES)
             .default('create')
             .describe(
               "'create' (default) for a new song; 'edit' only for lyrics the user supplied. Fixed for the session."
@@ -477,6 +484,16 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
       if (privateInput.has(key)) {
         if (compatibility)
           shape[key] = schema.optional().describe(CALLER_MANAGED + (schema.description ?? ''));
+      } else if (tool.name === 'lyric_sweep' && key === 'seed_from') {
+        shape[key] = schema.optional().describe(schema.description);
+      } else if (tool.name === 'lyric_sweep' && key === 'count') {
+        shape[key] = schema
+          .optional()
+          .describe(
+            compatibility
+              ? 'How many consecutive seeds to plan. In a session, send the count only when the person gave it or a next call names it. Otherwise the program draws it by seed from the allowed window sizes. A call without a session requires a count.'
+              : 'How many consecutive seeds to plan. Send the count only when the person gave it or a next call names it. Otherwise the program draws it by seed from the allowed window sizes.'
+          );
       } else if (SESSION_PARAMETERS[key]) {
         shape[key] = schema.describe(
           SESSION_PARAMETERS[key] +
@@ -537,7 +554,9 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
               `recover_only exports what the session holds; send only session_id, recover_only and optional recovery_part (not ${extra.join(', ')}).`
             );
           const exported = sessions.recover(session_id, taskDomain, args);
-          const { tool_error: _refused, ...read } = sessions.status(session_id, taskDomain);
+          const { tool_error: _refused, ...read } = sessions.status(session_id, taskDomain, {
+            exported: true,
+          });
           return response({
             ...read,
             tool: 'lyric_revise',

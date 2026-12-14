@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import { LYRIC_PHASES } from './contract_version.js';
 import { runtimeAssets } from './runtime_assets.js';
 import { releaseIdentity, runtimeSourceFingerprint } from './build_identity.js';
 import { requestContext, withExecutionContext } from './execution_context.js';
@@ -122,8 +123,7 @@ function retiredStub(record, now) {
   for (const key of Object.keys(record))
     stub[key] = PAYLOAD_FIELDS.includes(key) ? null : record[key];
   const task = record.response?.body?.session?.task ?? record.checkpoint?.session?.task;
-  if (task?.domain === 'lyrics' && ['create', 'edit'].includes(task.phase))
-    stub.lyric_phase = task.phase;
+  if (task?.domain === 'lyrics' && LYRIC_PHASES.includes(task.phase)) stub.lyric_phase = task.phase;
   return Object.assign(stub, {
     state: 'retired',
     intent: null,
