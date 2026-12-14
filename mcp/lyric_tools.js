@@ -2265,6 +2265,9 @@ const functionsField = z
 const titleField = z
   .string()
   .max(MAX_LINE_CHARS)
+  // The Python bridge cannot pass a title containing NUL as a command-line argument.
+  // eslint-disable-next-line no-control-regex
+  .regex(/^[^\u0000]*$/)
   .optional()
   .describe(
     'The song\'s title, CARRIED into the blueprint and never inferred. Declaring one answers "is the title in the hook?" instead of leaving it refused as TITLE_UNDECLARED — and the answer can be NO: TITLE_NOT_IN_HOOK is a whole-draft FLAG (counted in whole_flags), so a title whose words are not a contiguous run inside the hook line (or the hook inside the title) keeps the draft from grading clean — lyric_grade exits 3 on it, or 2 when coverage is also incomplete. Containment is a normalised test of whole words as one unbroken run, in the same order, not a substring match. A title with more words than the hook can never be answered YES by any draft and is refused as TITLE_LONGER_THAN_HOOK rather than charged. Omit it and the question is reported as TITLE_UNDECLARED, not answered — which holds nothing back. A title is OPTIONAL. On a plan that declares no hook (the plan can omit one) a title only names the song — the question is not asked and nothing is held back for it.'
