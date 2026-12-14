@@ -52,7 +52,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from quality.g2p import SUFFIXES, stem_candidates          # noqa: E402
+import re                                                   # noqa: E402
+
+from quality.g2p import SUFFIXES, stem_candidates, _sfx_s   # noqa: E402
 
 #: MINIMUM RESIDUE. `g2p` uses 2 and so does this: a one-letter root is not a
 #: root, and allowing one turns `as` into `a` + `-s`. Declared rather than
@@ -186,6 +188,39 @@ _TABLE = ([(sfx, name) for sfx, _allo, name in SUFFIXES
            if sfx not in _EXCLUDED_SUFFIXES]
           + list(DERIVATIONAL))
 
+#: THE SOUND EACH ROW ADDS, for the root choice below (2026-12-11). An
+#: inherited row's is its own allomorph function in `g2p.SUFFIXES`. Five
+#: DERIVATIONAL rows are spelled from g2p pieces and borrow them, declared here
+#: so nobody has to guess: `ies` is the `es` row's `_sfx_s` on the `y` stem
+#: (`baby` + /z/), `ier` and `iest` are the `er` and `est` constants on it,
+#: `ings` is the `ings` constant and `nesses` is `ness` then `_sfx_s`. Every
+#: other DERIVATIONAL row (-ion, -ity, -able, ...) has NONE: those suffixes
+#: move the stem's own sounds (create /-eɪt/, creation /-eɪʃ-/), so no
+#: concatenation test is honest there, and their root is chosen exactly as
+#: before.
+_G2P_ALLOMORPH = {sfx: allo for sfx, allo, _name in SUFFIXES}
+_COMPOSED_ALLOMORPH = {
+    "ies": _sfx_s,
+    "ier": _G2P_ALLOMORPH["er"],
+    "iest": _G2P_ALLOMORPH["est"],
+    "ings": _G2P_ALLOMORPH["ings"],
+    "nesses": lambda ph: (_G2P_ALLOMORPH["ness"](ph)
+                          + _sfx_s(_G2P_ALLOMORPH["ness"](ph))),
+}
+_N_INHERITED = len(_TABLE) - len(DERIVATIONAL)
+_ALLOMORPH = [(_G2P_ALLOMORPH[sfx] if i < _N_INHERITED
+               else _COMPOSED_ALLOMORPH.get(sfx))
+              for i, (sfx, *_rest) in enumerate(_TABLE)]
+
+#: THE ROWS THAT STRIP THE `i` OF A `-y` WORD WITH THE SUFFIX (`bab|ies`,
+#: `happ|ier`, `blood|iest`), so their residue holds no `i` for
+#: `stem_candidates` to turn back into `y`: on main `babies` could only reach
+#: `babe` and `armies` only `arm`. For the root choice below these rows also
+#: offer the stem forms of the residue WITH its `i` (`stem_candidates('babi')`:
+#: `babi`, `babie`, `baby`), which are the forms the inherited `es`/`er`/`est`
+#: row of the same ending offers (`bab|ies` is `babi|es`), at their orders.
+_Y_ROWS = frozenset({"ies", "ier", "iest"})
+
 
 def segment(word):
     """-> (root, affix_name) or (word, "") when no declared affix applies.
@@ -209,10 +244,23 @@ def segment(word):
       3. STEM-FORM ORDER from `stem_candidates`, inherited unchanged: the
          identity, then undoubling (`runn`->`run`), then doubling, then a
          restored `e` (`gaz`->`gaze`), then `i`->`y`.
+      4. A KNOWN WORD among the stem forms of the winning residue (below).
+      5. THE ROOT MUST SOUND LIKE THE WORD (2026-12-11): once the row has won,
+         a stem form whose reading plus the row's sound is a reading of the
+         word replaces tie-break 4's pick (`toes` -> `toe`, not `to`); see
+         `_stem_by_reading`. It never changes the row, so never the affix.
     """
+    root_, name, _row = _segment(word)
+    return (root_, name)
+
+
+def _segment(word, by_reading=True):
+    """-> (root, affix_name, table row index or None): `segment` with the
+    winning row named. `by_reading=False` is main's choice before
+    2026-12-11, kept callable so the difference can be measured."""
     w = (word or "").lower()
     if not w:
-        return ("", "")
+        return ("", "", None)
     known = _known_words()
     best = None
     for sfx_i, (sfx, name) in enumerate(_TABLE):
@@ -243,10 +291,113 @@ def segment(word):
             continue
         key = (-len(sfx), sfx_i, order)
         if best is None or key < best[0]:
-            best = (key, stem, name)
+            best = (key, stem, name, sfx_i, residue, cands)
     if best is None:
-        return (w, "")
-    return (best[1], best[2])
+        return (w, "", None)
+    _key, stem, name, sfx_i, residue, cands = best
+    if by_reading:
+        stem = _stem_by_reading(w, sfx_i, residue, cands, stem, known)
+    return (stem, name, sfx_i)
+
+
+def _stem_by_reading(w, sfx_i, residue, cands, stem, known):
+    """THE ROOT MUST SOUND LIKE THE WORD (2026-12-11, owner: "Fix it").
+
+    Tie-break 4 took the first REAL WORD among the stem forms, and a real word
+    is not the right one: MEASURED on main, `toes` -> `to` (T UW + Z is not
+    T OW Z), `notes` -> `not`, `bones` -> `bon`, `aches` -> `ach`, `used` ->
+    `us`, `times` -> `tim`, `files` -> `fill`, and through the `ies` row
+    `babies` -> `babe`, `armies` -> `arm`, and `abated` -> the non-word
+    `abat`. MEASURED, this clause moves 2,130 roots of CMUdict (768 a
+    headword no reading of which plus the row's sound gives a reading of the
+    word, 1,345 a non-word, 17 seen only through the respelled readings) and
+    334 of the collection's line-final words (`CL._end_words()`), and the
+    affix of none.
+
+    So, AFTER the row has won (the row, and so the affix, are exactly main's,
+    and so is the productivity test, which has already read main's stem):
+    among the row's stem forms — plus the `i` residue's on the `_Y_ROWS` —
+    take one whose reading, plus the row's sound (`_ALLOMORPH`), is a reading
+    of the word. Several qualify only through homophones (`bellies`: `belli`,
+    `belly`), so a known word goes first, then the declared stem-form order.
+    On a row that takes the productivity test only a known stem may be taken,
+    so the test still holds of the root returned. A row without a sound, a
+    word with no reading, or no consistent form leaves main's stem.
+
+    COMPARED with stress digits dropped and every vowel without primary
+    stress merged to one symbol: CMUdict varies AH0/IH0/EH0 and secondary
+    stress between a word and its inflection (`abhor`/`abhors`). The readings
+    are the lexicon's `dictionary_readings`, its own plus the CMUdict ones its
+    NEAR/SQUARE/CURE respelling rewrote, so `bare` (B EA1 R, CMUdict
+    B EH1 R) is still seen in `baring` (B EH1 R IH0 NG).
+
+    NOT DONE HERE, on purpose: a word whose right root needs a DIFFERENT
+    affix (`mothers` -> `moth` + `-ers`, not `mother` + `-s`) or no affix at
+    all (`best` -> `be` + `-st`) keeps main's answer; both are affix choices,
+    not root choices.
+    """
+    allo = _ALLOMORPH[sfx_i]
+    if allo is None:
+        return stem
+    heard = {_flat(p) for p in _readings(w)}
+    if not heard:
+        return stem
+    pool = list(cands)
+    if _TABLE[sfx_i][0] in _Y_ROWS:
+        pool += stem_candidates(residue + "i")
+    tested = _row_takes_test(sfx_i) and known
+    ok = []
+    for s, order in pool:
+        if s == w or (tested and s not in known):
+            continue
+        if any(_flat(list(p) + allo(list(p))) in heard for p in _readings(s)):
+            ok.append((0 if s in known else 1, order, s))
+    return min(ok)[2] if ok else stem
+
+
+def _row_takes_test(sfx_i):
+    """-> True when table row `sfx_i` takes the productivity test: on this
+    head, by its affix NAME (`_DERIV_NAMES`), exactly as `_segment` reads it.
+    One place, so the root choice and the strip can never read the test
+    differently."""
+    return _TABLE[sfx_i][1] in _DERIV_NAMES
+
+
+def _flat(phones):
+    return tuple("V" if p[-1:] in ("0", "2") else re.sub(r"\d", "", p)
+                 for p in phones)
+
+
+#: The readings the root choice compares, from the lexicon the English
+#: phonology holds FOR THE READER SCHEME IN FORCE AT THE CALL (`eng._lexicon()`
+#: is one per scheme, and a warm worker serves both): MEASURED over CMUdict,
+#: a `v1` lexicon's readings choose a different root on 6 words (`sires`,
+#: `snared`, `backfired`: v1 has no NEAR/SQUARE/CURE respelling), so binding
+#: the first scheme's lexicon for the process would answer the other scheme
+#: from the wrong one. INJECTABLE like the word list: `_readings_source(fn)`
+#: declares another (`fn(word) -> [phones, ...]`), and
+#: `_readings_source(lambda w: [])` turns the reading test off and restores
+#: main's choice everywhere.
+_READINGS = None
+
+
+def _scheme_readings(word):
+    try:
+        from quality.phonology import eng as _eng
+        return _eng._lexicon().dictionary_readings(word)
+    except Exception:
+        return []
+
+
+def _readings_source(fn=None):
+    global _READINGS
+    if fn is not None:
+        _READINGS = fn
+    return _READINGS or _scheme_readings
+
+
+def _readings(word):
+    return _readings_source()(word)
 
 
 #: The word list the stem-form preference consults, loaded ONCE and lazily.

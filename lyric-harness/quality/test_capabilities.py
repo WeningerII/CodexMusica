@@ -1164,6 +1164,84 @@ def test_the_witness_rows_read_their_corpus_lines():
           and f"corpus/{song}:1 " in str(moved), repr(moved))
 
 
+def test_morphology_root_sounds_like_the_word():
+    """THE ROOT A SUFFIX STRIP LANDS ON SOUNDS LIKE THE WORD (2026-12-11,
+    owner: "Fix it"). On main `segment()` took the first KNOWN WORD among a
+    residue's stem forms, and that root could be a headword that no reading
+    of it plus the row's own sound gives (the `-s` word read as its
+    two-letter neighbour plus /z/; a `-y` plural read as the `-e` word), or a
+    non-word beside the word that does (the `-ed` form's residue without its
+    `e`). MEASURED, the fix moves 2,130 CMUdict roots and no affix. WHOLE DICTIONARY, no draw: for every CMUdict word whose
+    winning row has a sound and where a stem form consistent with the word's
+    reading was REACHABLE (on that row, or on another row of the same affix
+    name, and on a row taking the productivity test only a known one), the
+    root `segment()` returns is consistent. Controls on every word: the
+    affix is main's, and a row with no sound keeps main's root."""
+    print("\n13. MORPHOLOGY: A STRIPPED ROOT SOUNDS LIKE THE WORD, OVER ALL "
+          "OF CMUDICT (2026-12-11)")
+    from quality import morphology as MO
+    from quality.g2p import stem_candidates
+    from quality.phonology import eng as _eng
+    lex = _eng._lexicon()
+    known = MO._known_words()
+    table = MO._TABLE
+
+    def flat(ph):
+        return tuple("V" if p[-1:] in ("0", "2") else re.sub(r"\d", "", p)
+                     for p in ph)
+
+    @functools.lru_cache(maxsize=None)
+    def readings(w):
+        return tuple(tuple(p) for p in lex.dictionary_readings(w))
+
+    def consistent(w, s, allo):
+        heard = {flat(p) for p in readings(w)}
+        return any(flat(list(p) + allo(list(p))) in heard
+                   for p in readings(s))
+
+    population, wrong, affix_moved, unsounded_moved = [], [], [], []
+    for w in sorted(lex.cmu_raw_entries):
+        r0, n0, i0 = MO._segment(w, by_reading=False)
+        r1, n1 = MO.segment(w)
+        if n1 != n0:
+            affix_moved.append((w, n0, n1))
+        if i0 is None:
+            continue
+        allo = MO._ALLOMORPH[i0]
+        if allo is None:
+            if r1 != r0:
+                unsounded_moved.append((w, r0, r1))
+            continue
+        tested = MO._row_takes_test(i0) and bool(known)
+        reachable = any(
+            s != w and (not tested or s in known)
+            and MO._ALLOMORPH[j] is not None
+            and consistent(w, s, MO._ALLOMORPH[j])
+            for j, (sfx, name, *_rest) in enumerate(table)
+            if name == n0 and w.endswith(sfx)
+            and len(w) - len(sfx) >= MO.MIN_ROOT
+            for s, _o in stem_candidates(w[:-len(sfx)]))
+        if not reachable:
+            continue
+        population.append(w)
+        if not consistent(w, r1, allo):
+            wrong.append((w, r1, n1))
+    moved = sum(1 for w in population
+                if MO._segment(w, by_reading=False)[0] != MO.segment(w)[0])
+    check(f"the population is not empty: {len(population)} CMUdict words "
+          f"with a consistent stem reachable ({moved} of them on a root main "
+          f"did not choose)", len(population) > 0 and moved > 0,
+          (len(population), moved))
+    check("every one of them gets a root that sounds like the word "
+          "(a reading of the root plus the row's sound is a reading of the "
+          "word)", not wrong, f"{len(wrong)}: {wrong[:12]}")
+    check("CONTROL: the affix name is main's on every CMUdict word (a root "
+          "choice never moves the row)", not affix_moved,
+          f"{len(affix_moved)}: {affix_moved[:12]}")
+    check("CONTROL: a row with no declared sound keeps main's root",
+          not unsounded_moved, f"{len(unsounded_moved)}: {unsounded_moved[:12]}")
+
+
 if __name__ == "__main__":
     print(f"draw seed {CL.seed()}")
     for fn in (test_orthography, test_delivery, test_stub_resolution,
@@ -1172,7 +1250,8 @@ if __name__ == "__main__":
                test_semantic_witnesses_m313,
                test_sourced_tonal_template,
                test_the_witness_tables_are_not_in_the_engine,
-               test_the_witness_rows_read_their_corpus_lines):
+               test_the_witness_rows_read_their_corpus_lines,
+               test_morphology_root_sounds_like_the_word):
         fn()
     print("=" * 62)
     if FAILURES:
