@@ -167,6 +167,32 @@ class CatalogCountReadings(unittest.TestCase):
                 readers = list(_count_readers(lex, lines, None))
                 self.assertEqual({_reading(reader, text)["stress"] for reader in readers}, fits)
 
+    def test_count_search_exhausts_occurrences_and_draft_combinations(self):
+        # Each word has a short and a long reading. Repeating it allows
+        # either order at their combined length, with no cross-word accent rule.
+        pairs = [w for w, rows in self.variable.items()
+                 if len(rows) == len({min(map(_size, rows)), max(map(_size, rows))})
+                 and not lh._rules_bearing(self.lex, w)]
+        sizes = {min(map(_size, self.variable[w])) for w in pairs}
+        width = max(r["syllables"] for c in self.settings for r in c["lineRequirements"]
+                    if "syllables" in r)
+        words = self.rng.sample(sorted(pairs), len(sizes))
+        lines, requirements, expected = [], [], []
+        for word in words:
+            lengths = sorted(map(_size, self.variable[word]))
+            text = " ".join([word] * width)
+            reader, = self.readers(text, width * max(lengths))
+            self.assertEqual([_size(r["phones"]) for r in reader.pronunciations],
+                             [max(lengths)] * width)
+            lines.append(" ".join([word] * len(lengths)))
+            requirements.append({"line": len(lines), "syllables": sum(lengths)})
+            expected.append((tuple(lengths), tuple(reversed(lengths))))
+        form = {"lineRequirements": requirements}
+        readers = _count_readers(self.lex, lines, {"song_form": form})
+        actual = {tuple(tuple(_size(r["phones"]) for r in reader.pronunciations
+                              if r["line"] == line) for line in lines) for reader in readers}
+        self.assertEqual(actual, set(product(*expected)))
+
     def test_no_guesses_or_override_of_the_writers_reading(self):
         for word in self.rng.sample(sorted(self.variable), len(self.settings)):
             phones = self.rng.choice(self.variable[word])
