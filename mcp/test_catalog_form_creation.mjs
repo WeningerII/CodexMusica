@@ -1,9 +1,12 @@
 // Exercise the same queued MCP session and native Python processes a creation
 // client uses. Only waiting for the operation is in-process.
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gradeObservations } from '../src/song-form-grade.mjs';
+import { CREATION_LIMITS, projectSongFormCreation } from '../src/song-form-creation.mjs';
+import { realizeForm } from '../src/song-forms.mjs';
 import nativeTest from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -15,7 +18,7 @@ import groupRegistry from '../scripts/ci_node_test_groups.js';
 import { formWords } from './form_words_fixture.mjs';
 import { automaticFormCandidates } from './lyric_form.js';
 import { catalogSelection, DRAWABLE } from './lyric_workflow.js';
-import { anyReadingShares, dictionaryReadings, drawLines } from './corpus_lines.mjs';
+import { anyReadingShares, dictionaryReadings, drawBatch, drawLines } from './corpus_lines.mjs';
 import { execFileSync } from 'node:child_process';
 
 // CI runs this file as four processes, one per group named for it in
@@ -3335,39 +3338,124 @@ test(
   'catalog coverage locates unresolved readings in the draft and line-filtered detail',
   { timeout: 180_000 },
   async (t) => {
-    for (const kind of ['syllables', 'stress']) {
-      const host = await sessionHost(t);
-      const { tools } = await host.tools();
-      const fields = (name) => tools.find((tool) => tool.name === name).inputSchema.properties;
-      const tag = `catalog-refusal/${kind}`;
-      const draw = drawLines({
-        tag,
-        n: fields('lyric_screen').words.minItems,
-        wordList: true,
-        letters: true,
-        readable: true,
-      });
-      const candidates = await automaticFormCandidates({ seed_from: draw.seed });
-      const measures = (r) => r[kind] && (kind === 'stress' || !r.stress);
-      const form = candidates.find((c) => c.lineRequirements?.some(measures));
-      assert.ok(form);
-      await host.begin();
-      const sweep = measured(
-        await host.run('lyric_sweep', {
-          ...catalogSelection({ song_form: form }),
-          draw: DRAWABLE,
-          seed_from: draw.seed,
-          count: Math.min(form.lineRequirements.length, fields('lyric_sweep').count.maximum),
-        })
+    const host = await sessionHost(t);
+    const { tools } = await host.tools();
+    const fields = (name) => tools.find((tool) => tool.name === name).inputSchema.properties;
+    const catalog = JSON.parse(await readFile(new URL('../data/song-forms.json', import.meta.url)));
+    const fixed = catalog.flatMap(({ id, patterns }) =>
+      patterns
+        .map(
+          (_, variant) => projectSongFormCreation(realizeForm(catalog, id, { variant })).contract
+        )
+        .filter(Boolean)
+    );
+    const candidates = await automaticFormCandidates({ seed_from: WORDS.seed });
+    const available = new Set(candidates);
+    const n = fields('lyric_screen').words.minItems;
+    const drawOptions = (seed) => ({
+      tag: 'catalog-refusal',
+      seed,
+      n,
+      nonwords: n,
+      wordList: true,
+      letters: true,
+      readable: true,
+    });
+    const population = [];
+    const probe = drawLines(drawOptions(WORDS.seed)).nonwords.join('-');
+    for (const form of [...fixed, ...candidates]) {
+      const length = form.sections.reduce(
+        (sum, s) => sum + (s.lines ?? CREATION_LIMITS.minLines),
+        0
       );
-      const [seed] = sweep.accepted_shown;
-      assert.ok(Number.isInteger(seed), sweep.report);
+      const lines = Array.from({ length }, () => ({ text: probe }));
+      const { checks } = gradeObservations(catalog, form.id, { ...form, lines });
+      for (const check of checks) {
+        if (check.outcome === 'unknown' && check.readingField) population.push({ form, check });
+      }
+    }
+    const groups = Map.groupBy(population, ({ check }) =>
+      JSON.stringify([check.kind, check.readingField])
+    );
+    assert.ok(groups.size);
+    const targets = population.filter(
+      ({ form, check }) =>
+        available.has(form) && check.kind === check.readingField && check.lines?.length === 1
+    );
+    const measures = Map.groupBy(targets, ({ check }) => check.kind);
+    assert.ok(measures.size);
+    const draws = Object.values(
+      drawBatch(
+        Object.fromEntries(
+          [...measures.keys()].map((kind, i) => [kind, drawOptions(WORDS.seed + i)])
+        )
+      )
+    );
+    const samples = [];
+    for (const draw of draws) {
+      for (const group of groups.values()) {
+        const { form, check } = group[draw.seed % group.length];
+        const lines = check.lines ?? form.rhymeGroups.flat().sort((a, b) => a - b);
+        assert.ok(lines.length, JSON.stringify(check));
+        samples.push({ check: { ...check, lines }, pieces: draw.nonwords });
+      }
+    }
+    execFileSync(
+      process.env.LYRIC_PYTHON || 'python3',
+      [
+        '-B',
+        '-c',
+        `
+import json, sys
+from quality.revise import Lexicon, _catalog_refusal
+lex = Lexicon()
+for sample in json.load(sys.stdin):
+    check, pieces = sample["check"], sample["pieces"]
+    locations = sorted(set(check["lines"] + check.get("comparedLines", [])))
+    word = "-".join(pieces)
+    row = _catalog_refusal(lex, [word] * max(locations), check)
+    issues = row["reading_issues"]
+    assert [(i["line"], i["piece"]) for i in issues] == [(n, p) for n in locations for p in pieces], row
+    assert all(i["word"] == word and i["reason"] for i in issues), row
+`,
+      ],
+      { cwd: new URL('../lyric-harness/', import.meta.url), input: JSON.stringify(samples) }
+    );
+    console.log('Catalog reading samples', samples.length, [...groups.keys()]);
+    for (const [index, group] of [...measures.values()].entries()) {
+      const draw = draws[index];
+      await host.begin();
+      let from = draw.seed;
+      let target, sweep;
+      do {
+        target = group[from % group.length];
+        sweep = measured(
+          await host.run('lyric_sweep', {
+            ...catalogSelection({ song_form: target.form }),
+            draw: DRAWABLE,
+            seed_from: from,
+            count: fields('lyric_sweep').count.minimum,
+          })
+        );
+        if (!sweep.accepted_shown.length) {
+          assert.ok(
+            sweep.planner_refusals?.some((r) => r.scope === 'seed'),
+            sweep.report
+          );
+          assert.ok(sweep.window.next_seed_from > from);
+          from = sweep.window.next_seed_from;
+        }
+      } while (!sweep.accepted_shown.length);
+      const seed = sweep.accepted_shown[from % sweep.accepted_shown.length];
+      const {
+        kind,
+        lines: [line],
+      } = target.check;
+      const tag = draw.tag;
       const planned = await host.run('lyric_plan', { seed });
       const { plan } = measured(await host.read(planned.operation_id, 'full'));
       const words = draw.words.map(({ word }) => word);
       measured(await host.run('lyric_screen', { words }));
-      const targets = form.lineRequirements.filter(measures);
-      const { line } = targets[seed % targets.length];
       const source = drawLines({
         tag: `${tag}/draft`,
         seed,

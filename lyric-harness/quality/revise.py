@@ -1326,13 +1326,12 @@ def _catalog_refusal(lex, lines, check):
             row["declaration"] = "catalog_function_readings"
         return row
     row["reason"] = "The catalog check reported no specific cause"
-    count = kind in ("syllables", "syllable-count") or check.get("basis") == "relative sung syllable counts"
-    stress = kind in ("stress", "stresses", "regular-anapestic-line") or (
-        kind == "role" and check.get("expected") in (
-            "stressed-ending", "unstressed-ending", "masculine-ending", "feminine-ending", "alexandrine"))
-    ending = kind in ("rhyme", "rhyme-distinct")
-    if not (count or stress or ending or kind in ("alliterative-long-line", "caesural-rhyme")):
+    field = check.get("readingField")
+    if not field:
         return row
+    count = field == "syllables"
+    stress = field in ("stress", "stresses")
+    ending = field == "rhyme"
     issues = []
     for n in row.get("lines", ()):
         if not 1 <= n <= len(lines):
@@ -1357,7 +1356,7 @@ def _catalog_refusal(lex, lines, check):
                 weak = lh.weak_token(reader, piece, phrase_final=token == len(tokens))
                 masks = {"".join("." if weak or d == "0" else "/" for d in lh._stress_digits(v))
                          for v in reader.pronunciation_variants(piece)}
-                values = sorted({len(m) if count else m.count("/") if kind == "stresses" else m
+                values = sorted({len(m) if count else m.count("/") if field == "stresses" else m
                                  for m in masks})
                 if len(values) < 2:
                     continue
