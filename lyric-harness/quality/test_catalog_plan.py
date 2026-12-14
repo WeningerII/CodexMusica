@@ -308,6 +308,46 @@ class CatalogPlannerTests(unittest.TestCase):
                     rows[-1]["divisionPath"] = rows[-1]["divisionPath"][:-1]
                     self.assertEqual(call("grade-observations", sections=rows)["verdict"], "fail")
 
+    def _drawn_note_limit(self):
+        from quality import catalog_order, corpus_lines
+        settings = catalog_order.order(corpus_lines.seed())
+        scored = [c for c in settings if any("melodyGroup" in s for s in c["sections"])]
+        for seed in range(len(settings)):
+            for contract in scored:
+                try:
+                    plan.make_plan(seed, song_form=contract)
+                except plan.PlanRefused as exc:
+                    if not str(exc).startswith("melody: notes must contain"):
+                        continue
+                    try:
+                        following = plan.make_plan(seed + 1, song_form=contract)
+                    except plan.PlanRefused:
+                        continue
+                    return contract, seed, following, str(exc)
+        self.fail("No drawn note limit followed by a usable seed")
+
+    def test_drawn_section_melody_refuses_only_its_seed(self):
+        contract, seed, _, reason = self._drawn_note_limit()
+        result = plan.sweep([seed, seed + 1], song_form=contract)
+        self.assertEqual(result["accepted"], [seed + 1])
+        refusal, = result["refusals"]
+        self.assertEqual((refusal["scope"], refusal["seeds"], refusal["reason"]),
+                         ("seed", [seed], reason))
+
+    def test_stated_melody_note_limit_refuses_the_request(self):
+        from quality import catalog_order
+        _, seed, following, reason = self._drawn_note_limit()
+        phrase = next(s["section_melody"] for s in following["sections"]
+                      if "section_melody" in s)
+        phrase["notes"].clear()
+        # A whole-section score precludes declaring a repeating line melody.
+        contract = next(c for c in catalog_order.order(seed)
+                        if not any("melodyGroup" in s for s in c["sections"]))
+        result = plan.sweep([seed, seed + 1], song_form=contract, melody=phrase)
+        refusal, = result["refusals"]
+        self.assertEqual((refusal["scope"], refusal["seeds"], refusal["reason"]),
+                         ("request", [seed, seed + 1], reason))
+
     def test_whole_section_scores_survive_fill_and_observe_actual_events(self):
         from quality.catalog_grading import _sections
         from quality.melody import validate_melody
