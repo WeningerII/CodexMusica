@@ -1579,7 +1579,11 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
     })
   );
   assert.equal(left.tool_error, true);
-  assert.match(left.note, /Stop and ask the person/);
+  if (left.outcome.by === 'person') assert.match(left.note, /Stop and ask the person/);
+  else {
+    assert.match(left.note, /Follow outcome.call for lyric_sweep/);
+    assert.doesNotMatch(left.note, /Stop and ask/);
+  }
   assert.deepEqual(left.outcome, {
     kind: 'decision',
     by: 'person',
