@@ -172,21 +172,35 @@ const opened = (v) => {
 };
 const comparable = (x) =>
   JSON.stringify(x, (k, v) => (SET_ASIDE.has(k) ? undefined : opened(v)), 2);
-// The memo lines of a raw call's report (a result's text is its verdict as
-// JSON, whose `report` holds the lines).
-const reportOf = (text) => {
-  try {
-    const v = JSON.parse(text);
-    return typeof v?.report === 'string' ? v.report : '';
-  } catch {
-    return String(text);
-  }
-};
+// The memo lines a raw call printed: every line of every text the result
+// holds, the text of a JSON block's fields included (the report is one).
+const textsOf = (v) =>
+  typeof v === 'string'
+    ? [v, ...textsOf(opened(v) === v ? null : opened(v).json_text)]
+    : v && typeof v === 'object'
+      ? Object.values(v).flatMap(textsOf)
+      : [];
 const memoLines = (outputs) =>
   outputs
-    .flatMap((o) => o.content || [])
-    .flatMap((text) => reportOf(text).split('\n'))
-    .filter((l) => /\bMEMO\b/.test(l));
+    .flatMap((o) => (o.content || []).flatMap(textsOf))
+    .flatMap((text) => text.split('\n'))
+    .filter((l) => /\bMEMO\b/.test(l) && !/^\s*[[{]/.test(l));
+// What a result holds, in brief, for a failure message.
+const shapeOf = (outputs) =>
+  outputs
+    .map(
+      (o) =>
+        `${o.step}: ` +
+        (o.content || [])
+          .map((t) => {
+            const j = opened(t);
+            return j === t
+              ? JSON.stringify(String(t).slice(0, 300))
+              : `JSON keys ${Object.keys(j.json_text || {}).join(',')}; exit ${j.json_text?.exit_code}; status ${j.json_text?.status}`;
+          })
+          .join(' | ')
+    )
+    .join('\n');
 
 test(`no song's output depends on the songs before it (run seed ${RUN_SEED})`, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'song-no-leak-'));
@@ -250,7 +264,10 @@ test(`no song's output depends on the songs before it (run seed ${RUN_SEED})`, a
   console.log(
     `witness memo lines, clean:\n${cleanMemo.join('\n')}\nafter earlier songs:\n${afterMemo.join('\n')}`
   );
-  assert.ok(cleanMemo.length > 0, 'the raw revision prints its memo lines');
+  assert.ok(
+    cleanMemo.length > 0,
+    `the raw revision prints its memo lines; the witness returned:\n${shapeOf(clean.witness)}`
+  );
   assert.notDeepEqual(
     afterMemo,
     cleanMemo,
