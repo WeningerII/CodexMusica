@@ -1539,11 +1539,7 @@ test('a retired id is followed to its successor, or the workflow is opened again
   assert.equal(receiptOf(successor).operation_id, child.operation_id);
 });
 
-// Stage 3: a sweep that leaves a thing out waits on the person, with the rows
-// it leaves out as data; one that gives a field a value and a draw is the
-// writer's to settle. A new song's form is a catalog form (#902): a sweep
-// that sends the legacy `form` is the writer's to send again without it.
-// Each outcome, followed with what it lists, is admitted.
+// A named form can proceed without a decision. Explicit conflicts still stop it.
 test('a new-song sweep refused for its statements is a decision, with the rows or fields as data', async (t) => {
   const sessions = new WorkflowSessions({ store: storeFor(t).store });
   const client = await sessionClient(t, sessions);
@@ -1552,24 +1548,22 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
     return send(client, 'get_operation', { operation_id: receipt.operation_id });
   };
   const opened = await send(client, 'begin_lyrics', {});
-  // A catalog form named, picked by seed, and the rest left out. It states
-  // the form and the sections; every other row is listed.
   const left = await settled(
     await send(client, 'lyric_sweep', {
       session_id: opened.session_id,
       seed_from: 0,
       count: 1,
       catalog_form: CATALOG_IDS[3 % CATALOG_IDS.length],
+      lines: 9,
+      draw: ['lines'],
     })
   );
   assert.equal(left.tool_error, true);
   assert.deepEqual(left.outcome, {
     kind: 'decision',
-    by: 'person',
+    by: 'writer',
     call: { tool: 'lyric_sweep', args: {} },
-    missing: STATEABLE.filter((r) => r.field !== 'form' && r.field !== 'functions').map(
-      ({ thing, field, draw }) => ({ thing, field, draw })
-    ),
+    conflict: ['lines'],
   });
   // The legacy `form`, with every other row stated: refused before it runs.
   const legacyArgs = { ...stated({ seed_from: 0, count: 1 }), form: FORM_ROWS[0].form };

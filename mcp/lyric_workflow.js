@@ -9,8 +9,8 @@ import { refusedByRemedy } from './coverage_advice.js';
 // DEFAULT_FORM): `open` requires no section function and no return.
 export const DEFAULT_FORM = 'open';
 
-// STATE IT OR SAY DRAW (writer plan, stage 3). A new song's lyric_sweep states
-// each of these things: a value in its field, a sweep `want` on one of its
+// A new song's lyric_sweep can state each of these things. An omitted
+// choice follows the catalog setting or is drawn. Each statement is a value in its field, a sweep `want` on one of its
 // `wants` names (a name ending `.*` stands for that name with any section
 // function), or, where `draw` is true, its field named in `draw`. A form is
 // named with `catalog_form`, or the sweep chooses one when both form fields
@@ -554,7 +554,10 @@ export function statementsOf(args, wantKey = 'want') {
 export const isAutomaticForm = (args) => args.form === undefined && args.catalog_form === undefined;
 
 export function automaticSweepArgs(args) {
-  if (!isAutomaticForm(args)) return args;
+  // A named form supplies its sections. The projected contract settles any
+  // fixed length in the planner (planStatements), leaving only open choices
+  // to the seed. Never manufacture a lines argument the plan must repeat.
+  if (args.form !== undefined) return args;
   const { missing } = statementsOf(args);
   return {
     ...args,
@@ -575,7 +578,6 @@ export const noneKeptDeclared = (args, wantKey = 'want') =>
         : list(args?.draw).includes('lines') && 'draw',
     ])
   );
-const rowName = (r) => (r.thing === r.field ? r.field : `${r.thing} (${r.field})`);
 const wantLabel = (k) => (k.endsWith('.*') ? `${k.slice(0, -1)}F` : k);
 // -> what a STATEABLE field's own description says a new-song session's
 // lyric_sweep needs of it, read from its row.
@@ -586,27 +588,14 @@ export const sweepNeeds = (field) => {
     ...(r.wants.length ? [`a \`want\` on ${joined(r.wants.map(wantLabel), 'or')}`] : []),
     ...(r.draw ? [`\`${r.field}\` in \`draw\``] : []),
   ];
-  return `A new-song session's lyric_sweep needs ${ways.length < 2 ? ways[0] : `one of these: ${ways.join('; ')}`}.`;
+  return `A new-song sweep uses the catalog setting or draws an omitted choice. To specify it, send ${ways.length < 2 ? ways[0] : `one of these: ${ways.join('; ')}`}.`;
 };
-const NOT_YET_TEXT = joined(NOT_STATEABLE_YET.map((r) => `${r.thing} (${r.what})`));
-const named = STATEABLE.filter((r) => !r.draw).map((r) => r.field);
-const STATEMENT_RULE =
-  `a new song's lyric_sweep states each of ${joined(STATEABLE.map(rowName))}: a value, or the field named in \`draw\` ` +
-  `(${joined(named)} is named with \`catalog_form\`, or the sweep chooses one when \`form\` and \`catalog_form\` are both left out). ` +
-  `A \`want\` on ${joined(
-    STATEABLE.filter((r) => r.wants.length).map(
-      (r) => `${joined(r.wants.map(wantLabel), 'or')} states ${r.thing}`
-    )
-  )}.`;
 // -> the refusal of a value and a draw for the same field, or null.
-export function statementConflict(fields, code = 'CREATION_STATEMENT') {
+export function statementConflict(fields, code) {
   if (!fields.length) return null;
-  return `${code}: ${joined(fields)} ${fields.length === 1 ? 'has a value and is' : 'each have a value and are'} also named in \`draw\`; send one of the two${fields.length === 1 ? '' : ' for each'}. Nothing ran.`;
+  const prefix = code ? `${code}: ` : 'CREATION_STATEMENT: ';
+  return `${prefix}${joined(fields)} ${fields.length === 1 ? 'has a value and is' : 'each have a value and are'} also named in \`draw\`; send one of the two${fields.length === 1 ? '' : ' for each'}. Nothing ran.`;
 }
-// What is left out is the person's to choose: the writer asks them, and a
-// draw is a choice the person makes too.
-export const ASK_PERSON =
-  'Ask the person for each one they have not said; a draw is theirs to choose too. Do not choose for them.';
 // ONE FORM MECHANISM (#902). A new song's form is a catalog form: named in
 // catalog_form, or chosen by the sweep when both form fields are left out
 // (isAutomaticForm). The native `form` stays for raw, low-level callers and
@@ -615,20 +604,13 @@ export const ASK_PERSON =
 export const CREATION_FORM =
   "CREATION_FORM: a new song's form is a catalog form. Name it with catalog_form, or leave out form and catalog_form and the sweep chooses an executable catalog setting. `form` remains for raw, low-level callers and for songs planned before. Nothing ran.";
 const withoutForm = ({ form: _legacy, ...rest }) => rest;
-// -> a new-song sweep's refusal, or null: a legacy `form` first, then what
-// it does not state.
+// A new-song sweep rejects legacy forms and contradictory statements.
+// The catalog resolver still checks the named setting and the planner
+// tests supplied coordinates and wants against it.
 export const sweepRefusal = (args) =>
   args?.form !== undefined ? CREATION_FORM : statementRefusal(args);
-// -> a new-song sweep's refusal for what it does not state, or null.
 export function statementRefusal(args) {
-  const { missing, conflict } = statementsOf(args);
-  if (conflict.length) return statementConflict(conflict);
-  if (isAutomaticForm(args) || !missing.length) return null;
-  return (
-    `CREATION_STATEMENT: ${STATEMENT_RULE} This call leaves out ${joined(missing.map(rowName))}. Nothing ran.` +
-    ` ${ASK_PERSON}` +
-    ` Cannot be stated yet, so tell the person: ${NOT_YET_TEXT}.`
-  );
+  return statementConflict(statementsOf(args).conflict);
 }
 // What each thing is in a plan, read from the plan's own fields. A list a
 // song can lengthen is given each name once, in the order the plan first
@@ -865,9 +847,7 @@ export function creationRefusal(task, name, args, lyric = null) {
     return `CREATION_PLAN: ${name}${args?.seed != null || heldSeed(lyric) != null ? ' with a seed' : ''} is for a new song, and a new song needs begin_lyrics phase 'create'. This session is phase 'edit', for lyrics the user supplied: structure them with lyric_recover, grade them with lyric_check, and revise them with lyric_revise without a seed.`;
   const w = workflowFor(task);
   if (!w || !name.startsWith('lyric_')) return null;
-  // STATE IT OR SAY DRAW (stage 3): every new-song sweep states each
-  // STATEABLE thing, and none twice; its form is a catalog form (#902).
-  // Refused before dispatch: nothing runs.
+  // Refuse legacy forms and value/draw conflicts before dispatch.
   if (name === 'lyric_sweep') return sweepRefusal(args);
   // THE WORD-CHECK FOLLOWS THE PLAN (writer plan, stage 3; the owner's ruling
   // of 15 Nov 2026). It was forced before the plan, where no rhyming line was
@@ -1240,7 +1220,7 @@ export function noneKeptMeaning(v, declared = {}, row = null) {
     .join('; ');
   const advice = [];
   // A length the person drew is theirs: the writer asks, it does not
-  // replace the draw (ASK_PERSON).
+  // replace the draw.
   if (declared.lines === 'draw')
     advice.push(
       'ask the person whether to state a length in `lines` (in place of `lines` in `draw`) or keep it drawn and loosen the cap (a drawn length is drawn long, so a length cap rarely holds)'
@@ -1275,6 +1255,7 @@ export function recordCreation(task, name, args, verdict, isError = false) {
   if (name === 'lyric_sweep') {
     if (isAutomaticForm(args) && verdict.catalog_selection)
       args = { ...automaticSweepArgs(args), ...verdict.catalog_selection };
+    else if (hasValue(args, 'catalog_form')) args = automaticSweepArgs(args);
     const request = sweepRequest(args);
     if (verdict.sweep_outcome === 'planner refused every seed' && Number.isInteger(verdict.swept))
       w.refused_sweep = {
@@ -1502,7 +1483,7 @@ export function nextCreationCall(task, carried, name, args = null) {
     // same sweep without it, with whatever else that sweep must still fix.
     const legacy = args.form !== undefined;
     const rest = legacy ? withoutForm(args) : args;
-    const { missing, conflict } = statementsOf(rest);
+    const { missing, conflict } = statementsOf(automaticSweepArgs(rest));
     const without = legacy ? { without: ['form'] } : {};
     if (conflict.length)
       return { tool: 'lyric_sweep', args: {}, missing: [], conflict, ...without };

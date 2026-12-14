@@ -1,10 +1,7 @@
-// STATE IT OR SAY DRAW (writer plan, stage 3, boxes 3-5). A new-song session
-// refuses to plan until the sweep has stated form, length, sections, rhyme and
-// time, each as a value (or a `want` on it) or, for all but form, the word
-// "draw". The refusal lists what is missing and suggests no value. The plan
-// result says how each thing was stated and what the plan holds for it.
+// A sweep may leave coordinates to the catalog setting and the seed.
+// The plan reports each value and how the sweep stated it.
 //
-// Every value here comes from a table or a seed: forms from the planner's
+// Most values here comes from a table or a seed: forms from the planner's
 // PLAN_FORMS, lengths from the form's fillable counts, rosters from the
 // planner's roster holding what the form requires, relations from the
 // eligible types, and want names from the STATEABLE rows. The last tests run
@@ -29,7 +26,7 @@ import {
   SWEEP_COORDINATES,
   CATALOG_FIELDS,
   catalogSelection,
-  ASK_PERSON,
+  automaticSweepArgs,
   CREATION_FORM,
   creationRefusal,
   nextCreationCall,
@@ -156,11 +153,8 @@ const catalogNamed = ({ form, ...args }, seed) =>
 const CREATION_FORM_NEXT =
   " NEXT: lyric_sweep with this call's other arguments and no `form`; " +
   "the plan repeats the sweep's form, lines, functions, melody and `want`.";
-const rowName = (r) => (r.thing === r.field ? r.field : `${r.thing} (${r.field})`);
-const listed = (xs) =>
-  xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 // ── The gate, for every subset of the table ─────────────────────────────────
-test('a new-song sweep names exactly what it leaves out, for every subset of STATEABLE, and its NEXT is admitted', () => {
+test('a new-song sweep admits every subset of STATEABLE and fills only omitted draws', () => {
   const subsets = 2 ** STATEABLE.length;
   // Four rows (form, length, sections, time) since 2026-12-07: ~~rhyme~~ is
   // no longer stated (owner's ruling, "Remove the setting").
@@ -184,49 +178,16 @@ test('a new-song sweep names exactly what it leaves out, for every subset of STA
       // The same statements with the form named as a catalog form, which
       // states the sections too.
       const args = catalogNamed(legacy, seed);
-      const missing = STATEABLE.filter(
-        (row, i) =>
-          !(mask & (1 << i)) && !(args.catalog_form !== undefined && row.field === 'functions')
+      assert.equal(creationRefusal(task, 'lyric_sweep', structuredClone(args)), null);
+      const effective = automaticSweepArgs(args);
+      const draw = DRAWABLE.filter(
+        (field) =>
+          args.draw?.includes(field) ||
+          (!given.some((row) => row.field === field) &&
+            !(args.catalog_form && field === 'functions'))
       );
-      const refusal = creationRefusal(task, 'lyric_sweep', structuredClone(args));
-      const where = `mask ${mask} seed ${seed} ${JSON.stringify(args)}`;
-      if (args.catalog_form === undefined || !missing.length) {
-        assert.equal(refusal, null, where);
-        continue;
-      }
-      assert.match(refusal, /^CREATION_STATEMENT: /, where);
-      // Exactly the missing rows, in table order.
-      assert.ok(
-        refusal.includes(` leaves out ${listed(missing.map(rowName))}. Nothing ran.`),
-        `${where}: ${refusal}`
-      );
-      // It ends with what cannot be stated yet.
-      const tail = refusal.slice(refusal.lastIndexOf('Cannot be stated yet'));
-      for (const r of NOT_STATEABLE_YET) assert.ok(tail.includes(`${r.thing} (${r.what})`), tail);
-      assert.ok(tail.endsWith('.'), tail);
-      // It suggests no value: outside the form rows, no number, and no
-      // roster function, relation type or form name.
-      const rest = refusal;
-      assert.doesNotMatch(rest, /\d/, rest);
-      for (const word of [...P.roster, ...P.types, ...P.forms])
-        assert.ok(!rest.includes(` ${word} `) && !rest.includes(` ${word},`), `${word}: ${rest}`);
-      // NEXT names the sweep and the fields it leaves out; followed, it is admitted.
-      const text = withNextCall(refusal, task, null, 'lyric_sweep', args);
-      const m = /NEXT: lyric_sweep stating (.*?), (?:each )?as /.exec(text);
-      assert.ok(m, text);
-      assert.equal(m[1], listed(missing.map((r) => r.field)), text);
-      const next = sweepStating(missing, seed + 1);
-      const followed = {
-        ...args,
-        ...next,
-        draw: [...(args.draw || []), ...(next.draw || [])],
-        want: [...(args.want || []), ...(next.want || [])],
-      };
-      assert.equal(
-        creationRefusal(fresh(), 'lyric_sweep', followed),
-        null,
-        JSON.stringify(followed)
-      );
+      assert.deepEqual(effective, { ...args, draw });
+      assert.deepEqual(automaticSweepArgs(effective), effective);
     }
 });
 
@@ -270,33 +231,19 @@ test('a value and a draw for one field are refused on the sweep and the plan, an
   );
 });
 
-test('a second sweep refused for what it leaves out names that sweep again, not the earlier plan', () => {
+test('a second sweep refused for a conflict names that sweep again, not the earlier plan', () => {
   const task = fresh();
   recordCreation(task, 'lyric_sweep', stated({ seed_from: 0, count: 1 }), {
     exit_code: 0,
     accepted_shown: [0],
   });
   // A named form is a catalog form, which states the sections too (#902).
-  const second = { seed_from: 1, count: 1, catalog_form: catalogForm(1) };
-  const refusal = creationRefusal(task, 'lyric_sweep', structuredClone(second));
-  assert.match(refusal, /^CREATION_STATEMENT: /);
-  // The rule says how a new song gets its form: named with `catalog_form`, or
-  // chosen by the sweep (#902). It once said there was no draw over forms.
-  assert.match(
-    refusal,
-    /form is named with `catalog_form`, or the sweep chooses one when `form` and `catalog_form` are both left out/
-  );
-  assert.doesNotMatch(refusal, /no draw over forms/);
+  const second = { catalog_form: catalogForm(1), lines: 9, draw: ['lines'] };
+  assert.equal(creationRefusal(task, 'lyric_sweep', second), statementConflict(['lines']));
   const next = nextCreationCall(task, null, 'lyric_sweep', second);
   assert.equal(next.tool, 'lyric_sweep');
-  assert.deepEqual(
-    next.missing.map((r) => r.field),
-    DRAWABLE.filter((f) => f !== 'functions')
-  );
-  assert.match(
-    withNextCall(refusal, task, null, 'lyric_sweep', second),
-    / NEXT: lyric_sweep stating /
-  );
+  assert.deepEqual(next.conflict, ['lines']);
+  assert.deepEqual(next.missing, []);
   // Without the refused call's arguments, the earlier sweep's plan.
   assert.equal(nextCreationCall(task, null, 'lyric_plan').tool, 'lyric_plan');
 });
@@ -1181,8 +1128,6 @@ test(
 );
 
 // ── Every surface, through the real gate ─────────────────────────────────────
-// A named form is a catalog form (#902), which states the sections too; a
-// sweep that names one and leaves the rest out is refused for the rest.
 // EXECUTABLE is picked by property: the first of the automatic draw's
 // settings, in a fixed order, whose every section has a line count and whose
 // window (seed 3) the raw engine accepts with its length drawn and with it
@@ -1218,17 +1163,11 @@ async function executableSetting() {
   }
   assert.fail('no fixed-length setting of the automatic draw plans seed 3');
 }
-const missingArgs = async () => ({
-  seed_from: 3,
-  count: 1,
-  ...(await executableSetting()).selection,
-});
+const nonet = { seed_from: 0, count: 12, catalog_form: 'nonet' };
 const completeArgs = stated({ seed_from: 3, count: 1 });
-// What a catalog form leaves to state: the drawable rows but the sections.
-const CATALOG_LEAVES = STATEABLE.filter((row) => row.draw && row.field !== 'functions');
 
 test(
-  'the SDK client refuses an unstated sweep before dispatch, and plans and records a stated one',
+  'the SDK client refuses a named form with conflicting statements before dispatch, and plans and records a stated one',
   { timeout: 240_000 },
   async () => {
     const server = buildServer({ task: { domain: 'lyrics' } });
@@ -1237,26 +1176,28 @@ test(
     let dispatched = 0;
     const realCall = Client.prototype.callTool;
     const c = await connectConnector({ task: 'lyrics', transport: b });
-    // Found before counting: finding it runs the raw engine.
-    const missing = await missingArgs();
     try {
       Client.prototype.callTool = function (...xs) {
         dispatched++;
         return realCall.apply(this, xs);
       };
-      await assert.rejects(c.call('lyric_sweep', missing), (e) => {
+      await assert.rejects(c.call('lyric_sweep', { ...nonet, lines: 9, draw: ['lines'] }), (e) => {
         assert.equal(e.beforeDispatch, true);
-        assert.match(e.message, /^CREATION_STATEMENT: .* NEXT: lyric_sweep stating /s);
-        assert.ok(e.message.includes(ASK_PERSON), 'the refusal says to ask the person');
+        assert.match(e.message, /^CREATION_STATEMENT: .* NEXT: lyric_sweep with lines as a value/s);
         return true;
       });
       assert.equal(dispatched, 0, 'nothing was dispatched');
+      const mismatch = await c.call('lyric_sweep', { ...nonet, seed_from: 5, count: 1, lines: 8 });
+      const refused = JSON.parse(mismatch.content[0].text);
+      assert.equal(refused.exit_code, 2, refused.report);
+      assert.match(refused.report, /lines|length/i);
+      assert.equal(c.snapshot().task.workflow.sweeps.length, 0);
       // Both form fields left out: the sweep chooses a catalog setting, which
       // states the form and the sections; a length it fixes is a value. The
       // native statement of the same sweep is on the raw engine above ("the
       // plan result's statements hold the plan's own values").
       const swept = await c.call('lyric_sweep', completeArgs);
-      assert.equal(dispatched, 1);
+      assert.equal(dispatched, 2);
       const seed = JSON.parse(swept.content[0].text).accepted_shown[0];
       const planned = await c.call('lyric_plan', { seed });
       const v = JSON.parse(planned.content[1].text);
@@ -1393,7 +1334,7 @@ for (const [surfaceName, build] of [
   ['/mcp/chatgpt', (sessions) => buildWorkflowServer({ domain: 'lyrics', sessions })],
 ])
   test(
-    `${surfaceName}: an unstated sweep is the person's decision with the rows as data; a stated one plans, records and shows its statements`,
+    `${surfaceName}: a named nonet plans nine lines and draws time without a decision`,
     { timeout: 300_000 },
     async (t) => {
       const directory = mkdtempSync(join(tmpdir(), 'statements-'));
@@ -1421,33 +1362,16 @@ for (const [surfaceName, build] of [
         ).structuredContent;
       };
       const open = await send('begin_lyrics', {});
-      const missing = await missingArgs();
-      const refused = await send('lyric_sweep', { session_id: open.session_id, ...missing });
-      assert.equal(refused.tool_error, true);
-      assert.match(refused.tool_result.content[0].text, /^CREATION_STATEMENT: /);
-      assert.ok(
-        refused.tool_result.content[0].text.includes(ASK_PERSON),
-        'the refusal says to ask the person'
-      );
-      assert.deepEqual(refused.outcome, {
-        kind: 'decision',
-        by: 'person',
-        call: { tool: 'lyric_sweep', args: {} },
-        missing: CATALOG_LEAVES.map(({ thing, field, draw }) => ({
-          thing,
-          field,
-          draw,
-        })),
-      });
-      // Nothing ran: the session holds no sweep.
-      const held = sessions.record(refused.session_id, 'lyrics').session.native.task;
-      assert.equal(held.workflow?.sweeps?.length ?? 0, 0);
-      // The outcome followed, with the rows it lists stated: admitted.
-      const followed = stated({ ...missing, ...refused.outcome.call.args });
-      const swept = await send('lyric_sweep', { session_id: refused.session_id, ...followed });
+      const swept = await send('lyric_sweep', { session_id: open.session_id, ...nonet });
+      const sweep = verdictOf(swept.tool_result);
+      assert.equal(sweep.outcome.kind, 'next_call', sweep.report);
+      assert.equal(sweep.outcome.call.tool, 'lyric_plan');
       assert.notEqual(swept.tool_error, true, JSON.stringify(swept).slice(0, 600));
-      const seed = verdictOf(swept.tool_result).accepted_shown[0];
-      const planned = await send('lyric_plan', { session_id: swept.session_id, seed });
+      assert.ok(sweep.accepted_shown.includes(sweep.outcome.call.args.seed));
+      const planned = await send('lyric_plan', {
+        session_id: swept.session_id,
+        ...sweep.outcome.call.args,
+      });
       assert.notEqual(planned.tool_error, true, JSON.stringify(planned).slice(0, 600));
       const short = verdictOf(planned.tool_result);
       assert.equal(Object.hasOwn(short, 'plan'), false, 'the short view');
@@ -1460,19 +1384,15 @@ for (const [surfaceName, build] of [
           ['form', 'lines', 'functions'].includes(r.field) ? 'value' : 'draw',
         ])
       );
+      assert.equal(short.statements.rows.find((x) => x.field === 'lines').value, 9);
+      assert.equal(short.statements.rows.find((x) => x.field === 'form').value, 'nonet');
       const kept = sessions.record(planned.session_id, 'lyrics').session.native.task;
       assert.equal(kept.workflow.plan.sha256, short.plan_sha256, 'the plan is recorded');
     }
   );
 
-// THE PERSON CHOOSES. On the website chat an unstated sweep is refused with
-// what it leaves out and the instruction to ask the person; the model reads
-// the same rule in its own system prompt. A model that asks ends the turn
-// with nothing run or recorded. The person's answer, sent as said, reaches
-// the sweep and the plan unchanged, and nothing the person did not say is
-// filled in.
 test(
-  'the website chat: an unstated sweep is refused, the model asks the person and nothing runs; their stated choices reach the sweep and the plan',
+  'the website chat preserves explicit named form choices through sweep and plan',
   { timeout: 300_000 },
   async () => {
     const server = buildServer({ task: { domain: 'lyrics' }, kitchen: true });
@@ -1526,34 +1446,14 @@ test(
         },
       });
     try {
-      // Turn 1: the person states only the form. The model sweeps with it, is
-      // refused for the rest, and asks the person.
-      const missing = await missingArgs();
-      script = [
-        () => [fc('lyric_sweep', missing)],
-        () => [{ text: 'Which form, length, sections and time do you want?' }],
-        () => [{ text: 'unused' }],
-      ];
-      const asked = await turn(fresh(), 'A new song with the form specified.');
-      assert.equal(step, 2, 'the turn ended on the question');
-      assert.match(seen[0].error, /^CREATION_STATEMENT: .* NEXT: lyric_sweep stating /s);
-      assert.ok(seen[0].error.includes(ASK_PERSON), seen[0].error);
-      assert.match(prompts[0], /sweep selects a compatible catalog setting/);
-      assert.deepEqual(dispatched, [], 'nothing ran');
-      assert.deepEqual(asked.task.workflow?.sweeps ?? [], [], 'no sweep is recorded');
-      assert.equal(asked.task.workflow?.plan ?? null, null, 'no plan');
-      // Turn 2: the person answers. The model sends their choices as said.
-      dispatched = [];
-      seen = [];
-      prompts = [];
-      step = 0;
       script = [
         () => [fc('lyric_sweep', { seed_from: 3, count: 1, ...choices })],
         (got) => [fc('lyric_plan', { seed: got.at(-1).accepted_shown[0], ...selection, lines })],
         () => [{ text: 'done' }],
       ];
       const said = `That form, ${lines} lines, and draw the rest.`;
-      const out = await turn(asked.task, said);
+      const out = await turn(fresh(), said);
+      assert.match(prompts[0], /sweep selects a compatible catalog setting/);
       assert.deepEqual(
         dispatched.map(([n]) => n),
         ['lyric_sweep', 'lyric_plan']

@@ -249,15 +249,17 @@ row({
 // A named form is a catalog form (#902), which states the sections too.
 row({
   code: 'CREATION_STATEMENT',
-  where: 'lyric_workflow.js: a new-song sweep that leaves a thing out',
+  where: 'lyric_workflow.js: a named form with a conflicting draw',
   shape: 'receipt',
-  phrases: ['NEXT: lyric_sweep stating', 'in `draw`'],
+  phrases: ['NEXT: lyric_sweep with lines as a value', 'in `draw`'],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
       seed_from: 0,
       count: 1,
       catalog_form: catalogForm,
+      lines: 9,
+      draw: ['lines'],
     }),
 });
 // #902: a new song's form is a catalog form; the legacy `form` is refused.
@@ -1300,10 +1302,10 @@ test('every coded refusal in the source has a row, and the gate has 19 texts', (
       .match(/[`'"]CREATION_[A-Z]+: [^`'"$]*/g)
       .map((s) => s.slice(1));
   const gate = literals('./lyric_workflow.js');
-  // REPINNED 2026-11-29: ~~18~~ 19. The new text is planChangedResult's, the
-  // result a host returns when a revise built another plan than the one on
-  // record; its two rows are above.
+  // #11 removes the missing-coordinate refusal. Both named and automatic
+  // value/draw conflicts still run through the shared statementConflict.
   assert.equal(gate.length, 19, gate.join('\n'));
+  assert.equal(rowsFor('CREATION_STATEMENT'), 2);
   const client = literals('./client.js');
   assert.equal(client.length, 2, client.join('\n'));
   for (const prefix of [...gate, ...client]) {
