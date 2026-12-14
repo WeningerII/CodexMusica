@@ -207,7 +207,7 @@ async function sessionsWith(t, outcome) {
 const FINAL = { exit_code: 0, certified: true, findings_measured: true };
 
 test('a song is deleted the moment its exit 0 result is delivered, and only then', async (t) => {
-  const { sessions, dir, forgot, touched, log } = await sessionsWith(t, () => FINAL);
+  const { sessions, dir, now, forgot, touched, log } = await sessionsWith(t, () => FINAL);
   const opened = sessions.open('lyrics', { phase: 'edit' });
   const q = sessions.submit(opened.session_id, 'lyrics', 'lyric_check', { lines: draft(5) });
   await sessions.wait(q.operation_id);
@@ -228,10 +228,24 @@ test('a song is deleted the moment its exit 0 result is delivered, and only then
   assert.equal(delivered.status, 'completed');
   assert.ok(delivered.tool_result, 'the result is delivered');
   assert.equal(delivered.session_id, undefined, 'no session continues a finished song');
-  assert.equal(delivered.retention_ms, 0);
   assert.match(delivered.note, /exit 0, certified/);
   assert.deepEqual(files(), [], 'every receipt of the song is deleted');
   assert.deepEqual(forgot, [scope], 'everything the song stored elsewhere is deleted');
+  // Nothing continues the song: its session is refused, and so is a call
+  // that names the final operation.
+  assert.throws(() => sessions.status(opened.session_id, 'lyrics'), /SESSION_FINISHED/);
+  assert.throws(
+    () => sessions.submit(q.operation_id, 'lyrics', 'lyric_check', { lines: draft(5) }),
+    /SESSION_FINISHED/
+  );
+  // Only the final result itself stays readable by its own id, in memory, for
+  // its findings (detail) and a lost delivery; then it is gone too.
+  const again = sessions.status(q.operation_id, 'lyrics', { deliver: true });
+  assert.deepEqual(again.tool_result, delivered.tool_result);
+  assert.equal(again.session_id, undefined);
+  assert.ok(sessions.status(q.operation_id, 'lyrics', { detail: 'full' }).tool_result);
+  assert.ok(delivered.retention_ms > 0 && delivered.retention_ms < SONG_IDLE_MS);
+  now.t += delivered.retention_ms + 1;
   for (const id of [opened.session_id, q.operation_id])
     assert.throws(() => sessions.status(id, 'lyrics'), /SESSION_FINISHED/);
   // The one line kept names the tool and its exit code, nothing of the song.

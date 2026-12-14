@@ -62,6 +62,11 @@ export const SESSION_IDLE_MS = SONG_IDLE_MS;
 // exit code, for an hour, so a later read says the song finished instead of
 // "never issued". Keyed by a digest of the id, in memory only.
 const FINISHED_KEPT_MS = SONG_IDLE_MS;
+// How long a finished song's own final result stays readable, in memory, by
+// its own operation id: long enough to read its findings and coverage with
+// get_operation `detail` (and to read it again if the delivery was lost). It
+// is never a session: nothing continues from it, and no engine path reads it.
+const RESULT_KEPT_MS = 10 * 60 * 1000;
 const FINISHED_CAP = 4096;
 
 // How often a pending operation is read again, and so how often a call the
@@ -679,6 +684,8 @@ export class WorkflowSessions {
     this.log = log;
     // id digest -> { tool, exit_code, at }: songs finished and deleted.
     this.finished = new Map();
+    // operation id digest -> a finished song's final result, for its own reads.
+    this.results = new Map();
     this.store = store;
     this.legacyStore = legacyStore;
     this.build = build;
@@ -1270,6 +1277,20 @@ export class WorkflowSessions {
       };
       return { ...retired, outcome: receiptOutcome(retired, null, domain) };
     }
+    const kept = !found && (domain == null || domain === 'lyrics') ? this.keptResult(id) : null;
+    if (kept) {
+      if (detail !== undefined || lines?.length)
+        checkDetail(
+          { state: 'completed', intent: { action: { tool: kept.tool } } },
+          kept.result,
+          detail,
+          lines
+        );
+      return {
+        ...kept.read,
+        tool_result: publicToolResult(kept.result, kept.task, { tool: kept.tool, detail, lines }),
+      };
+    }
     const { record, session } = this.record(id, domain);
     const result = record.response?.body?.result;
     if (detail !== undefined || lines?.length) checkDetail(record, result, detail, lines);
@@ -1322,13 +1343,38 @@ export class WorkflowSessions {
         : null;
     if (!done) return read;
     this.deleteSong(record, session, done);
-    const { session_id: _gone, successor_id: _next, ...last } = read;
-    return {
-      ...last,
-      retention_ms: 0,
-      expires_at: this.now(),
-      note: 'This song is finished: exit 0, certified. Everything its session stored was deleted when this result was delivered, so nothing of it reaches another song. To write another song, call begin_lyrics.',
+    const { session_id: _gone, successor_id: _next, ...rest } = read;
+    const last = {
+      ...rest,
+      retention_ms: RESULT_KEPT_MS,
+      expires_at: this.now() + RESULT_KEPT_MS,
+      note: `This song is finished: exit 0, certified. Everything its session stored was deleted when this result was delivered, so nothing of it reaches another song. Only this result stays readable here, with get_operation and detail, for ${RESULT_KEPT_MS / 60000} minutes; nothing continues from it. To write another song, call begin_lyrics.`,
     };
+    this.keepResult(id, {
+      read: last,
+      result,
+      task: session.task,
+      tool: record.intent.action?.tool,
+    });
+    return last;
+  }
+
+  keepResult(id, kept) {
+    const now = this.now();
+    for (const [k, m] of this.results)
+      if (now - m.at > RESULT_KEPT_MS || this.results.size >= FINISHED_CAP) this.results.delete(k);
+      else break;
+    this.results.set(idDigest(id), { ...kept, at: now });
+  }
+
+  keptResult(id) {
+    const m = this.results.get(idDigest(id));
+    if (!m) return null;
+    if (this.now() - m.at > RESULT_KEPT_MS) {
+      this.results.delete(idDigest(id));
+      return null;
+    }
+    return m;
   }
 
   // The idle limit of a lyric session's receipts; null keeps the store's.
@@ -1415,6 +1461,8 @@ export class WorkflowSessions {
   // its receipts. Nothing waits for a later read to find them.
   sweep() {
     let songs = 0;
+    const now = this.now();
+    for (const [k, m] of this.results) if (now - m.at > RESULT_KEPT_MS) this.results.delete(k);
     try {
       if (!this.store.failure) this.store.prune();
     } catch (error) {
