@@ -222,37 +222,111 @@ def _own_ends_by_rime():
     return out
 
 
+def _second_reading_rime(word):
+    """-> (the sounds of the word's second raw reading from its latest
+    stressed vowel on, stress marks dropped; the consonant just before that
+    vowel, "" when none)."""
+    second, _end = _second_reading(word)
+    at = [n for n, p in enumerate(second) if p[-1].isdigit()][
+        -TLS.latest_stress_from_end(second)]
+    return (tuple(p.rstrip("012") for p in second[at:]),
+            second[at - 1] if at and not second[at - 1][-1].isdigit() else "")
+
+
 def _second_reading_mates(word):
     """-> the line-final words of one raw reading that rhyme with `word`'s
     second reading on another consonant before the vowel and end as it
     does there (`_own_end`)."""
-    second, end = _second_reading(word)
-    at = [n for n, p in enumerate(second) if p[-1].isdigit()][
-        -TLS.latest_stress_from_end(second)]
-    sounds = tuple(p.rstrip("012") for p in second[at:])
-    before = second[at - 1] if at and not second[at - 1][-1].isdigit() else ""
+    sounds, before = _second_reading_rime(word)
+    end = _second_reading(word)[1]
     return {x for x in _own_ends_by_rime().get(sounds, ()) if x != word
             and _raw_rime(x)[1] != before and _own_end(x) == end}
 
 
-def _second_reading_pairs(tag, n):
+def _other_ending_mates(word):
+    """-> the line-final words of one raw reading that rhyme with `word`'s
+    second reading on another consonant before the vowel and end OTHERWISE
+    (`_own_end`), where neither word has a W just before the vowel it
+    rhymes on. Without that last premise, measured 2026-12-11 over every
+    such pair of the collection: 486 pairs, 37 of them caught by the ban,
+    each with a u said as W that `ending_letters` keeps in the ending and
+    the ban does not; with it, 400 pairs and none caught."""
+    sounds, before = _second_reading_rime(word)
+    end = _second_reading(word)[1]
+    if before == "W":
+        return set()
+    return {x for x in _own_ends_by_rime().get(sounds, ()) if x != word
+            and _raw_rime(x)[1] not in (before, "W") and _own_end(x) != end}
+
+
+def _second_reading_pairs(tag, n, mates_of=_second_reading_mates):
     """-> n drawn (word stressed two ways, its rhyme on the second reading)
-    pairs, each pair's words new to the draw. Measured 2026-12-10 over all
-    710 such pairs of the collection: the ban caught each on the shared
-    ending, and the first-reading keys differed."""
+    pairs, each pair's words new to the draw; the partner is one of the
+    first word's `mates_of`. Measured 2026-12-10 over all 710 such pairs of
+    the collection with `_second_reading_mates`: the ban caught each on the
+    shared ending, and the first-reading keys differed."""
     out, used = [], set()
     for k in range(1, n + 1):
         first = CL.draw(1, f"{tag}/{k}", where=lambda line: (
             _last_word(line) is not None and _last_word(line) not in used
             and _second_reading(_last_word(line)) is not None
-            and bool(_second_reading_mates(_last_word(line)) - used)),
+            and bool(mates_of(_last_word(line)) - used)),
             min_files=1)[0]["last_word"]
-        mates = _second_reading_mates(first) - used
+        mates = mates_of(first) - used
         second = CL.draw(1, f"{tag}/{k}/match", where=lambda line: (
             _last_word(line) in mates), min_files=1)[0]["last_word"]
         out.append((first, second))
         used.update((first, second))
     return tuple(out)
+
+
+def _without_r(word):
+    """-> the word's one raw reading with its last sound, an R after a
+    vowel, dropped, when the reader also reads the word that way
+    (`pronunciation_variants`); else None."""
+    one = TLS.one_reading(word)
+    if (one is None or len(one) < 2 or one[-1] != "R"
+            or not one[-2][-1].isdigit()):
+        return None
+    cut = tuple(one[:-1])
+    return cut if any(tuple(v) == cut
+                      for v in _LEX.pronunciation_variants(word) or ()) else None
+
+
+@functools.lru_cache(maxsize=1)
+def _without_r_by_rime():
+    """-> {sounds of `_without_r` from its latest stressed vowel on: {line-
+    final word with an ending (`_own_end`) and no W just before that
+    vowel}}."""
+    out = {}
+    for _name, kept in CL.collection():
+        for line in kept:
+            w = _last_word(line)
+            cut = None if w is None else _without_r(w)
+            if cut is None or _own_end(w) is None or _raw_rime(w)[1] == "W":
+                continue
+            at = [n for n, p in enumerate(cut) if p[-1] in "12"]
+            if at:
+                out.setdefault(tuple(p.rstrip("012") for p in cut[at[-1]:]),
+                               set()).add(w)
+    return out
+
+
+def _without_r_pairs(tag):
+    """-> a drawn pair of line-final words of one raw reading each, ending
+    on a vowel and R, that the reader also reads with that R dropped, whose
+    readings without the R rhyme, and whose endings (`_own_end`) differ;
+    neither has a W just before its vowel. Without that last premise,
+    measured 2026-12-11 over every such pair of the collection: 995 pairs,
+    13 of them caught by the ban, each with a u said as W that the case's
+    ending keeps and the ban does not; with it, 845 pairs and none caught."""
+    mates = {w: {x for x in ws if x != w and _own_end(x) != _own_end(w)}
+             for ws in _without_r_by_rime().values() for w in ws}
+    first = CL.draw(1, tag, where=lambda line: bool(
+        mates.get(_last_word(line))), min_files=1)[0]["last_word"]
+    second = CL.draw(1, tag + "/match", where=lambda line: (
+        _last_word(line) in mates[first]), min_files=1)[0]["last_word"]
+    return first, second
 
 
 def _owner_case_pairs(n):
@@ -1187,14 +1261,17 @@ class WritingRhymeBanTests(unittest.TestCase):
             with self.subTest(first_reading=n):
                 self.assertTrue(caught(a, b), (a, b))
         # Spelled another way from that vowel on: still not this ban.
-        # STUCK 2026-12-10, still typed: drawn as the pairs above with the
-        # partner ending otherwise, 37 of the 486 pairs of the collection
-        # disagree with the ban, each a u said as W that `ending_letters`
-        # keeps in the ending (`frequent` against `sent`, `maguire` against
-        # `berkshire`); narrowing the rule to agree is not done.
-        for a, b in (("matte", "combat"), ("meant", "content")):
-            with self.subTest(other_spelling=(a, b)):
-                self.assertFalse(caught(a, b))
+        # ~~("matte", "combat"), ("meant", "content")~~ DRAWN 2026-12-11:
+        # drawn as the pairs above with the partner ending otherwise, and
+        # neither word with a W just before the vowel it rhymes on
+        # (`_other_ending_mates`), each asked both ways.
+        other = _second_reading_pairs("writing-ban/other-spelling", 2,
+                                      _other_ending_mates)
+        print("\n  drawn other-spelling pairs:", other)
+        for a, b in other:
+            for x, y in ((a, b), (b, a)):
+                with self.subTest(other_spelling=(x, y)):
+                    self.assertFalse(caught(x, y))
 
     def test_only_a_stressed_vowel_sets_a_cut(self):
         # A reading with no stressed vowel starts no rhyme of its own, so it
@@ -1264,22 +1341,64 @@ class WritingRhymeBanTests(unittest.TestCase):
                 w: self.writer._spelled_rime_readings(w) for w in drawn}
         return type(self)._drawn
 
+    def _rhyming_two_ways(self):
+        """-> (shared, mixed), over the WHOLE dictionary: the pairs of words
+        whose ways (`_spelled_rime_readings`) each hold two or more different
+        endings and that rhyme on two or more of those ways. `shared`: the
+        pairs spelled the same from the vowel on in every way they rhyme, with
+        two or more different endings among them, as (a, b, the endings).
+        `mixed`: the pairs spelled the same in some of those ways and not in
+        others, as (a, b)."""
+        if not hasattr(type(self), "_two_ways"):
+            lex, ways_of = self.writer.lex, self.writer._spelled_rime_readings
+            spelled = {}
+            for w in sorted(lex.entries):
+                if not w.isalpha() or len(lex.pronunciation_variants(w) or ()) < 2:
+                    continue
+                by = {}
+                for sound, letters in ways_of(w):
+                    by.setdefault(sound, set()).add(letters)
+                if len(set().union(*by.values())) > 1:
+                    spelled[w] = by
+            words_of = {}
+            for w, by in spelled.items():
+                for sound in by:
+                    words_of.setdefault(sound, set()).add(w)
+            shared, mixed = [], []
+            for a in sorted(spelled):
+                sa = spelled[a]
+                for b in sorted(set().union(*(words_of[x] for x in sa))):
+                    if b <= a:
+                        continue
+                    sb = spelled[b]
+                    rhymes = set(sa) & set(sb)
+                    if len(rhymes) < 2:
+                        continue
+                    agree = [x for x in rhymes
+                             if sa[x] == sb[x] and len(sa[x]) == 1]
+                    if len(agree) == len(rhymes):
+                        endings = {next(iter(sa[x])) for x in rhymes}
+                        if len(endings) > 1:
+                            shared.append((a, b, endings))
+                    elif agree:
+                        mixed.append((a, b))
+            type(self)._two_ways = (shared, mixed)
+        return type(self)._two_ways
+
     def test_a_further_reading_never_moves_the_first_readings_letters(self):
         # Measured 2026-11-23 on the first draft of this fix: each further
         # reading was lined up with the letters afresh, and one with its r
         # left unsounded came out wrong (`square` as 'e', which then met
         # `anywhere`, 'are' against 'ere'). The letters are cut on the first
         # reading's own line-up; a further reading only says which vowel.
-        # RECORDED, not drawn: the measured case's own words.
-        # STUCK 2026-12-10, still typed: drawn as two line-final words of one
-        # raw reading each, ending on a vowel and R, whose Lexicon readings
-        # without the R rhyme and whose endings (the drawn case's, else
-        # `test_letter_sound.ending_letters`) differ, 13 of the 3,712 pairs
-        # of the collection disagree with the ban, each with `maguire`,
-        # whose u (said as W after g) the rule keeps in the ending.
+        # ~~same("square", "anywhere") is None, both ways~~ DRAWN 2026-12-11:
+        # two line-final words ending on a vowel and R that the reader also
+        # reads with the R dropped, rhyming that way and spelled apart, with
+        # no W just before either vowel (`_without_r_pairs`).
         same = self.writer._same_spelled_ending
-        self.assertIsNone(same("square", "anywhere"))
-        self.assertIsNone(same("anywhere", "square"))
+        a, b = _without_r_pairs("writing-ban/without-r")
+        print("\n  drawn pair read without its R:", (a, b))
+        self.assertEqual((same(a, b), same(b, a)), (None, None), (a, b))
         # A further reading that stresses a later vowel shares these exact
         # printed letters. ~~("fire", "berkshire") -> "ire"~~ DRAWN
         # 2026-12-10: a line-final word whose second raw reading stresses a
@@ -1328,15 +1447,24 @@ class WritingRhymeBanTests(unittest.TestCase):
         # Two words can share more than one ending. The first draft named
         # whichever ending the first word's readings listed first, so the
         # ban's own sentence depended on line order.
-        # NOT YET DRAWN: the ending each pair shares is written by hand.
-        # STUCK 2026-12-10, still typed: the sweep below drew no pair whose
-        # first-reading keys are equal and that shares more than one ending
-        # (0 of its pairs), so this is a check of its own; and the ending
-        # they share is a longer word's ending at an earlier stress, which no
-        # plain rule gives.
-        same = self.writer._same_spelled_ending
-        self.assertEqual(same("coordinates", "subordinates"), "ordinates")
-        self.assertEqual(same("subordinates", "coordinates"), "ordinates")
+        # ~~same("coordinates", "subordinates") == "ordinates", both ways~~
+        # GENERATED 2026-12-11 over the whole dictionary (`_rhyming_two_ways`):
+        # every pair that rhymes two or more ways, spelled the same from the
+        # vowel on in each, on two or more different endings. Whichever word
+        # is asked first, the answer is the first readings' ending when those
+        # are equal (rule 1 below), else the longest ending they share.
+        same, key = self.writer._same_spelled_ending, self.writer._spelled_rime
+        shared, _mixed = self._rhyming_two_ways()
+        # The premise: the dictionary holds such pairs.
+        self.assertGreater(len(shared), 0)
+        wrong = []
+        for a, b, endings in shared:
+            ka, kb = key(a), key(b)
+            want = ka if ka == kb else max(endings, key=lambda x: (len(x), x))
+            if (same(a, b), same(b, a)) != (want, want):
+                wrong.append((a, b, want, same(a, b), same(b, a)))
+        print(f"\n  pairs sharing two or more endings: {len(shared)}")
+        self.assertEqual(wrong[:10], [], f"{len(wrong)} of {len(shared)}")
         # THE RULE, restated from the readings and held over the draw:
         # (1) equal first-reading endings are caught, as before this change;
         # (2) otherwise the pair is caught when it rhymes on some reading of
@@ -1375,17 +1503,21 @@ class WritingRhymeBanTests(unittest.TestCase):
         self.assertGreater(asked, 500)
         self.assertGreater(caught_only_by_reading, 50)
         # A pair that rhymes two ways, spelled the same on one and
-        # differently on the other, is left alone, as it was before. NOT YET
-        # DRAWN: the endings are written by hand.
-        # STUCK 2026-12-10, still typed: the sweep above drew no pair that
-        # rhymes two ways, alike on one and not on the other (0 of its
-        # pairs), and `efect` is an ending at an earlier stress, which no
-        # plain rule gives.
-        self.assertEqual(
-            {letters for _, letters in self.writer._spelled_rime_readings("defect")},
-            {"efect", "ect"})
-        self.assertIsNone(same("defect", "effect"))
-        self.assertIsNone(same("effect", "defect"))
+        # differently on the other, is left alone, as it was before.
+        # ~~defect/effect, its endings written by hand~~ GENERATED 2026-12-11
+        # over the whole dictionary (`_rhyming_two_ways`): every such pair is
+        # left alone both ways, unless its first readings' endings are equal
+        # (rule 1, which catches it on that ending, as before).
+        _shared, mixed = self._rhyming_two_ways()
+        alone = [(a, b) for a, b in mixed if key(a) != key(b)]
+        # The premise: the dictionary holds such pairs.
+        self.assertGreater(len(alone), 0, mixed)
+        wrong = [(a, b, same(a, b), same(b, a)) for a, b in mixed
+                 if (same(a, b), same(b, a))
+                 != ((key(a),) * 2 if key(a) == key(b) else (None, None))]
+        print(f"\n  pairs alike one way and not another: {len(mixed)}, "
+              f"{len(alone)} with first readings apart")
+        self.assertEqual(wrong, [])
         # ~~same("collect", "defect") == "ect"~~ DELETED 2026-12-10, a
         # repeat: `test_a_further_reading_never_moves_the_first_readings_letters`
         # draws such a pair (a word whose further reading stresses a later

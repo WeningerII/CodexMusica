@@ -4,6 +4,7 @@ const fs = require('node:fs'),
   path = require('node:path'),
   crypto = require('node:crypto');
 const { chromium } = require('playwright');
+const { chromiumPath } = require('./_chromium_path');
 const root = path.resolve(process.env.TEST_ROOT || path.join(__dirname, '..'));
 const html = process.env.TEST_HTML || path.join(root, 'codex.html');
 const bytes = fs.readFileSync(html);
@@ -21,21 +22,10 @@ const check = (ok, label) => {
   if (!ok) errors.push(label);
 };
 const settle = (p) => p.waitForTimeout(150);
-function chromiumPath() {
-  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
-  const base = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!base || !fs.existsSync(base)) return undefined;
-  for (const directory of fs.readdirSync(base)) {
-    if (!/^chromium-\d+$/.test(directory)) continue;
-    const executable = path.join(base, directory, 'chrome-linux', 'chrome');
-    if (fs.existsSync(executable)) return executable;
-  }
-  return undefined;
-}
 (async () => {
   const browser = await chromium.launch({
     headless: true,
-    executablePath: chromiumPath(),
+    executablePath: process.env.CHROMIUM_PATH || chromiumPath(),
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
   });
   try {

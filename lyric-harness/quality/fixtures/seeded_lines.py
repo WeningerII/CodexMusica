@@ -7,12 +7,13 @@ here is a FRAME (a closed list of function words and commas) whose open slots
 are seeded draws from the staged dictionary (`phonological_twin`'s pool:
 words with one CMUdict reading that the staged frequency list also holds),
 filtered by the project's own tagger (`quality/features.py`) for the part of
-speech each slot needs. The same seed gives the same line on every machine
-with the same staged assets.
+speech each slot needs, in the fixture's own frames (`_FRAMES`). The same
+seed gives the same line on every machine with the same staged assets.
 
 Frames:
   stack(seed)       "N, N, N, N, N"          verbless, function-word-poor,
-                                              comma-dense: a noun stack
+                                              comma-dense: a noun stack (redrawn
+                                              until every word reads as a noun)
   phrase(seed)      "the N of the N"          verbless and function-rich
   clause(seed)      "we V the N"              a finite verb (past tense)
   imperative(seed)  "V it, N, do not V it"    imperatives, comma-spliced
@@ -32,6 +33,21 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 _POOLS = {}
+
+#: THE FRAMES, one definition: each line below is built from its frame, and
+#: `_pool` admits a word only where the tagger reads it as its kind in the
+#: frames that hold that kind. A frame is function words, commas and open
+#: slots named by kind ("noun", "past", "verb"); it holds no content word.
+#: Changed 2026-12-11: the pools were filtered in frames of their own with
+#: typed content words ("the N of the night", "N, stone, rope", "we V the
+#: door", "V it now"), which no line here uses.
+_FRAMES = {
+    "stack": ("noun", ",", "noun", ",", "noun", ",", "noun", ",", "noun"),
+    "phrase": ("the", "noun", "of", "the", "noun"),
+    "clause": ("we", "past", "the", "noun"),
+    "imperative": ("verb", "it", ",", "noun", ",", "do", "not", "verb", "it"),
+}
+_KINDS = ("noun", "past", "verb")
 
 
 def _pool(kind):
@@ -55,20 +71,25 @@ def _pool(kind):
                 break
     words = [w for w in words if w in freq]
     tag = _tagger()
+
+    if kind not in _KINDS:
+        raise ValueError(kind)
+
+    def reads(name, w, want):
+        """The tagger gives `w` the tag `want` in every `kind` slot of the
+        frame `name`, the candidate filling EVERY open slot, so the frame's
+        own function words are its only context."""
+        frame = _FRAMES[name]
+        tags = tag([w if t in _KINDS else t for t in frame])
+        return all(tags[i][1] == want for i, t in enumerate(frame) if t == kind)
+
     if kind == "noun":
-        frame = lambda w: (tag(["the", w, "of", "the", "night"])[1][1] == "NN"
-                           and tag(["a", w, "is", "here"])[1][1] == "NN"
-                           and tag([w, ",", "stone", ",", "rope"])[0][1] == "NN"
-                           and tag(["stone", ",", w, ",", "rope"])[2][1] == "NN"
+        frame = lambda w: (reads("stack", w, "NN") and reads("phrase", w, "NN")
                            and not w.endswith(("ed", "ing", "ly")))
     elif kind == "past":
-        frame = lambda w: (w.endswith("ed")
-                           and tag(["we", w, "the", "door"])[1][1] == "VBD")
-    elif kind == "verb":
-        frame = lambda w: (tag([w, "it", "now"])[0][1] == "VB"
-                           and tag(["to", w, "it"])[1][1] == "VB")
+        frame = lambda w: w.endswith("ed") and reads("clause", w, "VBD")
     else:
-        raise ValueError(kind)
+        frame = lambda w: reads("imperative", w, "VB")
     _POOLS[kind] = [w for w in words if frame(w)]
     return _POOLS[kind]
 
@@ -83,24 +104,54 @@ def _cap(s):
     return s[0].upper() + s[1:]
 
 
+def _line(name, seed, end=None):
+    """The frame `name` with each open slot a seeded draw of its kind; with
+    `end`, the last open slot holds `end` instead of a draw."""
+    frame = _FRAMES[name]
+    drawn = {k: iter(_draw(seed, k, frame.count(k))) for k in _KINDS
+             if k in frame}
+    toks = [next(drawn[t]) if t in _KINDS else t for t in frame]
+    if end is not None:
+        last = max(i for i, t in enumerate(frame) if t in _KINDS)
+        toks[last] = end
+    return _cap(" ".join(toks).replace(" ,", ","))
+
+
+#: How many draws `stack`, and `pointed_return_song` for a readable end
+#: word, make before they fail by name. Measured 2026-12-11: 623 of 1,000
+#: drawn stacks read as nouns throughout, so 50 draws all failing is a
+#: chance under 1 in 10^20.
+REDRAWS = 50
+
+
 def stack(seed):
-    return _cap(", ".join(_draw(seed, "noun", 5)))
+    """`N, N, N, N, N`, redrawn until the tagger reads EVERY word of the line
+    as a noun (an NN tag) in the line as the sentencehood layer reads it
+    (`sentencehood._tokens`, which drops the commas). A word that passes the
+    frame alone can read otherwise beside four other nouns: measured
+    2026-12-11, 207 of 1,000 single draws read as no stack at all. The
+    tagger is an input `line_is_stacked` reads, never its verdict."""
+    from quality import sentencehood as SH              # noqa: PLC0415
+    from quality.features import _tagger                # noqa: PLC0415
+    tag = _tagger()
+    for k in range(REDRAWS):
+        line = _line("stack", seed if k == 0 else f"{seed}:draw{k}")
+        if all(t.startswith("NN") for _w, t in tag(SH._tokens(line))):
+            return line
+    raise ValueError(f"PREMISE: none of {REDRAWS} stacks drawn at seed "
+                     f"{seed!r} reads as nouns throughout")
 
 
 def phrase(seed):
-    a, b = _draw(seed, "noun", 2)
-    return f"The {a} of the {b}"
+    return _line("phrase", seed)
 
 
 def clause(seed):
-    (v,), (n,) = _draw(seed, "past", 1), _draw(seed, "noun", 1)
-    return f"We {v} the {n}"
+    return _line("clause", seed)
 
 
 def imperative(seed):
-    v1, v2 = _draw(seed, "verb", 2)
-    (n,) = _draw(seed, "noun", 1)
-    return f"{_cap(v1)} it, {n}, do not {v2} it"
+    return _line("imperative", seed)
 
 
 def draft(seed, n, stacked=()):
@@ -116,11 +167,12 @@ def draft(seed, n, stacked=()):
     return out
 
 
-#: The seed `pointed_return_song` draws from when the caller names none.
+#: The tag `pointed_return_song` draws under, beside the run's draw seed
+#: (`corpus_lines.seed()`), when the caller names no seed.
 POINTED_RETURN_SEED = "a written-out return, then one that points back"
 
 
-def pointed_return_song(lex, seed=POINTED_RETURN_SEED):
+def pointed_return_song(lex, seed=None):
     """-> (lines, blueprint, (the written-out function's unread word, the
     pointing function's unread word)): a song the function layer refuses the
     same way twice.
@@ -133,12 +185,21 @@ def pointed_return_song(lex, seed=POINTED_RETURN_SEED):
     that have no draft line, because a pointer's expanded lines are not
     printed.
 
+    Every line is built from the fixture's own frames (2026-12-11; they were
+    the typed "Wait for …", "Sing home", "Walk by …", "Come home"). A
+    block's first line is a clause whose noun is the unread word; its second
+    is a phrase whose end word the lexicon reads, redrawn until it does, so
+    each refusal is about the unread word alone.
+
     Read by `test_pronunciation_choices.py` and by the connector's
     `mcp/test_verdict_view.mjs`, which pairs the same record's rows with its
     findings. It lives here and not in a module of its own because a module
     only tests import is one the `wiring` verb reports as stranded.
     """
     from quality import grid as G                      # noqa: PLC0415
+    if seed is None:
+        from quality import corpus_lines as CL         # noqa: PLC0415
+        seed = f"{CL.seed()}/{POINTED_RETURN_SEED}"
     rng = random.Random(seed)
     key = G.rime_cmudict(lex)
     nouns = sorted(_pool("noun"))
@@ -152,8 +213,19 @@ def pointed_return_song(lex, seed=POINTED_RETURN_SEED):
     written, pointed = sorted(rng.sample(sorted(
         f for f, d in G.SECTION_FUNCTIONS.items()
         if d.returns_as == "verbatim"), 2))
-    opening = [f"Wait for {unread[0]}", "Sing home"]
-    other = [f"Walk by {unread[1]}", "Come home"]
+
+    def read_end(tag):
+        for k in range(REDRAWS):
+            line = phrase(f"{seed}/{tag}/{k}")
+            if key(line.split()[-1]) is not None:
+                return line
+        raise ValueError(f"PREMISE: none of {REDRAWS} phrases drawn at "
+                         f"seed {seed!r} ends in a word the lexicon reads")
+
+    opening = [_line("clause", f"{seed}/written", end=unread[0]),
+               read_end("written")]
+    other = [_line("clause", f"{seed}/pointed", end=unread[1]),
+             read_end("pointed")]
     blocks = [(written, opening), (pointed, other), (written, opening),
               (pointed, [other[0] + ", &c."])]
     blueprint, bar = {"sections": [], "lines": []}, 1

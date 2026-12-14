@@ -637,6 +637,86 @@ def _coda_class(word):
     return next((c for c in CODA_CLASSES if coda[0] in c), None)
 
 
+def _monosyllable_at(line, at):
+    """True when the word at index `at` of `line` (`CL.words_of`) is a word
+    of one syllable that is no small word (`WEAK_ALWAYS_V2`,
+    `WEAK_NONFINAL_V2`) and that the engine reads one way
+    (`_read_one_way`): a word a span holds whole."""
+    import lyric_harness as _LH
+    ws = CL.words_of(line)
+    if not ws or not -len(ws) <= at < len(ws):
+        return False
+    w = ws[at]
+    return (w.isalpha() and CL.syllables(w) == 1
+            and w not in _LH.WEAK_ALWAYS_V2 | _LH.WEAK_NONFINAL_V2
+            and _read_one_way(w))
+
+
+@functools.lru_cache(maxsize=1)
+def _raw_cmudict():
+    """-> {word: set of readings} read straight from the staged cmudict.dict
+    with no loader in between (`test_readings_seam._raw_cmudict`'s read), so
+    a population this file derives rests on the file."""
+    out = {}
+    with open(os.path.join(HERE, "..", "cmudict.dict"), encoding="utf-8") as f:
+        for line in f:
+            parts = line.split("#")[0].split()
+            if len(parts) < 2 or line.startswith(";;;"):
+                continue
+            w = parts[0].split("(")[0].lower()
+            out.setdefault(w, set()).add(tuple(parts[1:]))
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def _twin_pairs():
+    """-> (homophone pairs, same-spelled rhyme pairs), each sorted, DERIVED
+    from the raw cmudict.dict over the words that end a corpus line
+    (`CL._end_words`), are spelled in letters alone, are no blocked word
+    (`phonological_twin.BLOCKED`), have exactly ONE raw reading of ONE
+    syllable, and are read one way where they end a line (`_read_one_way`).
+
+    - a HOMOPHONE pair: two such words spelled differently whose readings
+      are identical, phone for phone;
+    - a SAME-SPELLED RHYME pair: two such words whose readings share the
+      stressed vowel and everything after it, begin on two different
+      non-empty onsets (so they are not identical rhyme), and whose spellings
+      agree from their first vowel letter (a, e, i, o, u) on.
+
+    Measured 2026-12-11: about 2,900 homophone readings and 66,500
+    same-spelled rhyme pairs over the whole raw dictionary, before the
+    corpus and engine filters; each pair costs a brief and a grade, so the
+    section draws one of each by seed rather than running them all."""
+    from quality.fixtures.phonological_twin import BLOCKED
+    raw = _raw_cmudict()
+    ends = {w for ws in CL._end_words().values() for w in ws}
+    one = {}
+    for w in sorted(ends):
+        rs = raw.get(w, ())
+        if (w.isascii() and w.isalpha() and w not in BLOCKED
+                and len(rs) == 1):
+            r = next(iter(rs))
+            if sum(p[-1].isdigit() for p in r) == 1 and _read_one_way(w):
+                one[w] = r
+    by_reading, by_rime = {}, {}
+    for w, r in one.items():
+        by_reading.setdefault(r, []).append(w)
+        at = next(i for i, p in enumerate(r) if p[-1].isdigit())
+        first = next((i for i, c in enumerate(w) if c in "aeiou"), None)
+        if at and first is not None:
+            by_rime.setdefault((tuple(p.rstrip("012") for p in r[at:]),
+                                w[first:]), []).append((r[:at], w))
+    homophones = sorted((a, b) for ws in by_reading.values()
+                        for i, a in enumerate(ws) for b in ws[i + 1:])
+    rimes = sorted((a, b) for ws in by_rime.values()
+                   for i, (oa, a) in enumerate(ws) for ob, b in ws[i + 1:]
+                   if oa != ob)
+    if not homophones or not rimes:
+        raise AssertionError(f"PREMISE: {len(homophones)} homophone pairs, "
+                             f"{len(rimes)} same-spelled rhyme pairs")
+    return homophones, rimes
+
+
 @functools.lru_cache(maxsize=None)
 def _read_one_way(word):
     """True when the engine reads `word` ONE way where it ends a line: one
@@ -2856,49 +2936,7 @@ def test_song_function_folds_into_the_same_finding_set():
           not res["accepted"] and (0, "HOOK_ABSENT") in res["new_flags"],
           res["reasons"])
 
-    # THE STALENESS PROOF: `_function_findings` must grade THIS DRAFT's
-    # words, never the blueprint's own stored text -- `compare_returns` and
-    # `hook_occurrences` both read `Line.text`, and a stale copy would
-    # silently stop reacting to every revision after the first one.
-    stale_hook_obj = {
-        "title": "T", "hooks": ["shine on"],
-        "sections": [{"name": "v", "bars": 4, "function": "verse",
-                     "meter": {"beats": 4, "unit": 4}},
-                    {"name": "c", "bars": 4, "function": "chorus",
-                     "meter": {"beats": 4, "unit": 4}}],
-        # the BLUEPRINT's own stored text carries the hook in the verse and
-        # nowhere else -- if this method ever reads THIS text instead of
-        # the draft handed to `inspect`, the assertions below invert.
-        "lines": [{"text": "shine on", "bar": 1, "section": "v"},
-                 {"text": "shine on", "bar": 2, "section": "v"},
-                 {"text": "a decoy line the blueprint stored", "bar": 5,
-                  "section": "c"},
-                 {"text": "another decoy the blueprint stored", "bar": 6,
-                  "section": "c"}]}
-    draft_with_hook_moved = [
-        "a brand new verse line with no hook in it",
-        "a second brand new verse line, still no hook",
-        "shine on", "shine on"]
-    dm = R.mandate_from_graph(draft_with_hook_moved)
-    moved = {w.code for w in
-             R.inspect(draft_with_hook_moved, dm,
-                      blueprint=stale_hook_obj)["whole"]}
-    check("the hook is found where THIS DRAFT put it, not where the "
-          "blueprint's stored text put it",
-          "HOOK_ABSENT" not in moved, sorted(moved))
-
-    draft_hook_removed = [
-        "a brand new verse line with no hook in it",
-        "a second brand new verse line, still no hook",
-        "a brand new chorus line, still no hook",
-        "a second brand new chorus line, still none"]
-    dr = R.mandate_from_graph(draft_hook_removed)
-    removed = {w.code for w in
-              R.inspect(draft_hook_removed, dr,
-                       blueprint=stale_hook_obj)["whole"]}
-    check("and REMOVING the hook from the draft is seen even though the "
-          "blueprint's own stored text still carries it verbatim",
-          "HOOK_ABSENT" in removed, sorted(removed))
+    # REMOVED 2026-12-11: staleness proof (stored text held the hook, cannot fail; removal half repeats); covered by "HOOK_ABSENT now fires, as a FLAG".
 
 
 def test_blueprint_declared_says_whether_meter_was_asked():
@@ -2966,19 +3004,39 @@ def test_blueprint_declared_says_whether_meter_was_asked():
 def test_modal_rhyme_fires_on_a_passing_pair():
     print("\n29. a pair that passes is charged nothing for WHICH word met it "
           "(D6, 2026-10-27; until then it filed MODAL_RHYME here)")
-    modal = ["he laid it down and made his claim,",
-             "an old and worn and common name."]
+    # DRAWN since 2026-12-11 (claim/name was typed). The call is a drawn
+    # end word of one syllable read one way (`_monosyllables`) with at least
+    # six other such words on its vowel and final consonant by the
+    # dictionary; its partner is taken from the internal ranking itself
+    # (`modal_head`): the FIRST head word that rhymes with the call by the
+    # dictionary (`CL.end_key`). That the partner is modal is the PREMISE of
+    # this section, not its answer; the answer is what the grade charges.
+    words = _monosyllables()
+    rime_of = collections.Counter(words.values())
+    call = CL.draw_words(1, "revise/modal-pair/call", where=lambda w: (
+        w in words and rime_of[words[w]] >= 7))[0]["word"]
+    head = R.modal_head(call)
+    partner = next((w for w in head if w != call and w.isalpha()
+                    and CL.end_key(w, "rhyme") == CL.end_key(call, "rhyme")),
+                   None)
+    if partner is None:
+        raise AssertionError(
+            f"PREMISE: no word of {call!r}'s modal head rhymes with it by "
+            f"the dictionary: {head[:12]} (LYRIC_DRAW_SEED={CL.seed()})")
+    stems = [CL.words_of(l)[:-1] for l in CL.lines(
+        2, "revise/modal-pair/lines",
+        where=lambda l: _FILLER(l) and len(CL.words_of(l)) >= 4)]
+    modal = [" ".join(stems[0] + [call]), " ".join(stems[1] + [partner])]
+    print(f"    drawn: {modal}; head {head[:6]}")
     m = SC.mandate([[1, 2]], n_lines=2)
     res_modal = R.inspect(modal, m)
     hits = [f for fs in res_modal["per_line"].values()
             for f in fs if f.code in ("MODAL_RHYME", "HOMEOTELEUTON")]
-    check("claim/name -- the single most frequent realised partner for "
-          "'claim' -- files no MODAL_RHYME or HOMEOTELEUTON: the pair rhymes "
-          "and the mandate is satisfied",
+    check("a drawn call and the first dictionary rhyme in its modal head "
+          "file no MODAL_RHYME or HOMEOTELEUTON: the pair rhymes and the "
+          "mandate is satisfied",
           not hits, [f.evidence for f in hits][:1])
-    check("...the internal ranking still knows it is the modal partner, so "
-          "the silence is the removed check and not a changed ranking",
-          "name" in R.modal_head("claim"), R.modal_head("claim"))
+    # REMOVED 2026-12-11: "...the internal ranking still knows it is the modal partner" is now the PREMISE above (partner taken from `modal_head`).
     on_l2 = next((b for b in R.brief(modal, m) if b.line_no == 2), None)
     check("...and no brief asks for that line to change",
           on_l2 is None or not on_l2.violated_groups,
@@ -4101,10 +4159,11 @@ def test_stanza_lock_reaches_the_loop_not_only_the_grid_verb():
                        for i, (n, fn) in enumerate(secs)],
           "lines": [{"text": "", "bar": 1 + b, "beat": 1, "duration": 4,
                      "section": secs[b // 4][0]} for b in range(16)]}
-    lines = ["the wire hums low across the yard",
-             "a freight goes by and shakes the door",
-             "i counted every passing car",
-             "and never once got up for more"] * 4
+    # Four drawn lines, set down four times (drawn since 2026-12-11; they
+    # were typed): the locks are read off the declared grid, so no check
+    # here reads their words.
+    lines = [_bare(l) for l in CL.lines(4, "revise/stanza-lock",
+                                         where=_FILLER)] * 4
     SHAPE = {"METER_LOCKED", "SECTION_LENGTH_LOCKED", "QUATRAIN_LOCK",
              "DOWNBEAT_LOCKED", "UNIFORM_ANACRUSIS", "PHRASE_LENGTH_LOCKED"}
 
@@ -4221,26 +4280,88 @@ def test_stanza_lock_reaches_the_loop_not_only_the_grid_verb():
 #: the mandate that makes both CLI verbs run rather than refuse. Small on
 #: purpose: test 37 runs the CLI as a SUBPROCESS twice, and the 16-line
 #: `fixtures/song.txt` costs ~16s a run against this one's ~5s.
-ABSENT_HOOK = "a phrase this draft does not contain anywhere"
-GAP_LINES = ["the wire hums low across the yard",
-             "a freight goes by and shakes the door",
-             "i counted every passing car",
-             "and never once got up for more"]
+#: DRAWN since 2026-12-11 (`gap_draft`); until then ~~`GAP_LINES`,
+#: `ABSENT_HOOK` and the title~~ were typed.
 GAP_SCHEME = "ABAB"
-GAP_BLUEPRINT = {
-    "_note": "Constructed (doctrine 94) for test 37: a blueprint whose "
-             "declared hook is absent from the draft, so HOOK_ABSENT — the "
-             "song-function layer's ONLY flag — is whole-draft and a FLAG.",
-    "title": "The Passing Car",
-    "hooks": [ABSENT_HOOK],
-    "sections": [
-        {"name": "verse", "bars": 2, "start_bar": 1, "function": "verse",
-         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
-        {"name": "chorus", "bars": 2, "start_bar": 3, "function": "chorus",
-         "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
-    "lines": [{"text": t, "bar": i + 1, "beat": 1, "duration": 4,
-               "section": "verse" if i < 2 else "chorus"}
-              for i, t in enumerate(GAP_LINES)]}
+#: How many drawn drafts `_gap_draft` tries before it fails by name.
+GAP_TRIES = 12
+
+
+@functools.lru_cache(maxsize=1)
+def _gap_draft():
+    """-> (lines, hook, blueprint as JSON, moved): four drawn lines rhyming
+    ABAB, a drawn hook that stands in none of them, the blueprint declaring
+    it, and a drawn line on L3's end word that is not L3 (§56 moves the
+    hook line onto it).
+
+    The lines are two drawn rhyme pairs (`CL.draw_pairs`) of lines of eight
+    syllables the meter reader reads one way (`_metered`), so `song`
+    certifies its meter and answers rather than refusing. A draft is passed
+    over, and printed, when two of its lines are one line, when it carries
+    a flag under ABAB with no blueprint (`_flags`: the CONTROL that the one
+    flag the blueprint adds is HOOK_ABSENT), or when no other drawn line
+    ends on L3's end word. The hook is a drawn line whose words stand in no
+    line of the draft (`_holds`); the title is two drawn end words the hook
+    does not hold."""
+    metered = _metered(8)
+    pairs = CL.draw_pairs(2 * GAP_TRIES, "revise/gap/lines", "rhyme",
+                          metered)
+    for at in range(GAP_TRIES):
+        (l1, l3), (l2, l4) = pairs[2 * at], pairs[2 * at + 1]
+        lines = [_bare(l) for l in (l1, l2, l3, l4)]
+        why = None
+        if len(set(lines)) < 4:
+            why = "two of its lines are one line"
+        elif _flags(R.inspect(lines, GAP_SCHEME)):
+            why = f"it carries {_flags(R.inspect(lines, GAP_SCHEME))}"
+        moved = None
+        if why is None:
+            end = CL.words_of(lines[2])[-1]
+            try:
+                moved = _bare(CL.lines(
+                    1, f"revise/gap/moved/{at}", min_files=1,
+                    where=lambda l, end=end: _FILLER(l)
+                    and CL.words_of(l)[-1] == end
+                    and _bare(l) not in lines)[0])
+            except CL.PoolTooSmall:
+                why = f"no other drawn line ends on {end!r}"
+        if why:
+            print(f"  gap draft {at + 1} passed over: {why}")
+            continue
+        hook = _bare(CL.lines(1, f"revise/gap/hook/{at}", where=lambda l: (
+            _FILLER(l) and not any(_holds(x, CL.words_of(l))
+                                   for x in lines + [moved])))[0])
+        need = CL.words_of(hook)
+        title = " ".join(w["word"] for w in CL.draw_words(
+            2, f"revise/gap/title/{at}", where=lambda w: w not in need))
+        blueprint = {
+            "_note": "Drawn (doctrine 94) for test 37: a blueprint whose "
+                     "declared hook is absent from the draft, so HOOK_ABSENT "
+                     "— the song-function layer's ONLY flag — is whole-draft "
+                     "and a FLAG.",
+            "title": title,
+            "hooks": [hook],
+            "sections": [
+                {"name": "verse", "bars": 2, "start_bar": 1,
+                 "function": "verse",
+                 "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}},
+                {"name": "chorus", "bars": 2, "start_bar": 3,
+                 "function": "chorus",
+                 "meter": {"beats": 4, "unit": 4, "groups": [2, 2]}}],
+            "lines": [{"text": t, "bar": i + 1, "beat": 1, "duration": 4,
+                       "section": "verse" if i < 2 else "chorus"}
+                      for i, t in enumerate(lines)]}
+        return tuple(lines), hook, json.dumps(blueprint), moved
+    raise AssertionError(f"PREMISE: gap draft: none of {GAP_TRIES} drawn "
+                         f"drafts meets its premises "
+                         f"(LYRIC_DRAW_SEED={CL.seed()})")
+
+
+def gap_draft():
+    """-> (lines, hook, blueprint, moved): `_gap_draft` with a list and a
+    blueprint each caller owns."""
+    lines, hook, blueprint, moved = _gap_draft()
+    return list(lines), hook, json.loads(blueprint), moved
 
 
 def test_the_whole_draft_half_reaches_the_report():
@@ -4249,6 +4370,8 @@ def test_the_whole_draft_half_reaches_the_report():
           "nothing else, so five findings including a FLAG were computed and "
           "discarded on every `brief` and `song` run")
 
+    GAP_LINES, ABSENT_HOOK, GAP_BLUEPRINT, _moved = gap_draft()
+    print(f"    drawn: {GAP_LINES}; hook {ABSENT_HOOK!r}")
     found = R.inspect(GAP_LINES, GAP_SCHEME, blueprint=GAP_BLUEPRINT)
 
     # 1. THE MECHANISM, stated as an assertion rather than as prose.
@@ -4326,19 +4449,25 @@ def test_the_whole_draft_half_reaches_the_report():
     # on the interactive one) and would now FAIL if `song`'s exit code ever
     # leaked into `brief`.
     # REPINNED 2026-10-04, THE ANY-READING RULE reaches the meter (HANDBOOK.md
-    # standing rule 5): `wire` (L1) and `every` (L3) are judged on one whole
-    # reading, so nothing is left unjudged and `song` answers with its two
+    # standing rule 5): nothing is left unjudged and `song` answers with its
     # standing whole-draft flags. ~~(2,)~~ and ~~"EXIT 2 — required checks
     # remain unjudged"~~, which named meter:COUNT_IS_A_LOWER_BOUND:L1 and :L3.
-    # Writing additionally flags the evidenced door/more pair on L4; the
-    # two whole-draft flags remain separately reported, not hidden by it.
+    # RESTATED 2026-12-11 with the drawn draft: the typed draft's banner
+    # (one per-line flag on L4, two whole-draft flags, MODAL_RHYME) was a
+    # property of its typed words. What `song` owes any draft whose hook is
+    # absent is exit 3 -- answered, a flag standing -- and the code of the
+    # flag that stands, HOOK_ABSENT, in its whole-draft count.
+    # The code is read from the program: the whole-draft finding `inspect()`
+    # filed on this draft above.
+    hook_code = hook[0].code if hook else None
     for verb, rc, out in (("brief", rc_b, out_b), ("song", rc_s, out_s)):
         answered = (0,) if verb == "brief" else (3,)
         check(f"`{verb}` keeps its exit contract on this incompletely specified draft (exit {' or '.join(map(str, answered))})",
               rc in answered and (verb != "song" or
-                                  "EXIT 3 — 1 FLAG finding(s) on 1 line(s) L4; 2 WHOLE-DRAFT FLAG(S)" in out
-                                  and "[FLAG] MODAL_RHYME" in out),
-              f"rc {rc}")
+                                  "WHOLE-DRAFT FLAG(S)" in out
+                                  and hook_code is not None
+                                  and f"[FLAG] {hook_code}" in out),
+              f"rc {rc}, code {hook_code}")
         check(f"`{verb}` PRINTS HOOK_ABSENT — the whole point: this verb's "
               f"own banner says song-function joins the finding set, and "
               f"until this fix that was true of the SET and false of the "
@@ -5592,8 +5721,30 @@ def test_a_return_is_not_rendered_as_a_rhyme():
 #: words; it now exhibits a sub-word span. A fixture carrying a multi-word
 #: mosaic under the CURRENT comparator is owed and is not supplied here,
 #: because choosing new lines until a span wins is tuning the instrument.
-GO_RECEIPT = ["i never got the chance to let it go",
-              "her pen was scratching at the folded receipt"]
+#: DRAWN since 2026-12-11 by the integrator's ruling (Boris): "Check the
+#: claim both ways over every drawn pair of lines (when the winning span pair
+#: isn't the named end-word pair the report says so; when it is, it
+#: doesn't); require each case at least once, printed as a count. No pair is
+#: chosen by its outcome." Until then ~~`GO_RECEIPT`~~ was two typed lines.
+#: How many drawn pairs of lines §44 grades, each as its own two-line draft.
+RECEIPT_PAIRS = 16
+
+
+def _span_is_word(prov, word):
+    """The test's own reading of one side of a score, by plain spelling and
+    the span's structured record (`span_provenance`), never by the
+    harness's `claims`: True when the span covers exactly one word, that
+    word is `word` letter for letter (lower case), and the span holds all of
+    it -- from its first syllable to its last, with no piece of it unread."""
+    if not prov or len(prov["runs"]) != 1:
+        return False
+    run = prov["runs"][0]
+    return (run["word"].lower() == word.lower()
+            and run["first_syllable"] == 1
+            and run["syllables"] == run["word_syllables"]
+            and not run["unread"])
+
+
 def test_a_report_says_when_the_named_pair_is_not_the_evidence():
     """BACKLOG 1.2, the WRITER-FACING half. `check_scheme` closed it; the
     findings that reach a writer did not.
@@ -5620,62 +5771,68 @@ def test_a_report_says_when_the_named_pair_is_not_the_evidence():
     import lyric_harness as _LH
 
     R2 = Reviser()
+    # The drafts: RECEIPT_PAIRS drawn pairs of lines, each graded as its own
+    # two-line draft under one mandated pair, as the written section graded
+    # its one. Each line's end word is spelled in letters alone, the second
+    # line's on another last stressed vowel than the first's
+    # (`DB.different_vowel`), so the mandated pair is one the default rhyme
+    # relation does not hold. Which span wins a pair is never asked before
+    # the draw.
+    drawn = [_bare(l) for l in CL.lines(
+        RECEIPT_PAIRS, "revise/receipt/first",
+        where=lambda l: _FILLER(l) and CL.words_of(l)[-1].isalpha())]
+    drafts = [[first, _bare(CL.lines(
+        1, f"revise/receipt/second/{k}", where=lambda l, first=first: (
+            _FILLER(l) and CL.words_of(l)[-1].isalpha()
+            and DB.different_vowel(first, l)
+            and _bare(l) not in drawn))[0])]
+        for k, first in enumerate(drawn)]
     mandate = SC.mandate([[1, 2]], n_lines=2, default_relation="RHYME")
-    a, e, _rec, mat = R2._matrix(GO_RECEIPT)
-    s = mat[0][1]
-    check("the harness already knows: `best_score` carries an `Attribution` "
-          "whose winning span is NOT the end word on the right",
-          s.spans.claims(e[0], e[1]) is False and s.spans.differs,
-          f"named {e[0]!r} ~ {e[1]!r}; scored on "
-          f"{_LH.span_label(s.spans['a'])} ~ {_LH.span_label(s.spans['b'])}")
 
-    # THE WINNING SPANS ARE DERIVED, NOT SPELLED — REPINNED 2026-09-16 with
-    # E-5, and the repin makes this check STRONGER rather than looser. It
-    # used to name `let it go` and `folded receipt` as string literals, which
-    # is a second copy of a fact the harness already holds (doctrine 1), and
-    # it went red the moment E-5's scorer picked a different winner on the
-    # same draft — a report change measured by a pin that was really
-    # measuring the comparator. Read off `s.spans` instead, and the check
-    # asks what it always meant to ask: does the sentence a WRITER is handed
-    # name the pair that was actually scored, whatever that pair is today?
-    # The check above has already established that this pair is NOT the two
-    # end words, so this cannot pass vacuously.
-    won_a, won_b = _LH.span_label(s.spans['a']), _LH.span_label(s.spans['b'])
-    ev = [f.evidence for b in R2.brief(GO_RECEIPT, mandate)
-          for f in b.findings if f.code == "SCHEME_VIOLATION"]
-    check("...and the finding a WRITER is handed now says so, in the same "
-          "string that makes the claim",
-          ev and "NAMED PAIR IS NOT THE EVIDENCE" in ev[0]
-          and won_a in ev[0] and won_b in ev[0],
-          ev[0] if ev else "no SCHEME_VIOLATION")
-
-    # THE GATE. The same code path on a pair whose end words ARE the winners
-    # must add NOTHING -- a sentence printed on every finding is not a report,
-    # it is noise, and the 208-of-325 measurement above is why.
-    # Give each endpoint one stressed syllable and no interior competitor.
-    # Disjoint vowels and consonants keep the declared rhyme group violated.
-    words = _monosyllables()
-    def strong(w):
-        return w in words and w.isalpha() and words[w][1] and w not in (
-            _LH.WEAK_ALWAYS_V2 | _LH.WEAK_NONFINAL_V2)
-    first = CL.draw_words(1, "revise/whole-span/first", where=strong)[0]["word"]
-    second = CL.draw_words(1, "revise/whole-span/second", where=lambda w:
-        strong(w) and set(CL.cmudict()[w]).isdisjoint(CL.cmudict()[first])
-        and words[w][0] != words[first][0])[0]["word"]
-    exact_pair = [first, second]
-    a2, e2, _r2, mat2 = R2._matrix(exact_pair)
-    s2 = mat2[0][1]
-    check("CONTROL: where the end words ARE the evidence the note is EMPTY, "
-          "though `spans_note` itself is not",
-          s2.spans.claims(e2[0], e2[1]) is True
-          and R2._attribution(s2, e2[0], e2[1]) == ""
-          and _LH.spans_note(s2) != "",
-          f"gate={R2._attribution(s2, e2[0], e2[1])!r} :: "
-          f"raw={_LH.spans_note(s2)[:60]!r}")
-    ev2 = [f.evidence for b in R2.brief(exact_pair, mandate)
-           for f in b.findings if f.code == "SCHEME_VIOLATION"]
-    check("...so the ordinary finding is byte-unchanged by this repair",
-          ev2 and "NAMED PAIR" not in ev2[0], ev2[0] if ev2 else "none")
+    # EACH DRAWN PAIR, BOTH WAYS. The expected side -- is the winning span
+    # pair the two end words, whole? -- is read off the score's structured
+    # spans against the lines' last words by plain spelling
+    # (`_span_is_word`); the report's side is whether its sentence is there.
+    exact, differs, unviolated, wrong, gate, scored = [], [], [], [], [], []
+    for k, lines in enumerate(drafts):
+        _a, e, _rec, mat = R2._matrix(lines)
+        s = mat[0][1]
+        scored.append((lines, s))
+        wi, wj = (CL.words_of(line)[-1] for line in lines)
+        same = (_span_is_word(s.spans["a"], wi)
+                and _span_is_word(s.spans["b"], wj))
+        text = next((f.evidence for b in R2.brief(lines, mandate)
+                     for f in b.findings if f.code == "SCHEME_VIOLATION"),
+                    None)
+        if text is None:
+            unviolated.append(k)
+            continue
+        (exact if same else differs).append(k)
+        said = "NAMED PAIR IS NOT THE EVIDENCE" in text
+        won = (_LH.span_label(s.spans["a"]) in text
+               and _LH.span_label(s.spans["b"]) in text)
+        if same and said or not same and not (said and won):
+            wrong.append((wi, wj, text[:160]))
+        # THE GATE on the same pair: where the end words ARE the evidence
+        # the note is EMPTY though `spans_note` is not; where they are not,
+        # it is the note.
+        note = R2._attribution(s, e[0], e[1])
+        if (note == "") != same or _LH.spans_note(s) == "":
+            gate.append((wi, wj, note[:80]))
+    counts = (f"{len(drafts)} pairs drawn: {len(differs)} scored on another "
+              f"span pair, {len(exact)} on the end words, {len(unviolated)} "
+              f"with no SCHEME_VIOLATION to report on")
+    print(f"    {counts}; first pair {drafts[0]}")
+    if not exact or not differs:
+        raise AssertionError(f"PREMISE: each case at least once -- {counts} "
+                             f"(LYRIC_DRAW_SEED={CL.seed()})")
+    check("the finding a WRITER is handed says NAMED PAIR IS NOT THE "
+          "EVIDENCE, naming the scored spans, exactly where the winning span "
+          "pair is not the two end words -- and is byte-free of it where it "
+          "is", not wrong, wrong[:3] or counts)
+    check("CONTROL: the gate is EMPTY exactly where the end words ARE the "
+          "evidence, though `spans_note` itself never is", not gate,
+          gate[:3])
 
     # THE COLLISION HALF reads the same gate off the same matrix, and a
     # near-relation collision is exactly where an interior reach is likeliest
@@ -5690,17 +5847,19 @@ def test_a_report_says_when_the_named_pair_is_not_the_evidence():
 
     # NOTHING ABOUT THE VERDICT MOVED. This is a REPORT repair; a score,
     # a relation or a `why` that changed would make it something else.
-    rep = R2.grade(GO_RECEIPT, mandate)
-    v = rep["verdicts"][0]
+    with_note = [R2.grade(lines, mandate)["verdicts"][0] for lines in drafts]
     R2._attribution = lambda *args: ""
-    without_note = R2.grade(GO_RECEIPT, mandate)["verdicts"][0]
+    moved = []
+    for (lines, s), v in zip(scored, with_note):
+        bare = R2.grade(lines, mandate)["verdicts"][0]
+        if (abs(v["score"] - s["total"]) >= 1e-12
+                or not set(s["relations"]) <= set(v["relations"])
+                or any(v[k] != bare[k] for k in ("score", "relations",
+                                                  "why"))):
+            moved.append((lines, v["score"], s["total"]))
     check("CONTROL: the verdict itself is untouched -- same score, same "
-          "relation, same `why`; only the report gained a sentence",
-          abs(v["score"] - s["total"]) < 1e-12
-          and set(s["relations"]) <= set(v["relations"])
-          and all(v[k] == without_note[k]
-                  for k in ("score", "relations", "why")),
-          f"score={v['score']:.3f} relations={v['relations']} why={v['why']!r}")
+          "relation, same `why` on every drawn pair; only the report gained "
+          "a sentence", not moved, moved[:3])
 
 
 def test_a_refusal_speaks_for_one_group_not_the_pair():
@@ -5807,24 +5966,39 @@ def test_the_field_says_which_door_it_was_read_at():
     B = Reviser(decl=Declaration(admit=frozenset({"RHYME"})))
 
     # -- 45a THE SCHEMA HALF IS IN THE FIELD, and only under the default.
-    call = "sight"
-    fa = A._field_one(call)
-    anc_c, lab_c = A._word_anchors(call)
+    # DRAWN since 2026-12-11 (the call `sight` was typed): two call words
+    # that end corpus lines, of one syllable and read one way
+    # (`_monosyllables`). Every check runs over each; the CONTROL is that at
+    # least one drawn call has a schema-only partner, so the check on them
+    # judges some.
+    calls = [d["word"] for d in CL.draw_words(
+        2, "revise/field-door/schema-call", where=_monosyllables().__contains__)]
+    print(f"    drawn calls: {calls}")
+    unschema, uncoarse, counts = [], [], []
+    for call in calls:
+        fa = A._field_one(call)
+        anc_c, lab_c = A._word_anchors(call)
 
-    def coarse(rv, w):
-        anc_w, lab_w = rv._word_anchors(w)
-        return admits_decl(best_score(anc_c, anc_w, rv.decl, lab_c, lab_w),
-                           rv.decl)
-    schema_only = [w for w in fa if not coarse(A, w)]
-    check("the default field offers partners that stand in a registry "
-          "schema and in no admitted coarse relation",
-          len(schema_only) > 0
-          and all(A._end_pair_schemas(call, w) for w in schema_only[:20]),
-          f"{len(schema_only)} of {len(fa)}: {schema_only[:6]}")
-    fb = B._field_one(call)
+        def coarse(rv, w, anc_c=anc_c, lab_c=lab_c):
+            anc_w, lab_w = rv._word_anchors(w)
+            return admits_decl(best_score(anc_c, anc_w, rv.decl, lab_c,
+                                          lab_w), rv.decl)
+        schema_only = [w for w in fa if not coarse(A, w)]
+        # Every schema-only partner, not the first twenty the written check
+        # read: the field already asked each of them, so this is memo reads.
+        unschema += [(call, w) for w in schema_only
+                     if not A._end_pair_schemas(call, w)]
+        fb = B._field_one(call)
+        uncoarse += [(call, w) for w in fb if not coarse(B, w)]
+        counts.append(f"{call}: {len(schema_only)} of {len(fa)} schema-only "
+                      f"{schema_only[:4]}, narrowed {len(fb)}")
+    check("CONTROL: the default field of a drawn call offers partners that "
+          "stand in no admitted coarse relation",
+          any(" 0 of " not in c for c in counts), counts)
+    check("the default field's schema-only partners each stand in a "
+          "registry schema", not unschema, unschema[:6])
     check("a NARROWED admit shuts the schema half: every word in that field "
-          "passes the narrowed coarse door",
-          fb and all(coarse(B, w) for w in fb), f"{len(fb)} words")
+          "passes the narrowed coarse door", not uncoarse, uncoarse[:6])
 
     # -- 45b NO RENDERER DISCLOSES A SKIPPED ROUTE any more. The cliché
     # draft is read by its own reviser, whose declared pair is what opens a
@@ -5956,13 +6130,26 @@ def test_a_field_is_per_place_not_per_line():
     from quality import propose as PR
     from quality import slots as _SL
     from quality.loop import revise_loop
-    draft = ["she turned the key and shut the door",
-             "and walked alone into the night",
-             "i left my keys before the war"]
+    # DRAWN AND SPLICED since 2026-12-11, as §52 builds its draft from
+    # `DB.mandate_web`: L1 is the web's L1 and L2 its L2 (families K1 and
+    # K2); L3 is the web's L3, which rhymes with L1 (family K1), with its T2
+    # word replaced by the end word of the web's L5 (a lone line, in a vowel
+    # group no K2 line is in, so T2 does not rhyme with L2) and its T4 word
+    # by the end word of the web's L8 (family K3). L4, below, is the web's
+    # L6, of family K3 on another word: it rhymes with L3's T4 word.
+    web = DB.mandate_web()
+    third = CL.words_of(web[3])
+    if len(third) < 5:
+        raise AssertionError(f"PREMISE: the web's L3 {web[3]!r} has fewer "
+                             f"than five words (LYRIC_DRAW_SEED={CL.seed()})")
+    third[1] = CL.words_of(web[5])[-1]
+    third[3] = CL.words_of(web[8])[-1]
+    draft = [_bare(web[1]), _bare(web[2]), " ".join(third)]
+    print(f"    drawn: {draft} + {_bare(web[6])!r}")
     m = SC.mandate([[2, "3.T2"], [1, 3]], n_lines=3, default_relation="RHYME")
     bs = {b.line_no: b for b in R.brief(draft, m)}
     check("the probe's shape: only L3 is flagged, and its flag is group A "
-          "at its T2 word (night ~ left)",
+          "at its T2 word (L2's end word ~ L3's T2 word)",
           [n for n, brief in bs.items()
            if any(f.severity == "flag" for f in brief.findings)] == [3]
           and any(f.code == "SCHEME_VIOLATION" and f.locations == [2, 3]
@@ -6001,7 +6188,7 @@ def test_a_field_is_per_place_not_per_line():
     # AN ORDINARY END-RHYME MANDATE IS BYTE-IDENTICAL: one place, one field,
     # the same call order — pinned against the song's own L14, whose field
     # §19 measures.
-    draft4 = draft + ["she knew the chance was hers to seize"]
+    draft4 = draft + [_bare(web[6])]
     m4 = SC.mandate([[2, "3.T2"], [1, 3], [4, "3.T4"]], n_lines=4,
                     default_relation="RHYME")
     # The words come from the test's oracle since 2026-10-27 (D6): the
@@ -6090,7 +6277,6 @@ def test_the_offer_is_screened_from_the_offered_words_own_side():
     """
     print("\n51. M-185 — offered words are screened from THEIR side, so "
           "taking one cannot re-open the line")
-    from quality import propose as PR
     head = R.modal_head("door")
     off_old_shape, forb = R.modal_field("door")
     check("`modal_head` is the head `modal_field` returns, unchanged",
@@ -6102,9 +6288,7 @@ def test_the_offer_is_screened_from_the_offered_words_own_side():
           and not set(dropped) & set(forbidden),
           f"{len(dropped)} dropped, {len(offered)} offered, "
           f"{len(forbidden)} forbidden")
-    check("the audit's six re-opening offers are among the dropped",
-          {"lenore", "bore", "gore", "yore", "implore", "wore"}
-          <= set(dropped), sorted(dropped)[:12])
+    # REMOVED 2026-12-11: the audit's six dropped words; covered by "EXACT: every one of the first six dropped words does carry it".
     reopen_kept = [w for w in offered if "door" in R.modal_head(w)]
     check("EXACT: no offered word carries the call in its own head — the "
           "conservative screen kept nothing it should have dropped",
@@ -6113,19 +6297,7 @@ def test_the_offer_is_screened_from_the_offered_words_own_side():
     check("EXACT: every one of the first six dropped words does carry it — "
           "the screen dropped what the grader would have charged",
           reopen_dropped == dropped[:6], (reopen_dropped, dropped[:6]))
-    # THE BRIEF AND THE PROMPT carried the count and the reason until
-    # 2026-10-27 (D6 on #519); neither carries a menu or a screen now.
-    draft = ["she turned the key and shut the door",
-             "and walked alone into the night",
-             "i left my keys beside the floor"]
-    b = {x.line_no: x for x in R.brief(draft, [[1, 3]])}
-    b3 = b.get(3) or b.get(1)
-    prompt = PR.render_line(b3, draft) if b3 else ""
-    check("the briefed line carries no screened-out list, and the prompt "
-          "names none",
-          b3 is None or (not b3.screened_out and "are NOT offered" not in prompt
-                         and "own modal head" not in prompt),
-          None if b3 is None else b3.screened_out[:6])
+    # REMOVED 2026-12-11: screened_out check could not fail (never set, revise.py:683); covered by §53's and §69's no-menu prompt checks.
 
 
 def test_the_ban_is_the_same_field_as_the_offer():
@@ -6250,11 +6422,20 @@ def test_a_pair_finding_names_its_own_group():
     """
     print("\n54. M-207 — a pair finding names two LINES, and the group it "
           "was actually judged in")
-    # PHONOLOGICAL TWINS since 2026-10-27 (`fixtures/phonological_twin.py`,
-    # seed 20261027; the four bound words wait/weight/hold/cold kept): the
-    # lines quoted an AI-written draft deleted with the song bank.
-    lines = ["we can wait for the pong hold",
-             "the weight of it, the chong cold"]
+    # DERIVED since 2026-12-11 (`_twin_pairs`); until then the phonological
+    # twins' ~~wait/weight/hold/cold~~ were typed. A drawn homophone pair is
+    # bound at L1's T3 and L2's T2, a drawn same-spelled rhyme pair at the
+    # line ends, and the other words are drawn end words.
+    homophones, rimes = _twin_pairs()
+    rng = __import__("random").Random(f"{CL.seed()}/revise/m207")
+    (h1, h2), (r1, r2) = rng.choice(homophones), rng.choice(rimes)
+    fill = [d["word"] for d in CL.draw_words(
+        5, "revise/m207/fill",
+        where=lambda w: w not in {h1, h2, r1, r2} and w.isalpha())]
+    lines = [" ".join([fill[0], fill[1], h1, fill[2], r1]),
+             " ".join([fill[3], h2, fill[4], r2])]
+    print(f"    derived: homophones {h1}/{h2} of {len(homophones)}, "
+          f"same-spelled rhyme {r1}/{r2} of {len(rimes)}; lines {lines}")
     # B binds word 3 against word 2; H binds the two line ENDS. Both hold the
     # same LINE PAIR, at different WORDS — which is what the planner's own
     # overlap rule guarantees whenever two groups share a pair (M-80).
@@ -6274,7 +6455,9 @@ def test_a_pair_finding_names_its_own_group():
     check("the premise: the ban, asked directly, fires on the END words",
           any(f.code == "HOMEOTELEUTON" for f in bans),
           [f.code for f in bans])
-    ban = [f for f in bans if f.code == "HOMEOTELEUTON"][0]
+    ban = next((f for f in bans if f.code == "HOMEOTELEUTON"), None)
+    if ban is None:
+        return
     check("...and the judge PASSES the other place",
           RL.pair_satisfies(
               RL.REGISTRY["rime riche"],
@@ -6314,30 +6497,36 @@ def test_a_holding_pair_with_a_pursued_note_is_not_violated():
     print("\n70. a holding pair is not VIOLATED and is not asked to change")
     import dataclasses
     from quality import propose as PR
-    lines = ["I sat down with a book to read",
-             "and fell asleep across the bed",
-             "she stepped up close and grabbed the mic",
-             "then rode away upon her bike"]
-    m = SC.mandate([[1, 2], [3, 4]], n_lines=4)
+    # REMOVED 2026-12-11: read/bed and mic/bike holding checks repeat §29; covered by "...files no MODAL_RHYME or HOMEOTELEUTON" and its no-brief check.
+    # DRAWN since 2026-12-11 (read/floor was typed): two drawn lines whose
+    # end words are one syllable, read one way (`_monosyllable_at`), on two
+    # different last stressed vowels (`DB.different_vowel`) and sharing no
+    # phone, so no relation the default admits can hold the pair.
+    l1 = _bare(CL.lines(1, "revise/held-note/L1", where=lambda l: (
+        _FILLER(l) and _monosyllable_at(l, -1)))[0])
+    w1 = CL.words_of(l1)[-1]
+    l2 = _bare(CL.lines(1, "revise/held-note/L2", where=lambda l: (
+        _FILLER(l) and _monosyllable_at(l, -1) and DB.different_vowel(l1, l)
+        and set(CL.cmudict()[CL.words_of(l)[-1]]).isdisjoint(
+            CL.cmudict()[w1])))[0])
+    bad = [l1, l2]
+    print(f"    drawn: {bad}")
+    m = SC.mandate([[1, 2]], n_lines=2)
     R = RV.Reviser()
-    found = R.inspect(lines, m)
-    check("read/bed holds and files no MODAL_RHYME (it did until 2026-10-27)",
-          not any(f.code == "MODAL_RHYME"
-                  for fs in found["per_line"].values() for f in fs),
-          [(ln, f.code) for ln, fs in found["per_line"].items() for f in fs])
-    b = [x for x in R.brief(lines, m) if x.line_no == 2]
-    check("...so no brief asks for L2's word to change",
-          not b or not b[0].violated_groups,
-          b[0].violated_groups if b else "not briefed")
-    bad = list(lines)
-    bad[1] = "and fell asleep across the floor"
-    bv = [x for x in R.brief(bad, m) if x.line_no == 2][0]
+    bv = next((x for x in R.brief(bad, m) if x.line_no == 2), None)
+    check("CONTROL: L2 of the pair that does not hold is briefed",
+          bv is not None, "L2 carries no brief")
+    if bv is None:
+        return
+    # The standing text, built from the drawn end word in the program's own
+    # shape (`Brief.__str__`: `L{n} ({w!r})` and then ` — VIOLATED`).
+    violated = f"L1 ({w1!r}) — VIOLATED"
     check("a pair that does NOT hold is still VIOLATED, with no note "
           "recorded",
           bv.violated_groups == ("A",)
           and not getattr(bv, "noted_groups", None)
-          and "L1 ('read') — VIOLATED" in str(bv),
-          (bv.violated_groups, getattr(bv, "noted_groups", None)))
+          and violated in str(bv),
+          (bv.violated_groups, getattr(bv, "noted_groups", None), violated))
     held = dataclasses.replace(bv, violated_groups=(),
                                noted_groups={"A": ("SHARED_SUFFIX",)})
     check("a group holding with a note prints HOLDS as written, with the "
@@ -6355,13 +6544,7 @@ def test_a_holding_pair_with_a_pursued_note_is_not_violated():
           and "leave that word alone" not in prompt
           and "the word to change" not in prompt
           and "asks to change" not in prompt, prompt[:600])
-    after = list(lines)
-    after[1] = "and fell asleep across the dead"
-    v = R.verify(lines, after, m, targeted=[2])
-    check("verify() rejects nothing for taking a modal candidate",
-          "modal_violations" not in v
-          and not any("modal" in r for r in v["reasons"]),
-          (v["accepted"], v["reasons"][:2]))
+    # REMOVED 2026-12-11: `dead` verify repeats §41; covered by "moving to a word the internal ranking calls most predictable is NOT rejected for that".
 
 
 def test_the_offer_falls_back_per_call_when_the_conjunction_is_empty():
@@ -6374,9 +6557,19 @@ def test_the_offer_falls_back_per_call_when_the_conjunction_is_empty():
           "accepted")
     from quality import propose as PR
     from quality.loop import swap_at_slot
-    draft = ["she turned the key and shut the door",
-             "and walked alone into the night",
-             "i left my keys beside the lamp"]
+    # DRAWN since 2026-12-11 (the three lines were typed): L1's and L2's end
+    # words and L3's T2 word -- the group's three places -- are on three
+    # different last stressed vowels (`DB.different_vowel`), so no pair of
+    # them rhymes and L3 is briefed with two calls; L3's T2 word is one
+    # syllable read one way (`_monosyllable_at`) and not its end word.
+    l1 = _bare(CL.lines(1, "revise/one-call/L1", where=_FILLER)[0])
+    l2 = _bare(CL.lines(1, "revise/one-call/L2", where=lambda l: (
+        _FILLER(l) and DB.different_vowel(l1, l)))[0])
+    l3 = _bare(CL.lines(1, "revise/one-call/L3", where=lambda l: (
+        _FILLER(l) and len(CL.words_of(l)) >= 4 and _monosyllable_at(l, 1)
+        and DB.different_vowel(l1, l2, CL.words_of(l)[1])))[0])
+    draft = [l1, l2, l3]
+    print(f"    drawn: {draft}")
     m = SC.mandate([["1", "2", "3.T2"]], n_lines=3, default_relation="RHYME")
     b = {x.line_no: x for x in R.brief(draft, m)}.get(3)
     check("L3 is briefed with no joint search result and no per-call menu",
@@ -6390,10 +6583,19 @@ def test_the_offer_falls_back_per_call_when_the_conjunction_is_empty():
           and "OFFERED" not in prompt, prompt[:300])
     calls = tuple(dict.fromkeys(
         w for _, _, cl in b.must_answer for _, w in cl if w))
-    accepted = []
+    accepted, asked = [], 0
     for call in calls:
         offered, _head = R.joint_field((call,))
-        for w in list(offered)[:6]:
+        # The oracle's words ANSWER the call under the declared RHYME by the
+        # dictionary (`CL.end_key`), read on the words alone, never on what
+        # `verify` does with them: the default field also offers near
+        # partners (at seed 3 `lord` for `abroad`), which the declared
+        # relation does not admit, so they answer no call. (2026-12-11)
+        key = CL.end_key(call, "rhyme")
+        rhymes = [w for w in offered if w.isalpha()
+                  and CL.end_key(w, "rhyme") == key]
+        asked += len(rhymes[:6])
+        for w in rhymes[:6]:
             moved = swap_at_slot(draft[2], b.slot, w, lex=R.lex)
             if moved is None:
                 continue
@@ -6403,6 +6605,10 @@ def test_the_offer_falls_back_per_call_when_the_conjunction_is_empty():
             if v.get("accepted"):
                 accepted.append((call, w, v["fixed"]))
                 break
+    if not asked:
+        raise AssertionError(
+            f"PREMISE: no word the field offers for {calls} rhymes with its "
+            f"call by the dictionary (LYRIC_DRAW_SEED={CL.seed()})")
     check("a word answering ONE call, spliced at the slot the brief names, "
           "is ACCEPTED by `verify()`", accepted, accepted[:3])
 
@@ -6453,6 +6659,7 @@ def test_the_hook_is_read_from_the_slot_not_the_snapshot():
           "hook line is not HOOK_ABSENT; a blueprint naming only a phrase "
           "is graded exactly as before")
     import copy as _cp
+    GAP_LINES, _hook, GAP_BLUEPRINT, moved = gap_draft()
     before = list(GAP_LINES)
     # A blueprint whose `hooks` is a SNAPSHOT of L3 (the chorus's first
     # line), the shape `plan.fill_plan` writes.
@@ -6461,9 +6668,11 @@ def test_the_hook_is_read_from_the_slot_not_the_snapshot():
     bp_slot = _cp.deepcopy(bp_phrase)
     bp_slot["hook_slot"] = 3
     after = list(before)
-    after[2] = "we watched the quiet " + before[2].rsplit(" ", 1)[-1]
-    # Preserve the rhyme endpoint so this control reaches the hook diff
-    # without introducing a separate pronunciation-coverage regression.
+    # DRAWN since 2026-12-11 (a typed head was set before L3's end word): a
+    # drawn line on L3's own end word (`gap_draft`), so the rhyme endpoint
+    # is preserved and this control reaches the hook diff.
+    after[2] = moved
+    print(f"    drawn: {before}; L3 moved to {moved!r}")
     codes = lambda found: {f.code for f in found.get("whole", [])}  # noqa: E731
 
     f0 = R.inspect(before, GAP_SCHEME, blueprint=bp_slot)
@@ -6573,8 +6782,21 @@ def test_the_verdict_carries_the_judging_spans():
     import inspect as _inspect
     from lyric_harness import Attribution
     import lyric_harness as _LH
-    draft = ["she shut the door", "and walked into the night",
-             "i left my keys beside the lamp"]
+    # DRAWN since 2026-12-11 (the report's three lines were typed). The two
+    # words the slotted pair judges -- L2's end word and L3's T2 word -- are
+    # one syllable and read one way (`_monosyllable_at`), so the span
+    # that judges them is each word whole and can claim it; L3 has four
+    # words or more, so its T2 word is not its end word.
+    draft = [_bare(l) for l in CL.lines(1, "revise/judging-spans/L1",
+                                         where=_FILLER)]
+    draft += [_bare(l) for l in CL.lines(
+        1, "revise/judging-spans/L2", where=lambda l: _FILLER(l)
+        and _monosyllable_at(l, -1) and _bare(l) not in draft)]
+    draft += [_bare(l) for l in CL.lines(
+        1, "revise/judging-spans/L3", where=lambda l: _FILLER(l)
+        and len(CL.words_of(l)) >= 4 and _monosyllable_at(l, 1)
+        and _bare(l) not in draft)]
+    print(f"    drawn: {draft}")
     # THE CLI'S OWN SHAPE (`_groups` in lyric_harness.py): members left as
     # strings, so `mandate()` — the one definition of what a member may be —
     # parses the `3.T2` placement exactly as `--groups=2,3.T2;1,3` does.
@@ -6639,7 +6861,16 @@ def test_a_slot_offer_names_only_words_the_slot_can_anchor():
     # not screened through the grade (M-315), so the slot's own anchor test
     # has to be asked of it: the SAME predicate `grade()` applies.
     from quality import slots as _SL
-    draft = ["Keep the lamp until the dawn", "Leave it gone, the dark is long"]
+    import lyric_harness as _LH
+    # DRAWN since 2026-12-11 (the run's two lines were typed): two drawn
+    # lines, L2 of four words or more so its T3 word is not its end word.
+    draft = [_bare(l) for l in CL.lines(1, "revise/slot-offer/call",
+                                         where=_FILLER)]
+    draft += [_bare(l) for l in CL.lines(
+        1, "revise/slot-offer/place",
+        where=lambda l: _FILLER(l) and len(CL.words_of(l)) >= 4
+        and _bare(l) != draft[0])]
+    print(f"    drawn: {draft}")
     m = SC.mandate([["1.endword", "2.T3"]], n_lines=2)
     b = {x.line_no: x for x in R.brief(draft, m)}.get(2)
     # The brief offers nothing since 2026-10-27 (D6 on #519); the place
@@ -6648,8 +6879,7 @@ def test_a_slot_offer_names_only_words_the_slot_can_anchor():
     check("the brief offers no words at L2's T3 place",
           b is None or not b.fields_by_slot, b and b.fields_by_slot)
     f = R.member_place_field(draft, m, 2, 0)
-    check("the fixture: the internal T3 place field is a non-empty "
-          "dawn-family field",
+    check("the fixture: the internal T3 place field is non-empty",
           f is not None and len(f.offered) > 0,
           (list(f.offered)[:6], f.grader_refused) if f else f)
     if f is None:
@@ -6658,22 +6888,43 @@ def test_a_slot_offer_names_only_words_the_slot_can_anchor():
     check("every offered word anchors at T3 when spliced in — the grade "
           "could judge each of them", bad == [], bad)
     # 2026-10-01, CLAUDE.md standing rule 5: a small word may be sung
-    # stressed, so `on` anchors at T3 on its stressed reading AA1 N and the
-    # grade JUDGES the spliced pair (measured: dawn/on judged, 0 refused).
-    # Offering it first is no longer the defect; the screen still holds,
-    # because the same predicate refuses a word no dictionary reads.
-    # MEASURED: offered ['on', 'sean', 'von', ...], grader_refused ().
-    # superseded: `on` not offered and named in `grader_refused`.
-    check("`on`, the word the run was offered first, now anchors at T3 sung "
-          "stressed, so it is offered rather than named as one the grader "
-          "could not judge — and the anchor predicate still refuses a word "
-          "no dictionary reads",
-          "on" in f.offered and "on" not in f.grader_refused
-          and R._anchors_at(draft[1], f.slot, "on")
-          and not R._anchors_at(draft[1], f.slot, "qzzxv"),
-          (list(f.offered)[:6], f.grader_refused))
+    # stressed, so `on` anchored at T3 on its stressed reading AA1 N and the
+    # grade judged the spliced pair. DERIVED since 2026-12-11, over the
+    # whole population rather than the run's one word: every SMALL word --
+    # one the program's own weak lists name (`WEAK_ALWAYS_V2`,
+    # `WEAK_NONFINAL_V2`) -- that has a reading with a primary stress in the
+    # raw cmudict.dict must anchor at T3 spliced in, and none the field held
+    # before the anchor screen is named as one the grader could not judge.
+    small = sorted(w for w in _LH.WEAK_ALWAYS_V2 | _LH.WEAK_NONFINAL_V2
+                   if any(p.endswith("1") for r in _raw_cmudict().get(w, ())
+                          for p in r))
+    unanchored = [w for w in small
+                  if not R._anchors_at(draft[1], f.slot, w)]
+    cur = R._incumbent(draft, 2, f.slot)
+    pre, _forb, _drop = R.joint_field_screened(list(f.calls), exclude=(cur,))
+    small_refused = [w for w in small if w in pre and w in f.grader_refused]
+    nonword = CL.nonword("revise/slot-offer/nonword")
+    check("every small word with a stressed reading anchors at T3 sung "
+          "stressed, none the field held is named as one the grader could "
+          "not judge — and the anchor predicate still refuses a word no "
+          "dictionary reads",
+          small and not unanchored and not small_refused
+          and not R._anchors_at(draft[1], f.slot, nonword),
+          f"{len(small)} small words; not anchoring {unanchored}; "
+          f"grader-refused {small_refused}; nonword {nonword!r}")
+    # The CONTROL, drawn since 2026-12-11 (`swan` was typed): a content word
+    # -- not small -- from the field the calls give BEFORE the anchor screen
+    # (`joint_field_screened`, the screen's own input) is still offered.
+    content = sorted(w for w in pre if w not in small and w != cur)
+    if not content:
+        raise AssertionError(
+            f"PREMISE: the field before the anchor screen holds no content "
+            f"word for calls {f.calls} (LYRIC_DRAW_SEED={CL.seed()})")
+    import random as _rnd
+    kept = _rnd.Random(f"{CL.seed()}/revise/slot-offer/content").choice(
+        content)
     check("control: a content word the slot does anchor is still offered",
-          "swan" in f.offered, list(f.offered)[:12])
+          kept in f.offered, (kept, list(f.offered)[:12]))
 
 
 def test_a_denominator_changes_no_verdict_but_meter_locked():

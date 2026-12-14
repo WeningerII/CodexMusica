@@ -19,9 +19,15 @@ from quality.fixtures import seeded_lines as SL       # noqa: E402
 # the panel passed; those were AI-written songs, deleted with the bank
 # (owner-approved). `fixtures/seeded_lines.py` builds the same shapes from
 # seeded dictionary words in fixed frames: a 25-line draft with noun stacks
-# at 8, 14, 23 and 25 (seed 100), and five drafts with none.
-WITNESS = SL.draft(100, 25, (8, 14, 23, 25))
-PLAIN = [SL.draft(seed, 12) for seed in range(1, 6)]
+# at 8, 14, 23 and 25, and five drafts with none. DRAWN BY THE RUN'S SEED
+# since 2026-12-11 (they were the fixed seeds 100 and 1 to 5, and the lines
+# below 7 to 10): a fixed seed is fixed words, and seed 100 passed by chance
+# (measured: 788 of 1,000 single stack draws from the old pool read as a
+# stack, so four of four at one fixed seed was a 39% chance). `SL.stack` now
+# redraws until every word reads as a noun, so the shape holds at every seed.
+_SEED = f"{CL.seed()}/sentencehood"
+WITNESS = SL.draft(f"{_SEED}/witness", 25, (8, 14, 23, 25))
+PLAIN = [SL.draft(f"{_SEED}/plain/{i}", 12) for i in range(1, 6)]
 
 #: THE BOUNDARY LINES ARE DRAWN (the owner's ruling of 1 Dec 2026: no typed
 #: lines). The verbless line is the first of 60 drawn plain lines of 5 to 9
@@ -140,20 +146,23 @@ def test_the_boundary():
     check("a drawn verbless, function-word-rich line is not a stack",
           not SH.line_is_stacked(verbless), verbless)
     check("a comma-spliced noun inventory is",
-          SH.line_is_stacked(SL.stack(7)), SL.stack(7))
+          SH.line_is_stacked(SL.stack(f"{_SEED}/stack")),
+          SL.stack(f"{_SEED}/stack"))
     fragment, passed = drawn_fragment()
     for line, why in passed:
         print(f"     passed over (draw seed {CL.seed()}): {line!r}: {why}")
     check("a short fragment is beneath the predicate's notice",
           not SH.line_is_stacked(fragment), fragment)
     check("an imperative is finite — a comma-spliced imperative is a "
-          "sentence", not SH.line_is_stacked(SL.imperative(7)),
-          SL.imperative(7))
+          "sentence",
+          not SH.line_is_stacked(SL.imperative(f"{_SEED}/imperative")),
+          SL.imperative(f"{_SEED}/imperative"))
 
 
 def test_the_gate_asks_nothing_of_small_drafts():
     print("\n3. the calibration population's own floor")
-    rep = SH.report([SL.stack(7), SL.clause(8), SL.clause(9), SL.phrase(10)])
+    rep = SH.report([SL.stack(f"{_SEED}/small/1"), SL.clause(f"{_SEED}/small/2"),
+                     SL.clause(f"{_SEED}/small/3"), SL.phrase(f"{_SEED}/small/4")])
     check("a 4-line draft with one stacked line gets the NOTE and no flag — "
           "the ceiling was calibrated on songs of >= 8 lines and asks "
           "nothing below its own population",

@@ -32,6 +32,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { drawnLines } = require('./_drawn_lines');
 
 const ROOT = path.join(__dirname, '..');
 const MIME = {
@@ -74,21 +75,105 @@ function serve(dir) {
   });
 }
 
-// A saved session with one card, in the shape uiRestoreSession reads.
+// The typed words of this check are drawn by seed (LYRIC_DRAW_SEED) from the
+// song collection: bare lines, so their tokens are words as written. Two
+// lines are the Works queries, two more are the handed-over song, and
+// single words (distinct, case-insensitively, from each other) stand in for
+// the quick queries. A draw that cannot meet that fails by name.
+const DRAW = drawnLines({ tag: 'library-shell/works', n: 200, words: '2-6', bare: true });
+const premise = (ok, what) =>
+  assert.ok(ok, `PREMISE: ${what} (corpus draw seed ${DRAW.seed}, tag library-shell/works)`);
+premise(DRAW.lines.length >= 8, 'eight distinct bare lines');
+const [QUERY, QUERY_SECOND, SONG_FIRST, SONG_SECOND, ...SPARE] = DRAW.lines;
+premise(QUERY.includes(' '), 'the first query has more than one word');
+const WORDS = [];
+for (const line of SPARE)
+  for (const w of line.split(' '))
+    if (w.length >= 4 && !WORDS.some((x) => x.toLowerCase() === w.toLowerCase())) WORDS.push(w);
+premise(WORDS.length >= 3, 'three distinct words of four letters or more');
+const [WORD_STALE, WORD_ORDINARY, WORD_COMMITTED] = WORDS;
+// The address a committed query is written as: the router's query-string form.
+const queryHash = (q) => '#library/works?' + new URLSearchParams({ q }).toString();
+const searchQuery = (url) => new URL(url).searchParams.get('q');
+// The importer's own accepted values: its protocol constant, the Library's own
+// language list, and the one character after the digest that no drawn line holds.
+const importApi = require('../src/library-import.js');
+const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/data/catalog.json'), 'utf8'));
+const SONG = `${SONG_FIRST}\n${SONG_SECOND}`;
+// Every catalog language the importer admits for the writer: the handoff runs
+// once for each.
+const LANGUAGES = catalog.languages.filter((l) => importApi.eligibleForWriter(SONG, l).eligible);
+premise(LANGUAGES.length > 0, 'a catalog language the importer admits for the writer');
+let TAMPER = '';
+for (let c = 0x21; !TAMPER; c++)
+  if (!SONG.includes(String.fromCharCode(c))) TAMPER = String.fromCharCode(c);
+
+// Wording and format numbers the program itself writes, read from its source:
+// the version uiAutosave stamps on a saved session, the Library tab labels
+// (src/pages/library.js mount), and the title the Library shows when a chunk
+// fails to load (the catch in the same file).
+const programSource = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+const sourceMatch = (file, re, what) => {
+  const m = programSource(file).match(re);
+  assert.ok(m, `PREMISE: ${file} still holds ${what}`);
+  return m[1];
+};
+const SESSION_VERSION = Number(
+  sourceMatch(
+    'src/workbench.js',
+    /function uiAutosave\(\)[\s\S]*?version: (\d+),/,
+    'the saved-session version'
+  )
+);
+// The section tab table in the Library page's mount: [sub-route, label] rows.
+const TAB_LABELS = Object.fromEntries(
+  [
+    ...sourceMatch(
+      'src/pages/library.js',
+      /role="tablist" aria-label="Library sections">\$\{\[([\s\S]*?)\]\s*\.map/,
+      'the section tab table'
+    ).matchAll(/\[\s*'([^']*)',\s*'([^']+)'\s*\]/g),
+  ].map((m) => [m[1], m[2]])
+);
+assert.ok('' in TAB_LABELS, 'PREMISE: the tab table has a tab with no sub-route');
+const FAILURE_TITLE = sourceMatch(
+  'src/pages/library.js',
+  /LIBRARY\.failure = error;[\s\S]*?title: '([^']+)'/,
+  'the chunk-failure title'
+);
+
+// A saved session with one card, in the shape uiRestoreSession reads; its
+// instrument and tradition are the first of the shipped indexes.
+const firstId = (kind) =>
+  JSON.parse(fs.readFileSync(path.join(ROOT, 'api', kind, 'index.json'), 'utf8')).items[0].id;
 const SESSION = {
-  version: 1,
-  name: 'T',
-  cards: [{ id: 'c1', instrumentId: 'voice', traditionId: 'dub', parts: {} }],
+  version: SESSION_VERSION,
+  name: firstId('traditions'),
+  cards: [
+    {
+      id: firstId('instruments'),
+      instrumentId: firstId('instruments'),
+      traditionId: firstId('traditions'),
+      parts: {},
+    },
+  ],
 };
 
+// The newest full Chromium under PLAYWRIGHT_BROWSERS_PATH, in either layout
+// Playwright has shipped (chrome-linux, chrome-linux64); else undefined, and
+// Playwright looks for its own default.
 function chromiumPath() {
   const base = process.env.PLAYWRIGHT_BROWSERS_PATH;
   if (!base || !fs.existsSync(base)) return undefined;
-  for (const d of fs.readdirSync(base)) {
-    if (!/^chromium-\d+$/.test(d)) continue;
-    const exe = path.join(base, d, 'chrome-linux', 'chrome');
-    if (fs.existsSync(exe)) return exe;
-  }
+  const builds = fs
+    .readdirSync(base)
+    .filter((d) => /^chromium-\d+$/.test(d))
+    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  for (const d of builds)
+    for (const layout of ['chrome-linux64', 'chrome-linux']) {
+      const exe = path.join(base, d, layout, 'chrome');
+      if (fs.existsSync(exe)) return exe;
+    }
   return undefined;
 }
 
@@ -183,12 +268,16 @@ function chromiumPath() {
   };
   // A section is shown when the chunk that owns it has drawn its own content
   // into #library-main (core sets the chunk name before the chunk loads, so
-  // the name alone is not enough).
+  // the name alone is not enough). Keyed by the tab table's route ids (kept as
+  // written: they are identifiers, not words), each with the chunk id and a
+  // selector of what that chunk draws. A route the table lacks fails by name.
   const SECTIONS = {
-    Explore: ['core', '.lib-shelf'],
-    Works: ['works', '.lw-table tbody tr'],
-    'Sources & rights': ['rights', '.lr-view'],
+    '': ['core', '.lib-shelf'],
+    '/works': ['works', '.lw-table tbody tr'],
+    '/rights': ['rights', '.lr-view'],
   };
+  for (const route of Object.keys(SECTIONS))
+    assert.ok(route in TAB_LABELS, `PREMISE: the tab table has the route '${route}'`);
   const shown = (page, section) =>
     page.waitForFunction(
       ([chunk, selector]) => {
@@ -211,19 +300,21 @@ function chromiumPath() {
     const searches = [];
     await page.route('**/library/v1/search?*', (route) => {
       searches.push(new URL(route.request().url()).searchParams.get('q'));
+      // The stubbed search answers no rows: the field names are the program's
+      // response shape and it carries no words.
       return route.fulfill({ json: { items: [], total: 0 } });
     });
-    await shown(page, 'Works');
-    await page.locator('[data-lw="q"]').fill('william sidney walker');
+    await shown(page, '/works');
+    await page.locator('[data-lw="q"]').fill(QUERY);
     await page.locator('[data-lw="q"]').press('Enter');
-    await page.waitForFunction(() => location.hash === '#library/works?q=william+sidney+walker');
-    const immediate = await page.evaluate(() => {
+    await page.waitForFunction((h) => location.hash === h, queryHash(QUERY));
+    const immediate = await page.evaluate((second) => {
       const input = document.querySelector('[data-lw="q"]');
-      input.value = 'john donne';
+      input.value = second;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       document.querySelector('[data-ui="lib-section"][data-id="/rights"]').click();
       return location.hash;
-    });
+    }, QUERY_SECOND);
     assert.equal(immediate, '#library/rights');
     await page.waitForTimeout(400);
     const settled = await page.evaluate(() => ({
@@ -242,14 +333,14 @@ function chromiumPath() {
       'pending Works query cannot replace Rights while its chunk loads'
     );
     assert.equal(settled.selected, '/rights');
-    assert.ok(!searches.includes('john donne'), 'departing query sends no search');
+    assert.ok(!searches.includes(QUERY_SECOND), 'departing query sends no search');
     if (heldRights) await heldRights.continue();
-    await shown(page, 'Sources & rights');
+    await shown(page, '/rights');
     await page.goBack();
     await page.locator('[data-lw="q"]').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('[data-lw="q"]').inputValue(), 'william sidney walker');
+    assert.equal(await page.locator('[data-lw="q"]').inputValue(), QUERY);
     await page.goForward();
-    await shown(page, 'Sources & rights');
+    await shown(page, '/rights');
     assert.equal(await page.evaluate(() => location.hash), '#library/rights');
     assert.deepEqual(s.errors, []);
     await s.close();
@@ -273,7 +364,7 @@ function chromiumPath() {
   {
     const s = await open(dirs.lazy, '#library');
     const { page } = s;
-    await shown(page, 'Explore');
+    await shown(page, '');
     assert.ok(await page.$('button.cm-tab[data-view="library"]'), 'the Library nav entry');
     // Explore is core's own: core alone, fetched once.
     assert.deepEqual(
@@ -301,23 +392,23 @@ function chromiumPath() {
       'every chunk has sha384 integrity'
     );
     await page.click('[data-ui="lib-section"][data-id="/works"]');
-    await shown(page, 'Works');
+    await shown(page, '/works');
     assert.equal(await page.evaluate(() => location.hash), '#library/works');
     await page.goBack();
-    await shown(page, 'Explore');
+    await shown(page, '');
     assert.equal(await page.evaluate(() => location.hash), '#library');
     await page.goForward();
-    await shown(page, 'Works');
+    await shown(page, '/works');
     await page.click('button.cm-tab[data-view="genre"]');
     await page.waitForFunction(() => UI.view === 'genre');
     await page.click('button.cm-tab[data-view="library"]');
-    await shown(page, 'Works');
+    await shown(page, '/works');
     assert.equal(await page.evaluate(() => location.hash), '#library/works', 'resumes');
     const loaded = s.requests.filter((p) => p.startsWith('/library/code/'));
     assert.deepEqual(
       loaded.map(chunkOf).sort(),
       ['core', 'works'],
-      'Explore and Works load core and works, each once: ' + loaded.join(' ')
+      'the two sections load core and works, each once: ' + loaded.join(' ')
     );
     const scripts = await integrity();
     assert.equal(scripts.length, 2, 'one script element per chunk');
@@ -371,7 +462,7 @@ function chromiumPath() {
       'the prefetch is added once'
     );
     await page.click('button.cm-tab[data-view="library"]');
-    await shown(page, 'Explore');
+    await shown(page, '');
     assert.deepEqual(s.errors, []);
     await s.close();
   }
@@ -386,7 +477,7 @@ function chromiumPath() {
     const holdBoot = new Promise((r) => (release = r));
     const s = await open(dirs.lazy, '#library', null, { session, holdBoot });
     const { page } = s;
-    await shown(page, 'Explore');
+    await shown(page, '');
     const api = () => s.requests.filter((p) => p.startsWith('/api/'));
     const first = s.requests.findIndex((p) => p.startsWith('/api/'));
     assert.ok(
@@ -460,25 +551,26 @@ function chromiumPath() {
     await page.route('**/library/v1/search?*', async (route) => {
       const q = new URL(route.request().url()).searchParams.get('q');
       searches.push(q);
-      if (q === 'committed' && !held) {
+      if (q === WORD_COMMITTED && !held) {
         held = route;
         return;
       }
+      // No rows, as above: the response shape only, no words.
       await route.fulfill({ json: { items: [], total: 0 } });
     });
-    await shown(page, 'Works');
+    await shown(page, '/works');
     const input = page.locator('[data-lw="q"]');
     const depart = (target, backImmediately = false) =>
       page.evaluate(
-        ({ target, backImmediately }) => {
+        ({ target, backImmediately, stale }) => {
           const input = document.querySelector('[data-lw="q"]');
-          input.value = 'stale';
+          input.value = stale;
           input.dispatchEvent(new Event('input', { bubbles: true }));
           document.querySelector(`button.cm-tab[data-view="${target}"]`).click();
           if (backImmediately) document.querySelector('button.cm-tab[data-view="library"]').click();
           return location.hash;
         },
-        { target, backImmediately }
+        { target, backImmediately, stale: WORD_STALE }
       );
     for (const target of ['genre', 'lyrics']) {
       const hash = await depart(target);
@@ -496,7 +588,7 @@ function chromiumPath() {
       );
       assert.deepEqual(searches, [], 'leaving before debounce sends no search');
       await page.click('button.cm-tab[data-view="library"]');
-      await shown(page, 'Works');
+      await shown(page, '/works');
       assert.equal(await input.inputValue(), '', 'return restores the last committed Works route');
       assert.equal(await page.evaluate(() => location.hash), '#library/works');
     }
@@ -506,17 +598,17 @@ function chromiumPath() {
     assert.equal(await input.inputValue(), '');
     assert.equal(await page.evaluate(() => location.hash), '#library/works');
 
-    await input.fill('ordinary');
-    await page.waitForFunction(() => location.hash === '#library/works?q=ordinary');
+    await input.fill(WORD_ORDINARY);
+    await page.waitForFunction((h) => location.hash === h, queryHash(WORD_ORDINARY));
     await page.waitForTimeout(100);
-    assert.deepEqual(searches, ['ordinary'], 'ordinary same-Library search still commits once');
-    await input.fill('committed');
+    assert.deepEqual(searches, [WORD_ORDINARY], 'ordinary same-Library search still commits once');
+    await input.fill(WORD_COMMITTED);
     const committedRequest = page.waitForRequest(
-      (r) => r.url().includes('/search?') && r.url().includes('q=committed')
+      (r) => r.url().includes('/search?') && searchQuery(r.url()) === WORD_COMMITTED
     );
     await input.press('Enter');
     await committedRequest;
-    assert.equal(await page.evaluate(() => location.hash), '#library/works?q=committed');
+    assert.equal(await page.evaluate(() => location.hash), queryHash(WORD_COMMITTED));
     await page.click('button.cm-tab[data-view="lyrics"]');
     await held.fulfill({ json: { items: [], total: 0 } });
     await page.waitForTimeout(350);
@@ -526,19 +618,19 @@ function chromiumPath() {
       'in-flight results cannot change the destination URL'
     );
     await page.click('button.cm-tab[data-view="library"]');
-    await page.waitForFunction(() => location.hash === '#library/works?q=committed');
+    await page.waitForFunction((h) => location.hash === h, queryHash(WORD_COMMITTED));
     await input.waitFor({ state: 'visible' });
     assert.equal(
       await input.inputValue(),
-      'committed',
+      WORD_COMMITTED,
       'an explicit Enter commit survives navigation'
     );
     await page.click('button.cm-tab[data-view="genre"]');
     await page.goBack();
     await page.waitForFunction(() => UI.view === 'library');
-    assert.equal(await page.evaluate(() => location.hash), '#library/works?q=committed');
+    assert.equal(await page.evaluate(() => location.hash), queryHash(WORD_COMMITTED));
     await input.waitFor({ state: 'visible' });
-    assert.equal(await input.inputValue(), 'committed', 'Back preserves the committed query');
+    assert.equal(await input.inputValue(), WORD_COMMITTED, 'Back preserves the committed query');
     await page.goForward();
     await page.waitForFunction(() => UI.view === 'genre');
     await page.waitForTimeout(350);
@@ -560,7 +652,7 @@ function chromiumPath() {
     const holdBoot = new Promise((r) => (release = r));
     const s = await open(dirs.lazy, '#library', null, { holdBoot });
     const { page } = s;
-    await shown(page, 'Explore');
+    await shown(page, '');
     const genreText = () =>
       page.evaluate(() => document.getElementById('surface-genre').textContent.trim());
     const skeleton = await genreText();
@@ -585,58 +677,66 @@ function chromiumPath() {
   // The in-page Lyrics handoff: uiOpenInLyrics hands one envelope to the
   // importer Lyrics registered. A valid envelope opens Lyrics on that text,
   // pushed so Back returns to the reading; a tampered one is refused and the
-  // Library stays where it was; the recipe is untouched either way.
-  {
+  // Library stays where it was; the recipe is untouched either way. Once for
+  // every language the writer admits.
+  for (const language of LANGUAGES) {
     const s = await open(dirs.lazy, '#library/works');
     const { page } = s;
-    await shown(page, 'Works');
+    await shown(page, '/works');
     const handoff = (tamper) =>
-      page.evaluate(async (tamper) => {
-        const envelope = {
-          protocol: CMLibraryImport.PROTOCOL,
-          version: 1,
-          handoffId: crypto.randomUUID(),
-          draftId: crypto.randomUUID(),
-          createdAt: new Date().toISOString(),
-          payload: {
-            text: 'The evening wind\nReturns the song',
-            title: 'Handoff test',
-            language: 'eng',
-            scope: 'whole',
-            provenance: {
-              snapshotId: 'snapshot:one',
-              unitId: 'unit:one',
-              workId: 'work:one',
-              editionId: 'edition:one',
-              revisionId: 'revision:one',
-              rights: { attribution: 'Source credit', notices: ['A notice'] },
+      page.evaluate(
+        async ({ tamper, text, language, extra }) => {
+          const tag = (kind) => `${kind}:${crypto.randomUUID()}`;
+          const envelope = {
+            protocol: CMLibraryImport.PROTOCOL,
+            version: CMLibraryImport.VERSION,
+            handoffId: crypto.randomUUID(),
+            draftId: crypto.randomUUID(),
+            createdAt: new Date().toISOString(),
+            payload: {
+              text,
+              title: tag('title'),
+              language,
+              // Typed: an enum value of the import protocol that the program
+              // keeps inline in validateEnvelope and exports no constant for.
+              scope: 'whole',
+              provenance: {
+                snapshotId: tag('snapshot'),
+                unitId: tag('unit'),
+                workId: tag('work'),
+                editionId: tag('edition'),
+                revisionId: tag('revision'),
+                rights: { attribution: tag('attribution'), notices: [tag('notice')] },
+              },
+              lineage: [],
+              declarations: [],
             },
-            lineage: [],
-            declarations: [],
-          },
-        };
-        envelope.digest = await CMLibraryImport.envelopeDigest(envelope);
-        if (tamper) envelope.payload.text += ' (changed)';
-        try {
-          await uiOpenInLyrics(envelope);
-          return { ok: true };
-        } catch (e) {
-          return { ok: false, message: e.message };
-        }
-      }, tamper);
+          };
+          envelope.digest = await CMLibraryImport.envelopeDigest(envelope);
+          if (tamper) envelope.payload.text += extra;
+          try {
+            await uiOpenInLyrics(envelope);
+            return { ok: true };
+          } catch (e) {
+            return { ok: false, message: e.message };
+          }
+        },
+        { tamper, text: SONG, language, extra: TAMPER }
+      );
     const refused = await handoff(true);
-    assert.equal(refused.ok, false, 'a tampered envelope is refused');
+    assert.equal(refused.ok, false, `a tampered envelope is refused (${language})`);
     assert.equal(await page.evaluate(() => UI.view + location.hash), 'library#library/works');
     const opened = await handoff(false);
     assert.deepEqual(opened, { ok: true });
     await page.waitForFunction(() => UI.view === 'lyrics' && location.hash === '#lyrics');
     assert.equal(
       await page.evaluate(() => document.getElementById('lyrics-draft').value),
-      'The evening wind\nReturns the song'
+      SONG,
+      `the handed-over text opens in Lyrics (${language})`
     );
     assert.equal(await page.evaluate(() => app.cards.length), 0, 'the recipe is untouched');
     await page.goBack();
-    await shown(page, 'Works');
+    await shown(page, '/works');
     assert.equal(
       await page.evaluate(() => location.hash),
       '#library/works',
@@ -652,7 +752,7 @@ function chromiumPath() {
   {
     const s = await open(dirs.lazy, '#library/rights');
     const { page } = s;
-    await shown(page, 'Sources & rights');
+    await shown(page, '/rights');
     const tabs = () =>
       page.evaluate(() =>
         [...document.querySelectorAll('#surface-library [role="tab"]')]
@@ -661,33 +761,38 @@ function chromiumPath() {
           )
           .join(' ')
       );
+    // Route ids from the tab table ('' shown as explore), kept as written.
     const want = (sel) =>
-      ['explore', '/works', '/rights']
+      Object.keys(TAB_LABELS)
+        .map((sub) => sub || 'explore')
         .map((id) => `${id}:${id === sel}:${id === sel ? 0 : -1}`)
         .join(' ');
     assert.equal(await tabs(), want('/rights'), 'a deep link selects its tab');
     await page.focus('#surface-library [role="tab"][aria-selected="true"]');
     await page.keyboard.press('Home');
-    await shown(page, 'Explore');
+    await shown(page, '');
     assert.equal(await tabs(), want('explore'));
-    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Explore');
+    const focused = () => page.evaluate(() => document.activeElement.textContent);
+    assert.equal(await focused(), TAB_LABELS['']);
     await page.keyboard.press('ArrowRight');
-    await shown(page, 'Works');
+    await shown(page, '/works');
     assert.equal(await tabs(), want('/works'));
+    assert.equal(await focused(), TAB_LABELS['/works']);
     assert.equal(await page.evaluate(() => location.hash), '#library/works');
     await page.keyboard.press('End');
-    await shown(page, 'Sources & rights');
+    await shown(page, '/rights');
+    assert.equal(await focused(), TAB_LABELS['/rights']);
     await page.keyboard.press('ArrowRight');
-    await shown(page, 'Explore');
+    await shown(page, '');
     assert.equal(await tabs(), want('explore'), 'ArrowRight wraps');
     await page.keyboard.press('ArrowLeft');
-    await shown(page, 'Sources & rights');
+    await shown(page, '/rights');
     await page.goBack();
-    await shown(page, 'Explore');
+    await shown(page, '');
     assert.equal(await tabs(), want('explore'), 'Back moves the selection');
     await page.goBack();
     await page.goBack();
-    await shown(page, 'Works');
+    await shown(page, '/works');
     assert.equal(await tabs(), want('/works'));
     assert.deepEqual(s.errors, []);
     await s.close();
@@ -704,8 +809,8 @@ function chromiumPath() {
       await route.fulfill({ response, body });
     });
     await s.page.waitForFunction(
-      () => document.getElementById('library-main')?.textContent.includes('The site was updated'),
-      null,
+      (title) => document.getElementById('library-main')?.textContent.includes(title),
+      FAILURE_TITLE,
       { timeout: 30000 }
     );
     assert.ok(await s.page.$('#library-main [data-ui="lib-reload"]'), 'Reload is offered');
@@ -719,7 +824,7 @@ function chromiumPath() {
   // The flagged embedded build: the same chunks inlined, no chunk fetched.
   {
     const s = await open(dirs.embedded, '#library/rights');
-    await shown(s.page, 'Sources & rights');
+    await shown(s.page, '/rights');
     // Data and artwork are fetched as on the lazy page; no chunk file is.
     assert.deepEqual(
       s.requests.filter((p) => p.includes('/library/code/')),

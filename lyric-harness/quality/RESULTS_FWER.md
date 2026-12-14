@@ -6,8 +6,10 @@
 > a family size `m` measured over the wrong population**, and neither figure
 > means what this document says it means. `rhyme_events` built each position's
 > family from `scored` — the pairs that PASSED the rhyme band, median **6–8**
-> per position — when the family of comparisons actually MADE is **89 on a
-> quatrain and 176–265 on a sonnet** (measured below). That is doctrine 27's
+> per position — when the family of comparisons actually MADE is **~~89 on a
+> quatrain and~~ 140–331 on seven drawn quatrains (`fwer_family.REAL` at `LYRIC_DRAW_SEED` 20261201, 1, 3, 7, 11, 17, 29) (re-run 2026-12-11 on drawn/generated fixtures), and 176–265 on a sonnet** (sonnets 1–8,
+> 2026-08-11; not re-run). The drawn quatrains overlap the sonnets: a family of
+> this size is a property of the window and the item's length, not of the form. That is doctrine 27's
 > error one layer up, committed INSIDE the function written to fix it:
 > `_pvalue` already divides by `n_valid`, every valid chance draw including the
 > band failures, and then the correction counted only the survivors. An
@@ -17,16 +19,26 @@
 > `1 − (1−α)^(1/m)`. That is why `theta_coda` 0.60 → 0.80 blew the false-event
 > rate up ~3× in both alignments (`MISSING.md` M-4a).
 >
-> **At the honest family size the event set is MUTE on every item measured.**
+> ~~**At the honest family size the event set is MUTE on every item measured.**~~
+> **At the honest family size the event set is MUTE on all 40 sonnet-arm items
+> measured** — 20 real sonnets and their 20 word-scrambles (re-run 2026-12-11 at head). **Muteness is
+> a property of an ITEM, not of the layer:** three of the seven drawn quatrains FIRE at the candidate family, each with its planted rhyme among its events: `LYRIC_DRAW_SEED=1` (best attainable p 1.50e-4 against a loosest cut of 9.16e-4, 2 events), 3 (2.00e-4 against 8.55e-4, 2 events) and 11 (2.50e-4 against 8.99e-4, 2 events); the planted pair of each is the one `fwer_family.REAL_PAIR` names at that seed, and `python3 quality/fwer_family.py --fixtures` prints it (re-run 2026-12-11 on drawn/generated fixtures). None of the
+> seven is mute: each has an event within reach.
 > Re-run today, `python3 quality/fwer_family.py --arms`, 20 real sonnets against
 > their own word-scramble:
 >
 > | family | arm | mute | mean saturation | items with any event | median min-p / cut |
 > |---|---|---:|---:|---:|---:|
-> | scored (what this document reported) | real | 0/20 | ~~29.1%~~ **37.9%** | 20 | 0.0× |
-> | scored | scramble | 0/20 | ~~29.0%~~ **38.1%** | 20 | 0.1× |
-> | **candidate (the honest family)** | **real** | **18/20** | **0.0%** | **0** | **1.7×** |
-> | **candidate** | **scramble** | **16/20** | **0.0%** | **0** | **1.7×** |
+> | scored (what this document reported) | real | 0/20 | ~~29.1%~~ ~~37.9%~~ **65.6%** | 20 | 0.0× |
+> | scored | scramble | 0/20 | ~~29.0%~~ ~~38.1%~~ **60.4%** | 20 | ~~0.1×~~ 0.0× |
+> | **candidate (the honest family)** | **real** | **~~18/20~~ 20/20** | **0.0%** | **0** | **~~1.7×~~ 2.8×** |
+> | **candidate** | **scramble** | **~~16/20~~ 20/20** | **0.0%** | **0** | **~~1.7×~~ 2.9×** |
+>
+> > **RE-RUN 2026-12-11 AT HEAD** (`fwer_family.py --arms`, 156 s): every
+> > struck cell above moved with the band (#375's licensed nucleus), and the
+> > `scored` ordering reversed AGAIN — real 65.6% against scramble 60.4%, real
+> > above by 5.2 points. Every candidate item is now mute, real and scramble
+> > alike, and the median gap to the loosest cut widened to 2.8–2.9×.
 >
 > > **THE TWO `scored` CELLS ARE REPINNED 2026-08-21 AND THE ORDERING
 > > REVERSED.** `fwer_family.py --arms` prints 37.9% real against 38.1%
@@ -44,8 +56,9 @@
 > > instance: **one comparator shift moved this table AND
 > > `RESULTS_NULL_SHAPES.md` §3.6, and no instrument connects them.**
 >
-> 18 of 20 real sonnets and 16 of 20 scrambles return `cannot tell`; the rest
-> return **0 events**. A median ratio of 1.7× means the smallest p an item could
+> ~~18 of 20 real sonnets and 16 of 20 scrambles~~ All 20 real sonnets and all
+> 20 scrambles (re-run 2026-12-11 at head) return `cannot tell`; ~~the rest
+> return **0 events**~~. A median ratio of ~~1.7×~~ 2.8× (re-run 2026-12-11 at head) means the smallest p an item could
 > attain sits 1.7 times ABOVE its own loosest cut — no event was reachable at
 > all. ~~It is not wildly off: on `lyric.txt` the best attainable p is 3.45e-3
 > against a loosest cut of 1.90e-3, a factor of 1.82.~~
@@ -98,7 +111,8 @@
 > 0.559, not 0.500, and pooled Fisher reaches ≥0.950 in 8.5% of H0 arms rather
 > than 5% — so 0.950 was ~1-in-12, not 1-in-20. Second, and larger: **the 23
 > items that were pooled had their events built at `m` = scored.** At the
-> candidate family 18 of 20 return `cannot tell` and the rest return 0 events,
+> candidate family ~~18 of 20 return `cannot tell` and the rest return 0 events~~
+> all 20 return `cannot tell` (re-run 2026-12-11 at head),
 > so there are no per-item p-values to pool. "The sonnet arm IS genuinely null"
 > is now **"the sonnet arm cannot tell"** — which is precisely the distinction
 > doctrine 28 exists to make, applied to the arm that was quoting it.
@@ -117,9 +131,9 @@ below are kept exactly as written, with what each one turns out to be:
 
 | prediction | verdict AS RECORDED | verdict at the honest family size |
 |---|---|---|
-| P1 — saturation falls below the ceiling | ~~**CONFIRMED** — 90–93% → **6–16%**~~ | **VOID.** 6–16% is `m` = 6–8. At `m` = 89–265 saturation is **0%** and the item refuses: `cannot tell`, not "below the ceiling" |
+| P1 — saturation falls below the ceiling | ~~**CONFIRMED** — 90–93% → **6–16%**~~ | **VOID.** 6–16% is `m` = 6–8. At `m` = ~~89–265~~ 176–265 (seven drawn `REAL` quatrains read 140–331 (re-run 2026-12-11 on drawn/generated fixtures)) saturation is **0%** and the item refuses (on every sonnet; three of the seven drawn quatrains, seeds 1, 3 and 11, fire at 8.3%, 9.5% and 9.5%, and none of the seven refuses): `cannot tell`, not "below the ceiling" |
 | P2 — false-event rate controlled at α | ~~**CONFIRMED** — measured 5.4% against α 5.0%~~ | **VOID.** 5.4% is n=6 (doctrine 72) AND `m` = scored. At the candidate family the H0 rate is 0.0%, and that 0.0% is a **REFUSAL**, not an α |
-| P3 — TRIPWIRE: the correction must not delete everything | ~~fired once, on a degenerate item; clear on real verse~~ | **FALSIFIED as registered.** "A milder planted rhyme survives the correction at 3 events" held at `m` = 6–8 and is **0 events** at `m` = 89. The tripwire's own condition is what the fix violates |
+| P3 — TRIPWIRE: the correction must not delete everything | ~~fired once, on a degenerate item; clear on real verse~~ | **FALSIFIED as registered.** "A milder planted rhyme survives the correction at 3 events" held at `m` = 6–8 and is **0 events** at `m` = ~~89~~ 209 (re-run 2026-12-11 on drawn/generated fixtures), at `LYRIC_DRAW_SEED=20261201`, where an event is reachable and none fires; at seeds 1, 3 and 11 the drawn quatrain fires with its planted rhyme among its events, so P3 holds on THOSE items. The tripwire's own condition is what the fix violates |
 | P4 — the registered hypotheses get a powered test | ~~**CONFIRMED**, and H1's positive half fails again~~ | **VOID.** Not powered — mute. Every per-item p in the P4 table is drawn from an event set that could not fire |
 
 Before this, every null result from the time layer was uninterpretable: at
@@ -141,11 +155,27 @@ somebody remembers (doctrine 58).
 
 | item | slots | candidate pairs | `m` scored | `m` candidate | per-pair FPR `r` | best attainable p | loosest cut | verdict |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
-| REAL quatrain (one planted rhyme) | 20 | 1,226 | 6 | **89** | 0.021 | 4.95e-3 | 1.90e-3 | `cannot tell` |
-| SATURATED quatrain (doctrine 28's fixture) | 21 | 1,316 | 20 | **95** | 0.104 | 2.85e-2 | 2.44e-3 | `cannot tell` |
+| REAL quatrain (one planted rhyme) | ~~20~~ 23 | ~~1,226~~ 2,442 | ~~6~~ 1 | **~~89~~ 209** | ~~0.021~~ 0.0005 | ~~4.95e-3~~ 5.50e-4 | ~~1.90e-3~~ 8.41e-4 | ~~`cannot tell`~~ 0 events, an event reachable |
+| SATURATED quatrain (doctrine 28's fixture) | ~~21~~ 15 | ~~1,316~~ 1,304 | ~~20~~ 67 | **~~95~~ 147** | ~~0.104~~ 0.247 | ~~2.85e-2~~ 1.41e-1 | ~~2.44e-3~~ 1.09e-3 | `cannot tell` |
 | sonnet 1 | 65 | 7,303 | 8 | **203** | 0.014 | 4.20e-3 | 1.71e-3 | `cannot tell` |
 | sonnets 1–8 (range) | 58–74 | 6.2k–9.8k | 7–13 | **176–265** | 0.012–0.019 | 2.05e-3–4.30e-3 | 0.95e-3–2.23e-3 | `cannot tell` ×8 |
-| `lyric.txt` | — | — | 6 | **184** | — | 3.45e-3 | 1.90e-3 | `cannot tell` |
+| `lyric.txt` (now the cited sheet `time_attainable.LYRIC_SHEET`) | ~~—~~ 27 | ~~—~~ 4,266 | ~~6~~ 13 | **~~184~~ 164** | ~~—~~ 0.050 | ~~3.45e-3~~ 5.01e-2 | ~~1.90e-3~~ 1.31e-3 | ~~`cannot tell`~~ refused: band-pass 0.078 above the 0.0252 guard (re-run 2026-12-11 at head) |
+
+> **THE TWO QUATRAIN ROWS ARE RE-MEASURED** (re-run 2026-12-11 on drawn/generated fixtures). Both
+> fixtures were typed quatrains and are now drawn from the song collection by
+> rule (`quality/fwer_family.py`, `REAL` and `SATURATED`; `--fixtures` prints
+> them); the figures above are `LYRIC_DRAW_SEED=20261201` at the shipped
+> declaration (licensed nucleus, identity coda, theta 0.80, window 32), and
+> another seed draws other lines and reads other figures. The typed rows did
+> NOT reproduce at head before the change: on the typed lines the same
+> declaration read REAL 20 / 1,502 / 2 / 114 / 0.004 / 4.15e-3 / 1.35e-3 and
+> SATURATED 21 / 1,581 / 5 / 116 / 0.024 / 2.37e-2 / 1.55e-3, so `m`
+> candidate moved 89 → 114 with the band and 114 → 209 with the fixture.
+> SATURATED's loosest cut is read with the guard off (`max_null_band_pass`
+> 1.01): with it on the item is refused before any cut is set. The sonnet
+> rows were not re-run, and the drawn quatrain's 209 now sits INSIDE their
+> 176–265; over seven seeds (20261201, 1, 3, 7, 11, 17, 29) the drawn
+> quatrains read 140–331.
 
 The two `m` columns are the whole finding. The gap is a factor of 15–30, and it
 is not noise: it is the band-pass rate, which is exactly the quantity the
@@ -158,7 +188,8 @@ correction was supposed to be independent of.
 > document's own headline table this same day, so the three SONNET cells here
 > — `sonnet 1: 8`, `sonnets 1–8: 7–13`, `lyric.txt: 6` — **are at risk and
 > were not re-derived**. The two QUATRAIN rows were: `fwer_family.py`'s 2×2
-> re-derives `m` scored 6–7 on `REAL`/`SATURATED`.
+> re-derives `m` scored ~~6–7~~ 5–13 on ~~`REAL`/`SATURATED`~~ `REAL` (the 2×2's `m` column is
+> `REAL`'s; the typed lines read 3 at head) (re-run 2026-12-11 on drawn/generated fixtures).
 > Named rather than quietly left, because the gap between the columns is the
 > finding and half of it is unpinned — the same shape as this file's headline
 > and `MISSING.md` M-21's subject. `python3 quality/fwer_family.py`, read at
@@ -179,7 +210,7 @@ calls.
 | `time_layer.analyse()` (~~line 582~~ line 723 as of 2026-11-19, `if events is None`) | this document's P1/P2/P4 tables, `RESULTS_TIME.md`'s entire arm table, the Fisher pooling in `POSITIVE_CONTROL.md` Part A |
 | ~~`time_layer.internal_control()` (line 693)~~ `time_layer.line_final_control()` (line 848, 2026-11-19) | the H3 line-final tripwire in `RESULTS_TIME.md` |
 | `quality/test_fwer.py` | all four guarding assertions |
-| `quality/audit_fwer_fpr.py` | ~~the "9.6% at n=20" in `NULL_AUDIT.md`, `MISSING.md` L-1 and doctrine 72~~ **CORRECTED 2026-08-13: THIS SCRIPT CANNOT PRODUCE THAT FIGURE, AND HAS NOT SINCE 2026-08-11.** 9.6% is `family="scored"`. This script takes no `family=` argument at any invocation — it runs `TimeDeclaration`'s default, which became `"candidate"` on 2026-08-11 (`quality/time_layer.py:118`, now line 126 as of 2026-11-19), so it changed arms without changing a line. Re-run at its own defaults on 2026-08-13 it prints **0.0% in both arms, p = 1.0000, MUTE 732 of 820 items**. The 9.6% is `quality/fwer_family.py --arms`'s to reproduce, not this one's. **AND THE SCRIPT NAMED `_fpr` COMPUTES NO FPR** — it computes SATURATIONS; the per-pair false-positive rate doctrine 22 asks for is at `fwer_family.py:147` (now line 168 as of 2026-11-19), whose comment calls it "doctrine 22's currency". `grep -i fpr` over this file matches exactly one line: the `Run:` line quoting its own filename. This row is the one place the repo records which script feeds which claim, which is why it is the one that had to be wrong for two days without anyone noticing. **AND IT NOW HAS A `--check`, ADDED 2026-08-14** — every figure in this sentence reproduced on that date and is pinned, together with the REASON the layer is mute, because a 0.0% is printed identically by five different states and only one of them is this one. See "`--check` — the muteness is pinned, and pinned to its REASON" below |
+| `quality/audit_fwer_fpr.py` | ~~the "9.6% at n=20" in `NULL_AUDIT.md`, `MISSING.md` L-1 and doctrine 72~~ **CORRECTED 2026-08-13: THIS SCRIPT CANNOT PRODUCE THAT FIGURE, AND HAS NOT SINCE 2026-08-11.** 9.6% is `family="scored"`. This script takes no `family=` argument at any invocation — it runs `TimeDeclaration`'s default, which became `"candidate"` on 2026-08-11 (`quality/time_layer.py:118`, now line 126 as of 2026-11-19), so it changed arms without changing a line. Re-run at its own defaults on 2026-08-13 it prints **0.0% in both arms, p = 1.0000, MUTE 732 of 820 items**. The 9.6% is `quality/fwer_family.py --arms`'s to reproduce, not this one's. **AND THE SCRIPT NAMED `_fpr` COMPUTES NO FPR** — it computes SATURATIONS; the per-pair false-positive rate doctrine 22 asks for is at `fwer_family.py:147` (now ~~line 168 as of 2026-11-19~~ line 429 as of 2026-12-11, the drawn fixtures above it), whose comment calls it "doctrine 22's currency". `grep -i fpr` over this file matches exactly one line: the `Run:` line quoting its own filename. This row is the one place the repo records which script feeds which claim, which is why it is the one that had to be wrong for two days without anyone noticing. **AND IT NOW HAS A `--check`, ADDED 2026-08-14** — every figure in this sentence reproduced on that date and is pinned, together with the REASON the layer is mute, because a 0.0% is printed identically by five different states and only one of them is this one. See "`--check` — the muteness is pinned, and pinned to its REASON" below |
 | `quality/fwer_family.py` | the measurements in this section, which is the instrument and not a claim |
 
 **OUTSIDE it — 0 calls, proved by execution:**
@@ -244,7 +275,7 @@ Doctrine 20, on the instrument built to satisfy it. **The rate is 0.0% and a
 | state | what 0.0% means there |
 |---|---|
 | an instrument that fired and measured no events | a NULL |
-| an instrument that could not fire at all | **MUTE — this layer, 18/20** |
+| an instrument that could not fire at all | **MUTE — this layer, ~~18/20~~ 20/20 real sonnets (re-run 2026-12-11 at head); not every item: drawn quatrains fire at seeds 1, 3 and 11** |
 | an item whose own inventory makes rhyme unsurprising | REFUSED (doctrine 28's tripwire) |
 | a band that stopped finding any rhyme relation anywhere | the comparator died |
 | a corpus that shrank to nothing | the ingestion died |
@@ -422,7 +453,7 @@ milder than predicted and still moves saturation by an order of magnitude.~~
 > ~135 estimate was **right in order of magnitude and was argued away.** "The
 > overlap and word-sharing filters remove most candidates before they are ever
 > scored" describes the BAND, and the band's survivors are not the family — the
-> comparisons that were MADE are 89 on a quatrain and 176–265 on a sonnet, which
+> comparisons that were MADE are ~~89~~ 140–331 (re-run 2026-12-11 on drawn/generated fixtures) on seven drawn quatrains and 176–265 on a sonnet, which
 > straddles the 135 the window implies. The sentence read a filter's output as a
 > comparison count and then congratulated the correction for being mild.
 
@@ -451,7 +482,7 @@ spans*.
 >    averaged to a fourth is not a calibration. (`quality/audit_fwer_fpr.py`.)
 > 2. **`m` = scored.** The 5.4% was never a false-EVENT rate at the declared
 >    family. Rebuilt at the candidate family, the H0 rate over 20 word-scrambled
->    sonnets is **0.0% with 16 of 20 items MUTE** — and a 0.0% that comes from
+>    sonnets is **0.0% with ~~16~~ 20 of 20 items MUTE** (re-run 2026-12-11 at head) — and a 0.0% that comes from
 >    refusal is not "α met", it is "nothing could have fired". Reporting the two
 >    as one number is doctrine 20's error wearing the specific mask this
 >    document was built to remove.
@@ -477,10 +508,12 @@ rhyme relation scores effectively −∞ and belongs in the denominator. Fixed;
 by it.
 
 **Cause 2 — a genuinely degenerate item, which is not a bug.** A constructed
-quatrain whose entire inventory is one rhyme class
-(rattle/cattle/saddle/battle/gravel/travel) still returns zero, because **43%
-of random re-pairings in that text already pass the band** against ~10% for
-real verse. When almost half of all chance pairings rhyme, "this pair rhymes"
+quatrain whose entire inventory is one rhyme class (2026-12-11: that typed
+quatrain is replaced by `fwer_family.SATURATED`, four drawn sung lines whose content words are 19 drawn words of one
+perfect-rhyme class) still returns zero, because **~~43%~~ 37.5% of random
+re-pairings in that text already pass the band** against ~~~10%~~ 0.4–1.3% for
+real verse (re-run 2026-12-11 on drawn/generated fixtures, shipped band, 30
+sonnets). When almost half of all chance pairings rhyme, "this pair rhymes"
 carries nearly no information *relative to that text*. That is a true property
 of a within-item null, not something to tune away.
 
@@ -491,9 +524,12 @@ with 3 events, which is what the tripwire was registered to check.~~
 
 > **P3 AS REGISTERED IS `FALSIFIED`, 2026-08-11 — and it is kept, not deleted,
 > because the falsified premise is the finding.** "A milder planted rhyme
-> survives the correction" held at `m` = 6–8 and is **0 events at `m` = 89**:
-> the `REAL` fixture returns `cannot tell`, best attainable p 4.95e-3 against a
-> loosest cut of 1.90e-3. The tripwire was registered precisely to catch a
+> survives the correction" held at `m` = 6–8 and is **0 events at `m` = ~~89~~ 209**:
+> the `REAL` fixture returns ~~`cannot tell`~~ 0 events WITHOUT refusing, best attainable p ~~4.95e-3~~ 5.50e-4 against a
+> loosest cut of ~~1.90e-3~~ 8.41e-4 (re-run 2026-12-11 on drawn/generated fixtures), at `LYRIC_DRAW_SEED=20261201`:
+> an event is reachable at the item's edge and none fires where its pair
+> sits. At seeds 1, 3 and 11 the drawn item fires, its planted rhyme among
+> the events. The tripwire was registered precisely to catch a
 > correction that deletes everything, it did not fire because it was reading a
 > family size that made the cut too loose, and the thing it was watching for is
 > what happened. Doctrine 17.
@@ -502,7 +538,8 @@ with 3 events, which is what the tripwire was registered to check.~~
 > band-pass rate measured flush-LEFT at `theta_coda` 0.60, where real verse read
 > ~0.10 and the degenerate fixture 0.43 — both halves of that sentence moved
 > when the band moved and nothing said so. It is now **2× the measured maximum
-> over 30 real sonnets** ~~(0.042–0.076)~~ **(0.025–0.065)**, so a fixture that
+> over 30 real sonnets** ~~(0.042–0.076)~~ ~~**(0.025–0.065)**~~ **(0.004–0.013)**
+> (re-run 2026-12-11, `fwer_family.py --calibrate` at head), so a fixture that
 > clears it is a result rather than an input.
 >
 > > **REPINNED 2026-08-21, AND THIS FILE HELD THE QUANTITY AT TWO VALUES.**
@@ -521,6 +558,13 @@ with 3 events, which is what the tripwire was registered to check.~~
 > > without a preregistration is doctrine 58's error, and the guard being loose
 > > costs a false ADMIT of a degenerate item, never a false refusal of real
 > > verse (real verse tops out at 0.065, well clear of either value).
+> >
+> > **RE-RUN 2026-12-11 AT HEAD, and both figures above are stale.** Under
+> > the licensed nucleus (#375) `--calibrate` prints
+> > `null band-pass rate  min 0.004  p50 0.007  p95 0.011  max 0.013` and
+> > `-> max_null_band_pass = 2 x max = 0.025   (TimeDeclaration ships 0.0252)`:
+> > the guard is 2 × max again, and the generated degenerate item reads
+> > 0.375, fifteen times it.
 >
 > Causes 1 and 2 above are unaffected and both still hold. Cause 1 in particular
 > is worth re-reading beside this retraction: it is the SAME error — a
@@ -598,8 +642,8 @@ rather than hidden, and it is the direction the tripwire warned about — just
 not far enough to void the layer.~~
 
 > **`VOID`, and the last clause is exactly backwards.** At the honest family
-> size the refusal rate is not 7 of 30 — it is **18 of 20 mute plus 2 with zero
-> events**, on real Shakespeare. The direction the tripwire warned about is the
+> size the refusal rate is not 7 of 30 — it is **~~18 of 20 mute plus 2 with zero
+> events~~ 20 of 20 mute (re-run 2026-12-11 at head)**, on real Shakespeare. The direction the tripwire warned about is the
 > direction the layer went, and it went far enough to void the layer. The
 > quantity that was reported as "a real power cost, reported rather than
 > hidden" was a power cost computed at a family size that understated it by a
@@ -632,8 +676,10 @@ so the hypothesis has had three chances and the corpus has had one.
    band that tripled the corrected false-event rate, in both alignments, because
    it shrank `m` from 8 to 6.
 2. **At the honest `m`, this event set has no power on any item in this
-   repository.** Not "finds nothing" — *cannot* find anything. 18/20 real
-   sonnets and 16/20 word-scrambles refuse; the other 6 return zero events.
+   repository.** Not "finds nothing" — *cannot* find anything. ~~18/20 real
+   sonnets and 16/20 word-scrambles refuse; the other 6 return zero events.~~
+   All 20 real sonnets and all 20 word-scrambles refuse (re-run 2026-12-11 at head). "Any item" is
+   too strong: drawn quatrains fire at `LYRIC_DRAW_SEED` 1, 3 and 11 (re-run 2026-12-11 on drawn/generated fixtures).
 3. **FWER cannot resolve its own cut here either**, at `null_samples = 2000`.
    It is still far better placed than BH, and that ordering is all the
    comparison ever established.
@@ -661,8 +707,10 @@ in the deleted rap verse, or in any English text. Every sentence in this
 document that said otherwise is struck above. `MISSING.md` L-2 said the event
 set could not tell real sonnets from scrambled text; the correct reading is now
 one step stronger and one step simpler — **at 20 items per arm the two score
-identically (~~29.1% vs 29.0%~~ **37.9% vs 38.1%**, REPINNED 2026-08-21, at
-`m` = scored; 0.0% vs 0.0% at `m` = candidate)
+identically (~~29.1% vs 29.0%~~ ~~**37.9% vs 38.1%**, REPINNED 2026-08-21,~~
+**65.6% vs 60.4%** (re-run 2026-12-11 at head), at
+`m` = scored, where "identically" no longer holds and is a 5.2-point gap at
+n=20; 0.0% vs 0.0% at `m` = candidate)
 because an item's smallest attainable p is set by how many chance re-pairings of
 its OWN spans are perfect rhymes, and a word scramble preserves the span
 multiset exactly.** The scramble was never a null for this statistic — and at
@@ -712,14 +760,29 @@ positions whose family is that small. At the registered declaration:
 
 | arm | n | p50 `min_p` | p50 `ge` | p50 **M_NEEDED** | p50 `m_min` | p50 `m_med` | **m_med / M_NEEDED** | **% positions firable** | mute |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| real sonnets | 20 | 2.50e-3 | 49 | **21** | 36 | 198 | **9.4×** | **0.0%** | 18/20 |
-| word-scramble | 20 | 2.75e-3 | 54 | **19** | 32 | 217 | **11.4×** | **0.0%** | 16/20 |
+| real sonnets | 20 | ~~2.50e-3~~ 2.35e-3 | ~~49~~ 46 | **~~21~~ 22** | ~~36~~ 54 | ~~198~~ 295 | **~~9.4×~~ 13.4×** | **0.0%** | ~~18/20~~ 20/20 |
+| word-scramble | 20 | ~~2.75e-3~~ 2.25e-3 | ~~54~~ 44 | **~~19~~ 23** | ~~32~~ 60 | ~~217~~ 318 | **~~11.4×~~ 13.8×** | **0.0%** | ~~16/20~~ 20/20 |
+
+> The two arm rows (re-run 2026-12-11 at head), `python3 quality/time_attainable.py --corpus`.
 
 | item | `min_p` | `ge` | M_NEEDED | `m_min` | `m_med` | loosest cut | ratio-to-loosest |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `lyric.txt` | 3.45e-3 | 68 | 14 | 27 | 184 | 1.90e-3 | 1.82× |
-| `REAL` fixture | 4.95e-3 | 98 | 10 | 27 | 89 | 1.90e-3 | 2.61× |
-| `SATURATED` fixture | 2.85e-2 | 570 | 1 | 21 | 95 | 2.44e-3 | 11.70× |
+| `lyric.txt` (now the cited sheet `time_attainable.LYRIC_SHEET`) | ~~3.45e-3~~ 5.01e-2 | ~~68~~ 1,002 | ~~14~~ 0 | ~~27~~ 39 | ~~184~~ 164 | ~~1.90e-3~~ 1.31e-3 | ~~1.82×~~ 38.15× |
+| `REAL` fixture | ~~4.95e-3~~ 5.50e-4 | ~~98~~ 10 | ~~10~~ 93 | ~~27~~ 61 | ~~89~~ 209 | ~~1.90e-3~~ 8.41e-4 | ~~2.61×~~ 0.65× |
+| `SATURATED` fixture | ~~2.85e-2~~ 1.41e-1 | ~~570~~ 2,824 | ~~1~~ 0 | ~~21~~ 47 | ~~95~~ 147 | ~~2.44e-3~~ 1.09e-3 | ~~11.70×~~ 129.49× |
+
+> **The two fixture rows are re-measured** (re-run 2026-12-11 on drawn/generated fixtures),
+> `python3 quality/time_attainable.py --corpus` at `LYRIC_DRAW_SEED=20261201`;
+> another seed draws other lines. On the typed lines at head, before the
+> change, the same command printed REAL 4.15e-3 / 82 / 12 / 38 / 114 /
+> 1.35e-3 / 3.08× and SATURATED 2.37e-2 / 474 / 2 / 33 / 116 / 1.55e-3 /
+> 15.29×: the struck figures had already moved with the band. ~~The
+> `lyric.txt` row and the arm table above were not re-run.~~ The arm table
+> above was re-run the same day (its own note), and the `lyric.txt` row is
+> re-measured on the cited sheet that replaced the file (re-run 2026-12-11 at head): with the guard
+> off its best p is 38× its loosest cut, and with the guard on the shipped
+> layer refuses it before scoring, its null band-pass 0.078 being three times
+> the 0.0252 guard.
 
 **Read the last two columns of the first table against `ratio-to-loosest` in the
 second.** The 1.7–1.8× this document has been quoting is `min_p` against the cut
@@ -863,6 +926,8 @@ all 20 items rather than from one, observed pairs unchanged.
 | 2 | real | 0.00190 | 5.05e-3 | 16 | 8 | 15/20 | 4/20 | 2.68% |
 | 2 | scramble | 0.00195 | 2.30e-3 | 22 | 9 | 15/20 | 2/20 | **3.15%** |
 
+> **Not re-run 2026-12-11.** The figures are 2026-08-11's, at the band of that day; the cross-item null this table needs is in that cell's scratch, not in a runner here, so the rows were not re-measured when the arm tables above and below were.
+
 It does what L-2 asked — the perfect-pair rate drops from 0.0028 within-item to
 0.00175 pooled, and M_NEEDED rises from 21 to 28. **It is a 1.3× improvement
 against a 9.4× gap.** And the last row is the sharper finding: at the only
@@ -894,6 +959,8 @@ Anchors restricted to every k-th grid position — the cheapest honest proxy for
 | 6 | 164 | 12 | 5.85e-3 | 9 | 1.3× | 2/20 | 0/20 | {0: 2} |
 | 8 | 111 | 12 | 9.15e-3 | 5 | 2.4× | 5/20 | 0/20 | {0: 4, 1: 1} |
 
+> **Not re-run 2026-12-11.** The figures are 2026-08-11's, at the band of that day (`python3 quality/time_attainable.py --beat` is its runner); the arm tables re-measured that day moved under the licensed nucleus, so these rows are at risk.
+
 A beat of 4 cuts the median family 198 → 28 **without touching the span pool**,
 which is exactly the property lever 3 lacked, and it is the first setting to
 land within 1.3× of M_NEEDED. It still produces four or more events on **0 of 20
@@ -911,19 +978,26 @@ the time layer exists at a setting.
 
 | window | arm | mute | ev>0 | **ev≥4** | max ev | pooled event rate | p50 m_med/M_NEEDED |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 2 | real | 0/20 | 14 | **2** | 5 | 2.44% | 0.6× |
-| 2 | scramble | 0/20 | 12 | **2** | 4 | **1.82%** | 0.7× |
-| 3 | real | 0/20 | 9 | 2 | 4 | 1.68% | 1.0× |
-| 3 | scramble | 0/20 | 8 | 1 | 4 | 1.21% | 1.1× |
-| 4 | real | 0/20 | 5 | 1 | 4 | 0.84% | 1.4× |
-| 4 | scramble | 0/20 | 6 | 0 | 2 | 0.61% | 1.5× |
-| 8 | real | 2/20 | 1 | 0 | 1 | 0.09% | 3.1× |
-| 16 | real | 10/20 | 0 | 0 | 0 | 0.00% | 5.2× |
-| **32** | real | **18/20** | 0 | 0 | 0 | **0.00%** | 9.4× |
-| **32** | scramble | **16/20** | 0 | 0 | 0 | **0.00%** | 11.4× |
+| 2 | real | 0/20 | ~~14~~ 9 | **~~2~~ 4** | ~~5~~ 6 | ~~2.44%~~ 2.52% | ~~0.6×~~ 0.8× |
+| 2 | scramble | ~~0/20~~ 4/20 | ~~12~~ 5 | **~~2~~ 0** | ~~4~~ 3 | **~~1.82%~~ 1.02%** | ~~0.7×~~ 0.8× |
+| 3 | real | 0/20 | ~~9~~ 10 | ~~2~~ 1 | ~~4~~ 5 | ~~1.68%~~ 1.60% | ~~1.0×~~ 1.3× |
+| 3 | scramble | ~~0/20~~ 2/20 | ~~8~~ 7 | ~~1~~ 0 | ~~4~~ 3 | ~~1.21%~~ 1.16% | ~~1.1×~~ 1.4× |
+| 4 | real | 0/20 | ~~5~~ 4 | ~~1~~ 0 | ~~4~~ 2 | ~~0.84%~~ 0.38% | ~~1.4×~~ 1.9× |
+| 4 | scramble | ~~0/20~~ 1/20 | ~~6~~ 3 | 0 | 2 | ~~0.61%~~ 0.32% | ~~1.5×~~ 1.8× |
+| 8 | real | ~~2/20~~ 7/20 | ~~1~~ 0 | 0 | ~~1~~ 0 | ~~0.09%~~ 0.00% | ~~3.1×~~ 3.8× |
+| 16 | real | ~~10/20~~ 16/20 | 0 | 0 | 0 | 0.00% | ~~5.2×~~ 8.1× |
+| **32** | real | **~~18/20~~ 20/20** | 0 | 0 | 0 | **~~0.00%~~ (all mute)** | ~~9.4×~~ 13.4× |
+| **32** | scramble | **~~16/20~~ 20/20** | 0 | 0 | 0 | **~~0.00%~~ (all mute)** | ~~11.4×~~ 13.8× |
 
-**At windows 2–4 no item is mute, so the scramble rate is a RATE and not a
-refusal** — and it is **1.82%, 1.21%, 0.61% against a declared α of 5.0%**.
+> **THE TABLE IS RE-RUN** (re-run 2026-12-11 at head), `python3 quality/time_attainable.py --arms`
+> (130 s). Every struck cell moved with the band. Rows the table never held
+> now print too: window 8 scramble 3/20 mute, 0 events, 3.6×; window 16
+> scramble 15/20 mute, 0 events, 7.1×. The sentence below is stale on its
+> first clause: at windows 2–4 some SCRAMBLE items are now mute (4, 2 and 1
+> of 20), so the scramble rate there is a rate over the items that answered.
+
+**At windows 2–4 ~~no item is mute~~ no REAL item is mute (re-run 2026-12-11 at head), so the scramble rate is a RATE and not a
+refusal** — and it is **~~1.82%, 1.21%, 0.61%~~ 1.02%, 1.16%, 0.32% (re-run 2026-12-11 at head) against a declared α of 5.0%**.
 Conservative, which is Šidák behaving correctly over positively dependent
 overlapping comparisons. That is the first honest false-event measurement this
 layer has produced: P2's 5.4% was n=6 at `m` = scored, doctrine 72's 9.6% was
@@ -931,7 +1005,10 @@ n=20 at `m` = scored, and the retraction's 0.0% was a refusal. **This one is a
 rate, at n=20, at the honest family.**
 
 It is also worthless. Real and scramble are indistinguishable at every window
-where either fires, and under the cross-item null the scramble is *higher*. By
+where either fires, and under the cross-item null the scramble is *higher*.
+(Re-run 2026-12-11 at head: at window 2 the real arm now reaches 4 events on
+4 of 20 items against 0 of 20 scrambles, 2.52% against 1.02%. Whether that
+separates the arms is NOT tested here; the cross-item null was not re-run.) By
 doctrine 76 a null computed on an event set that cannot tell verse from a bag of
 its own words is not a null about verse.
 

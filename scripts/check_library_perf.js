@@ -86,6 +86,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { chromiumPath } = require('./_chromium_path');
 
 const PROFILES = {
   mobile: {
@@ -108,21 +109,6 @@ const PROFILES = {
 const MODES = new Set(['synthetic', 'synthetic-modelled', 'live']);
 const PROBE_BUDGET_MS = 100;
 const MILESTONE_TIMEOUT_MS = 90000;
-
-function chromiumPath() {
-  if (process.env.CHROMIUM_PATH) return process.env.CHROMIUM_PATH;
-  const base = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!base || !fs.existsSync(base)) return undefined;
-  const dirs = fs
-    .readdirSync(base)
-    .filter((d) => /^chromium-\d+$/.test(d))
-    .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
-  for (const d of dirs) {
-    const exe = path.join(base, d, 'chrome-linux', 'chrome');
-    if (fs.existsSync(exe)) return exe;
-  }
-  return undefined;
-}
 
 // ── statistics ──────────────────────────────────────────────────────────────
 const sorted = (xs) => [...xs].sort((a, b) => a - b);
@@ -409,7 +395,7 @@ async function measure(config, base = process.cwd()) {
         throw new Error(`side ${s.name}: milestone ${m} has no selectors`);
   const browser = await chromium.launch({
     headless: true,
-    executablePath: chromiumPath(),
+    executablePath: process.env.CHROMIUM_PATH || chromiumPath(),
     args: ['--no-sandbox'],
   });
   const samples = Object.fromEntries(sides.map((s) => [s.name, []]));
