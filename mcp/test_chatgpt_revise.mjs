@@ -12,7 +12,8 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { JobStore } from './job_store.js';
-import { WorkflowSessions, receiptOutcome, verdictOf } from './workflow_sessions.js';
+import { BRIEFS } from './lyric_tools.js';
+import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { anyReadingShares, dictionaryReadings, drawLines } from './corpus_lines.mjs';
 
@@ -229,21 +230,37 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
   const sessions = new WorkflowSessions({ store: storeFor(t).store });
   const client = await connectShared(t, sessions);
   let { session_id } = data(await call(client, 'begin_lyrics', { phase: 'edit' }));
-  const run = async (name, args) => {
+  const submit = async (name, args) => {
     const { operation_id } = data(await call(client, name, { session_id, ...args }));
     await sessions.wait(operation_id);
     const receipt = data(await call(client, 'get_operation', { operation_id }));
+    assert.equal(receipt.status, 'completed');
+    assert.equal(receipt.tool, name);
     session_id = receipt.session_id;
+    return receipt;
+  };
+  const run = async (name, args) => {
+    const receipt = await submit(name, args);
     assert(!receipt.tool_error, JSON.stringify(receipt.tool_result));
     return { ...receipt, verdict: verdictOf(receipt.tool_result) };
   };
-  const recovery = (args) =>
-    receiptOutcome(
-      { operation_id: session_id, status: 'completed', tool_error: true, tool: 'lyric_revise' },
-      sessions.record(session_id, 'lyrics').session,
-      'lyrics',
-      args
-    ).call;
+  const blockedRevision = async (request) => {
+    const health = t.mock.getter(BRIEFS, 'healthy', () => false);
+    const recover = t.mock.method(BRIEFS, 'recover', () => false);
+    try {
+      const receipt = await submit('lyric_revise', request);
+      assert.equal(receipt.tool_error, true);
+      assert.match(receipt.tool_result.content[0].text, /BRIEF_LEDGER_UNAVAILABLE:/);
+      assert.deepEqual(
+        sessions.store.get(receipt.operation_id).intent.action.arguments.draft,
+        request.draft
+      );
+      return receipt.outcome.call;
+    } finally {
+      recover.mock.restore();
+      health.mock.restore();
+    }
+  };
   const pairs = execFileSync(
     'python3',
     [
@@ -268,9 +285,7 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
   });
   let control;
   for (const [index, candidate] of draw.pairs.entries()) {
-    const next = recovery({ recover_only: true });
-    assert.equal(next.tool, 'lyric_recover');
-    const { verdict: recovered } = await run(next.tool, { ...next.args, lines: candidate });
+    const { verdict: recovered } = await run('lyric_recover', { lines: candidate });
     assert.match(recovered.meaning, /leave meter unjudged/);
     assert.ok(recovered.refusals.some((row) => row.coordinate === 'meter'));
     if (!recovered.mandate.groups) continue;
@@ -287,6 +302,15 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
   }
   assert.ok(control, `no clean pair for draw seed ${draw.seed}`);
   const { lines, groups, unread } = control;
+  const request = { draft: lines, groups };
+  const recoverCall = await blockedRevision(request);
+  assert.deepEqual(recoverCall, { tool: 'lyric_recover', args: {} });
+  const { verdict: reread } = await run(recoverCall.tool, {
+    ...recoverCall.args,
+    lines: request.draft,
+  });
+  assert.deepEqual(reread.lines, request.draft);
+  assert.deepEqual(reread.mandate.groups, request.groups);
   const draft = lines.slice();
   draft[draft.length - 1] = lines.at(-1).replace(/[A-Za-z']+([^A-Za-z']*)$/, unread + '$1');
   const revise = (await client.listTools()).tools.find((tool) => tool.name === 'lyric_revise');
@@ -299,7 +323,7 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
     stopped.tool_result.content[0].text,
     /CONTINUE: .*lyric_check, then call lyric_revise/
   );
-  const exportCall = recovery({});
+  const exportCall = await blockedRevision({ ...request, new_run: true });
   assert.equal(exportCall.tool, 'lyric_revise');
   assert.deepEqual(exportCall.args, { recover_only: true });
   const exported = await call(client, exportCall.tool, { session_id, ...exportCall.args });
