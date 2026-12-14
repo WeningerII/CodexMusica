@@ -5587,6 +5587,11 @@ await check('validation: actionable errors', () => {
       'mcp/test_reader_integration.mjs':
         'local catalog Library reader interruption/resume regressions',
       'mcp/test_lookup_queue.mjs': 'offline lookup-does-not-queue-behind-a-grade regression',
+      'mcp/test_song_deletion.mjs':
+        'offline regressions: a song is deleted at exit 0 and after an hour idle',
+      'mcp/test_song_no_leak.mjs':
+        "offline many-seed check that no song reaches another song's output",
+      'mcp/song_leak_probe.mjs': "the no-leak check's child process, run only by that test",
       'mcp/test_lyric_state.mjs': 'offline lyric state and SDK regressions',
       'mcp/test_turn_lifecycle.mjs': 'offline chat lifetime and signed continuation regressions',
       'mcp/test_battery_lifecycle.mjs': 'offline real battery transport regressions',
