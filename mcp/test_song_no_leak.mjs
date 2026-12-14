@@ -9,8 +9,9 @@
 //              worker's shared memos.
 // Every target's every output (the full detail read and the read that
 // get_operation delivers, report text included) must be the same in both,
-// once the private ids and the expiry time, which are drawn or clocked per
-// call, are set aside. Any difference fails and names the target's seed.
+// once the private ids, the expiry time and the run's timings, which are
+// drawn or clocked per call, are set aside. Any difference fails and names
+// the target's seed.
 //
 // The proof that the comparison can see a leak: one raw lyric_revise runs in
 // both processes, last in `history` and alone in `clean`. Raw calls share
@@ -144,10 +145,33 @@ function probe(label, order, dir) {
   });
 }
 
-// What is private or clocked per call: the ids (drawn per call) and the
-// expiry time (a clock). Everything else is compared as it stands.
-const PRIVATE = new Set(['operation_id', 'session_id', 'successor_id', 'expires_at']);
-const comparable = (x) => JSON.stringify(x, (k, v) => (PRIVATE.has(k) ? undefined : v), 2);
+// What is private or clocked per call: the ids (drawn per call), the expiry
+// time, and the run's own timings (how long the engine took, and the deadline
+// left when it started, which counts down from the call). Everything else is
+// compared as it stands. A tool's text that is JSON is compared field by
+// field, so its timings are set aside there too and nothing else is.
+const SET_ASIDE = new Set([
+  'operation_id',
+  'session_id',
+  'successor_id',
+  'expires_at',
+  'ms',
+  'elapsed_ms',
+  'caller_deadline_ms',
+  'cap_ms',
+  'remaining_ms',
+  'proposer_ms',
+]);
+const opened = (v) => {
+  if (typeof v !== 'string' || !/^\s*[[{]/.test(v)) return v;
+  try {
+    return { json_text: JSON.parse(v) };
+  } catch {
+    return v;
+  }
+};
+const comparable = (x) =>
+  JSON.stringify(x, (k, v) => (SET_ASIDE.has(k) ? undefined : opened(v)), 2);
 const memoLines = (outputs) =>
   outputs
     .flatMap((o) => o.content || [])
