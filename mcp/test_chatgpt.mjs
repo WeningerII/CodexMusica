@@ -9,6 +9,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, SESSION_STORE_LIMITS, publicToolResult } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
+import { automaticFormCandidates } from './lyric_form.js';
 import { stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
 import { startRecipe, editRecipe, renderRecipe } from './engine.js';
@@ -939,6 +940,8 @@ const lyricResult = (text, extra = {}) => ({
 });
 
 test('one allowlisted lyric step per completion across retries and polls', async (t) => {
+  const { seed } = DRAWN.lines;
+  const [{ id }] = await automaticFormCandidates({ seed_from: seed });
   const log = t.mock.method(console, 'error', () => {});
   const sessions = new WorkflowSessions({
     store: storeFor(t).store,
@@ -948,7 +951,7 @@ test('one allowlisted lyric step per completion across retries and polls', async
         session,
         result: lyricResult(LINES[0], {
           exit_code: 2,
-          catalog_selection: { catalog_form: 'nonet' },
+          catalog_selection: { catalog_form: id },
           state: session,
           stderr: LINES[1],
         }),
@@ -957,7 +960,7 @@ test('one allowlisted lyric step per completion across retries and polls', async
   });
   const client = await connect(t, 'lyrics', sessions);
   const { session_id } = data(await call(client, 'begin_lyrics', {}));
-  const args = { session_id, seed: 31 };
+  const args = { session_id, seed };
   const { operation_id } = data(await call(client, 'lyric_plan', args));
   await sessions.wait(operation_id);
   assert.equal(data(await call(client, 'lyric_plan', args)).operation_id, operation_id);
@@ -965,7 +968,7 @@ test('one allowlisted lyric step per completion across retries and polls', async
   const next = data(
     await call(client, 'lyric_plan', {
       session_id: operation_id,
-      seed: 32,
+      seed,
       catalog_form: session_id,
     })
   );
@@ -973,7 +976,7 @@ test('one allowlisted lyric step per completion across retries and polls', async
   assert.deepEqual(
     log.mock.calls.map((c) => c.arguments),
     [
-      ['[lyric_step] {"tool":"lyric_plan","exit_code":2,"catalog_form":"nonet"}'],
+      [`[lyric_step] {"tool":"lyric_plan","exit_code":2,"catalog_form":"${id}"}`],
       ['[lyric_step] {"tool":"lyric_plan","refusal_code":"UNKNOWN"}'],
     ]
   );
@@ -990,16 +993,21 @@ test('tool refusals keep their code and abnormal harness exits have a separate l
     await client.close();
     await server.close();
   });
-  const refusal = await call(client, 'lyric_plan', { seed: 0, lines: 12, draw: ['lines'] });
+  const { seed } = DRAWN.lines;
+  const fixed = (await automaticFormCandidates({ seed_from: seed })).find((form) =>
+    form.sections.every((section) => Number.isInteger(section.lines))
+  );
+  const lines = fixed.sections.reduce((total, section) => total + section.lines, 0);
+  const refusal = await call(client, 'lyric_plan', { seed, lines, draw: ['lines'] });
   assert.match(refusal.content[0].text, /^Error: STATEMENT_CONFLICT:/);
-  const sessions = new WorkflowSessions({
-    store: storeFor(t).store,
-    execute: async (session, name, { seed }) => ({
-      session,
-      result: seed === 0 ? refusal : lyricResult(LINES[0], { exit_code: seed === 1 ? -1 : 137 }),
-    }),
-  });
-  for (const seed of [0, 1, 2]) {
+  for (const result of [
+    refusal,
+    ...[-1, 137].map((exit_code) => lyricResult(LINES[0], { exit_code })),
+  ]) {
+    const sessions = new WorkflowSessions({
+      store: storeFor(t).store,
+      execute: async (session) => ({ session, result }),
+    });
     const { session_id } = sessions.open('lyrics');
     const { operation_id } = sessions.submit(session_id, 'lyrics', 'lyric_plan', { seed });
     await sessions.wait(operation_id);
