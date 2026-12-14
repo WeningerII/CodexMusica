@@ -1953,9 +1953,7 @@ async function creationSetting(a, sweep = false) {
 // the run's form is a catalog one (#902).
 export async function seededPlanArgs(a) {
   const { contract } = await creationSetting(a);
-  const args = planArgs(a);
-  if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
-  return args;
+  return [...planArgs(a), ...(contract ? [`--catalog-contract=${JSON.stringify(contract)}`] : [])];
 }
 
 function planArgs(a) {
@@ -4653,7 +4651,7 @@ export function registerLyricTools(server, tool) {
       const args = ['plan', `--sweep=${from}-${from + n}`];
       if (wants.length) args.push(`--want=${wants.join(';')}`);
       const { contract, candidates: named } = automatic ? {} : await creationSetting(a, true);
-      if (a.form) args.push(`--form=${a.form}`);
+      if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
       if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
       if (a.lines != null) args.push(`--lines=${a.lines}`);
       if (a.functions) args.push(`--functions=${a.functions}`);
