@@ -806,6 +806,8 @@ test('an uncertified stop names the refused declaration and does not blame pronu
       'function:draft',
       'function:HOOK_UNDECLARED:3',
     ]);
+    assert.match(titled.text, /lyric_check/);
+    assert.doesNotMatch(titled.text, /lyric_grade|detail "pronunciations"/);
     assert.match(titled.text, /NOT CERTIFIED: no line is open/);
     assert.match(
       titled.text,

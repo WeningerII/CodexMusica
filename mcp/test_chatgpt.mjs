@@ -7,7 +7,12 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { JobStore } from './job_store.js';
-import { WorkflowSessions, SESSION_STORE_LIMITS, publicToolResult } from './workflow_sessions.js';
+import {
+  WorkflowSessions,
+  SESSION_STORE_LIMITS,
+  publicToolResult,
+  receiptOutcome,
+} from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
@@ -1870,6 +1875,31 @@ test('a finished lyric_check is read as the short verdict, and its parts with de
   );
 });
 
+test('edit refusals preserve the edit phase and leave terminal and read-only calls alone', () => {
+  const session = { task: { domain: 'lyrics', phase: 'edit' } };
+  const refused = (tool, text, args = {}) =>
+    receiptOutcome(
+      {
+        tool,
+        status: 'completed',
+        tool_error: true,
+        tool_result: { content: [{ type: 'text', text }] },
+      },
+      session,
+      'lyrics',
+      args
+    );
+  for (const tool of ['lyric_recover', 'lyric_check', 'lyric_verify'])
+    assert.deepEqual(refused(tool, 'invalid input').call, { tool, args: {} });
+  assert.equal(refused('lyric_revise', 'BRIEF_LEDGER_UNAVAILABLE: offline'), null);
+  assert.equal(refused('lyric_revise', 'nothing to recover', { recover_only: true }), null);
+  assert.equal(refused('lyric_types', 'invalid input'), null);
+  assert.deepEqual(refused('lyric_revise', 'BRIEF_REQUIRED: restore changes').call, {
+    tool: 'lyric_revise',
+    args: { new_run: true },
+  });
+});
+
 test('get_operation refuses a detail or lines the operation cannot serve; an edit grade of an unplanned song is refused toward lyric_recover', async (t) => {
   const { store } = storeFor(t);
   const sessions = new WorkflowSessions({ store });
@@ -1929,6 +1959,11 @@ test('get_operation refuses a detail or lines the operation cannot serve; an edi
     verdict.tool_result.content[0].text,
     /^CREATION_PLAN: lyric_grade with a seed is for a new song, and a new song needs begin_lyrics phase 'create'\. .*structure them with lyric_recover, grade them with lyric_check/
   );
+  assert.deepEqual(verdict.outcome, {
+    kind: 'decision',
+    by: 'writer',
+    call: { tool: 'lyric_recover', args: {} },
+  });
   const pairs = await read(graded.operation_id, { detail: 'pairs' });
   assert.match(
     text(pairs),

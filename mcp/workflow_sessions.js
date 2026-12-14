@@ -175,6 +175,30 @@ export function receiptOutcome(receipt, session, domain, args = null) {
       : act('decision', 'lyric_grade');
   }
   if (receipt.tool_error && session?.task?.domain === 'lyrics') {
+    if (session.task.phase === 'edit') {
+      const reason = receipt.tool_result?.content?.[0]?.text;
+      if (
+        !reason ||
+        args?.recover_only ||
+        receipt.uncertain_proposal ||
+        /^BRIEF_LEDGER_UNAVAILABLE:/.test(reason)
+      )
+        return null;
+      if (
+        receipt.tool === 'lyric_revise' &&
+        reason.includes('Call lyric_revise with the latest session_id and `recover_only: true`')
+      )
+        return act('next_call', 'lyric_revise', { recover_only: true });
+      if (
+        ['lyric_sweep', 'lyric_plan', 'lyric_grade'].includes(receipt.tool) ||
+        (receipt.tool === 'lyric_revise' && args?.seed != null)
+      )
+        return act('decision', 'lyric_recover');
+      if (briefRefused(receipt)) return act('decision', 'lyric_revise', { new_run: true });
+      if (['lyric_recover', 'lyric_check', 'lyric_verify', 'lyric_revise'].includes(receipt.tool))
+        return act('decision', receipt.tool);
+      return null;
+    }
     // On a copy: reading the creation receipts fills in an empty workflow.
     // After the brief gate's refusal the caller reaches for the grade of the
     // draft with its lines put back, whatever run the session carries.
@@ -330,12 +354,19 @@ function visible(value) {
 // because creation admits revision only of a draft graded against its plan.
 const BRIEF_KEEP =
   ' A line the loop replaced keeps its new text: a draft that puts the old text back is refused (BRIEF_REQUIRED).';
-export function continueNote(footnote, task = null) {
+export function continueNote(footnote, task = null, exitCode = null) {
   if (!/no question is pending/.test(footnote))
     return (
       '\n\nCONTINUE: call lyric_revise with the latest session_id and `answer` (one line of song ' +
       'text) or `answers` (one {line, text} per asked line). The session carries the run, its ' +
       'state and its draft.'
+    );
+  if (task?.phase === 'edit' && exitCode === 2)
+    return (
+      '\n\nCONTINUE: no question is pending. Rewrite the open line(s), check the complete rewritten draft ' +
+      'with lyric_check, then call lyric_revise with that exact draft and `new_run: true`. Use the same ' +
+      'declarations, no seed and the latest session_id for each call.' +
+      BRIEF_KEEP
     );
   return task?.phase === 'edit'
     ? '\n\nCONTINUE: no question is pending. Rewrite the open line(s), then call lyric_revise with ' +
@@ -487,7 +518,7 @@ export function publicToolResult(result, task = null, view = {}) {
       // every session.
       const text = briefNote(
         block.text.replace(/\n\nCONTINUE: (?:(?!\n\n)[\s\S])*/, (footnote) =>
-          continueNote(footnote, task)
+          continueNote(footnote, task, verdictOf(result)?.exit_code)
         ),
         task
       );

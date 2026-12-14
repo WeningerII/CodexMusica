@@ -1492,7 +1492,10 @@ function applyCheckExit(v) {
     v.exit_code = 3;
     v.meaning = `answered — ${standing}`;
   }
-  if (v.exit_code !== 0) {
+  if (v.exit_code === 0) {
+    v.meaning =
+      'Check complete. No flags stand on the requested layers. A check alone needs no revision.';
+  } else {
     v.next = checkNext(v);
     if (v.exit_code === 3) v.next_call = { tool: 'lyric_revise', args: {} };
   }
@@ -1597,7 +1600,11 @@ function verifyVerdictOf(r) {
     v.fixed_count = record.fixed?.length || 0;
     v.introduced_count = record.new?.length || 0;
     v.meaning =
-      v.verdict + ' — read accepted and reasons; exit zero means the comparison answered.';
+      v.verdict +
+      ' — read accepted and reasons; exit zero means the comparison answered. No draft was saved.' +
+      (v.accepted
+        ? ' The change passed this comparison only.'
+        : ' Keep the before lines and retry lyric_verify with a corrected after.');
   }
   v.scope =
     'A revision comparison, not whole-song completion. A banned pair the change introduces is in `new`; one that survived the change untouched is not reported. Read accepted and reasons; lyric_grade (planned) or lyric_check (pasted) assesses the complete draft, and a song is finished only at a lyric_revise stop condition.';
@@ -4503,7 +4510,15 @@ export function registerLyricTools(server, tool) {
                           ? // The next step is read off what was refused (#676):
                             // a declaration is not cleared by a pronunciation.
                             '\n\nNOT CERTIFIED: no line is open, but coverage is incomplete (see `coverage`). ' +
-                            uncertifiedAdvice(verdict)
+                            (a.seed != null
+                              ? uncertifiedAdvice(verdict)
+                              : unjudgedNext(
+                                  verdict,
+                                  'Check the corrected draft and declarations with lyric_check, then start lyric_revise without a seed with `new_run: true`.' +
+                                    (refusedByRemedy(verdict).reading
+                                      ? ' In a session, get_operation detail "pronunciations" lists reading options.'
+                                      : '')
+                                ))
                           : '';
                   return {
                     content: [
@@ -4708,7 +4723,7 @@ export function registerLyricTools(server, tool) {
         'ways a revision goes wrong and all three are silent: it fixes the flagged line and breaks another, it ' +
         'satisfies the group with a word that changes what the line says, or it quietly rewrites lines nobody ' +
         'asked about. Declare `targeted` to turn the third one on. READ `accepted`, NOT `exit_code`: this verb ' +
-        'exits 0 for ACCEPTED and REJECTED alike, because the verdict is an answer and not an error. IT IS A DIFF, ' +
+        'exits 0 for ACCEPTED and REJECTED alike. Neither saves a draft. On rejection keep before and retry the diff. IT IS A DIFF, ' +
         'NOT A GRADE — it reports what this change fixed and what it introduced (in `new`), and says nothing ' +
         "about a defect that survived it untouched. Whether a whole draft is clean is lyric_grade's question (planned) or " +
         "lyric_check's (pasted); a song is finished only at a lyric_revise stop condition. " +
@@ -4786,8 +4801,7 @@ export function registerLyricTools(server, tool) {
     {
       title: 'Structure a pasted song (the second door into the pipeline)',
       description:
-        'THE FIRST STEP FOR LYRICS A HUMAN PASTES, before lyric_check: a pasted song goes through every step a ' +
-        'planned one does, and the first is to STRUCTURE it. The harness reads the paste as printed: a row that is ' +
+        'THE FIRST STEP FOR LYRICS A HUMAN PASTES, before lyric_check: STRUCTURE the paste. The harness reads the paste as printed: a row that is ' +
         'only a [SECTION] marker declares a section, a blank row is a stanza break (as an empty entry in `lines`, ' +
         'or a blank row in `lines_text`; with neither marks nor breaks the sectioning is refused), and a ' +
         "'---' rule is set aside and listed in `set_aside`; a bracketed label ([Chorus], [Spoken]) is taken out of its " +
@@ -4799,7 +4813,7 @@ export function registerLyricTools(server, tool) {
         '`groups` and `returns` strings numbered over those lines: hand `lines` with that mandate to lyric_check and ' +
         'lyric_revise, so they grade the lines the mandate names. `refusals` lists each refused coordinate with its ' +
         'reason — a work order, never a guess. Optional catalog_form reports its declared shape separately from the recovered mandate. The meter is always refused (counting gives syllables, not a bar ' +
-        'grid — declare one with a blueprint), so exit 3 is the ordinary result; a REPEAT edge that binds at a ' +
+        'grid). Carry a supplied blueprint and subdivision into the check and revision. Otherwise leave meter unjudged and proceed without asking. Exit 3 is ordinary; a REPEAT edge that binds at a ' +
         'placement is refused with the reason the cover does not spell it — declare the placed returns you mean in ' +
         '`returns` (N.PLACE,N.PLACE). Derived coordinates are NOT independent of the grader: a recovered web graded ' +
         'at the same cut cannot fail on rhyme, and the report says so. `placements` narrows the cover: the default ' +
@@ -4847,15 +4861,15 @@ export function registerLyricTools(server, tool) {
         if (rec && (r.code === 0 || r.code === 3)) {
           v.meaning =
             r.code === 0
-              ? 'recovered — every coordinate obtained; none refused. Hand `lines` with `mandate` to lyric_check and lyric_revise.'
-              : 'recovered with REFUSALS — each coordinate under `refusals` carries its reason and must be DECLARED by the caller before the graders can ask about it (the meter always: counting gives syllables, not a grid). Hand `lines` with `mandate` to lyric_check and lyric_revise.';
+              ? 'recovered — every coordinate obtained; none refused. Hand `lines` with `mandate` to lyric_check.'
+              : 'recovered with REFUSALS — see `refusals` for reasons. Carry a supplied meter grid as blueprint and subdivision. Otherwise leave meter unjudged and proceed without asking. Hand `lines` with `mandate` to lyric_check.';
           v.lines = rec.lines;
           if (rec.paragraph_starts?.length === rec.lines.length) {
             v.paragraph_text = rec.lines
               .map((line, i) => (i && rec.paragraph_starts[i] ? '\n' : '') + line)
               .join('\n');
-            v.meaning =
-              'Recovered source paragraph layout. Use paragraph_text as lines_text for checking, or draft_text for revision.';
+            v.meaning +=
+              ' Recovered source paragraph layout. Use paragraph_text as lines_text for checking, or draft_text for revision.';
           }
           if (rec.printed_lines) {
             v.printed_lines = rec.printed_lines;
@@ -4889,10 +4903,10 @@ export function registerLyricTools(server, tool) {
         'nothing mandated, and "nothing flagged" about that would be a vacuous pass. FLAGS are defects with line ' +
         'numbers; everything else is reported as notes, which are measurements. The exit code is the verdict, as on ' +
         'lyric_grade: 0 when nothing stands, 3 when a FLAG stands, 2 when coverage is incomplete; at 3 and at 2 `next` ' +
-        'says what to do. Read `flags` and `whole_flags` for ' +
-        'what stands, `certified` and `coverage` for whether every declared pair and requested layer was judged ' +
-        '(coverage.refused_obligations names what was not), and `unreadable` (a count) with `unreadable_findings` ' +
-        '(the findings) for what the lexicon could not read. `schema_instance_evidence` is left out unless ' +
+        'says what to do. A clean requested check is complete. In a session read `blocking`, `certified` and `not_checked`. ' +
+        'Use get_operation with the same operation_id and detail "findings", "coverage" or "pronunciations" for specifics, ' +
+        'or "full" for the raw `flags`, `whole_flags`, `coverage`, `unreadable` count and `unreadable_findings`. ' +
+        '`schema_instance_evidence` is left out unless ' +
         '`evidence` is true. ' +
         EXECUTION_CONTRACT,
       inputSchema: LYRIC_TOOL_SCHEMAS.lyric_check,
@@ -5088,12 +5102,12 @@ export function lyricInstructions({ kitchen = false } = {}) {
     "row that names that section, in its place; a later section whose bracket is the first of its name's says so " +
     'in its own row instead of printing it; and a later section that prints none of the rows the first of its name ' +
     'says every later one has, has those rows. For ' +
-    'lyrics a user pastes, the SAME steps as a planned song: lyric_recover FIRST to structure them (blank stanza ' +
+    'lyrics a user pastes, lyric_recover FIRST to structure them (blank stanza ' +
     'breaks as empty entries, [SECTION] rows as they are; fewer `placements` for a long paste) — ' +
     'it hands back the sung `lines`, the `mandate` (groups/returns) numbered over them, and the ' +
-    'coordinates it REFUSED with their reasons (the meter, always) for the user to declare — then lyric_check ' +
-    'with those lines and that mandate (and a declared blueprint + subdivision when the user gives the grid), ' +
-    'then lyric_revise WITHOUT a seed, with the same lines and mandate, to drive the loop to a stop condition; a ' +
+    'coordinates it REFUSED with their reasons. A text cannot supply meter. Call lyric_check ' +
+    'with those lines and that mandate. Carry a supplied blueprint + subdivision throughout, otherwise leave meter unjudged and proceed without asking. ' +
+    'For a check alone report the result and stop, even if flags stand. Only for requested revision call lyric_revise WITHOUT a seed, with the same lines and mandate. A ' +
     'bare lyric_check on a paste is the rhyme and floor layers only, and its verdict says so. lyric_verify ' +
     'judges a CHANGE to one, which is the other half of a revision round: read its `accepted`, not its exit ' +
     'code, and remember it is a DIFF that cannot report a defect surviving untouched. FLAGS are defects; ' +

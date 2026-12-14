@@ -223,3 +223,50 @@ test('a pending catalog edit survives a connector restart and rejects a differen
     declarations
   );
 });
+
+test('edit session rechecks an uncertified stop and completes a check alone', async (t) => {
+  const sessions = new WorkflowSessions({ store: storeFor(t).store });
+  const client = await connectShared(t, sessions);
+  let { session_id } = data(await call(client, 'begin_lyrics', { phase: 'edit' }));
+  const run = async (name, args) => {
+    const { operation_id } = data(await call(client, name, { session_id, ...args }));
+    await sessions.wait(operation_id);
+    const receipt = data(await call(client, 'get_operation', { operation_id }));
+    session_id = receipt.session_id;
+    assert(!receipt.tool_error, JSON.stringify(receipt.tool_result));
+    return { ...receipt, verdict: verdictOf(receipt.tool_result) };
+  };
+  const pair = drawLines({
+    n: 1,
+    tag: 'edit-session/recheck',
+    pairs: 'assonance',
+    words: '3-6',
+    letters: true,
+    nonwords: 1,
+  });
+  const lines = pair.pairs[0];
+  const recovered = await run('lyric_recover', { lines });
+  assert.match(recovered.verdict.meaning, /leave meter unjudged/);
+  const mandate = { scheme: 'AA', relation: 'class:ASSONANCE' };
+  const limits = { attempts: 0, backtrack: 0, max_rounds: 1 };
+  const draft = [lines[0], lines[1].replace(/[A-Za-z']+([^A-Za-z']*)$/, pair.nonwords[0] + '$1')];
+  const stopped = await run('lyric_revise', { draft, ...mandate, ...limits });
+  assert.equal(stopped.verdict.exit_code, 2);
+  assert.match(
+    stopped.tool_result.content[0].text,
+    /CONTINUE: .*lyric_check, then call lyric_revise/
+  );
+  const next = stopped.verdict.outcome.call;
+  assert.equal(next.tool, 'lyric_check');
+  const check = await run(next.tool, { ...next.args, ...mandate, lines });
+  assert.match(check.verdict.not_checked.join(' '), /meter/i);
+  assert.ok(check.verdict.blocking && check.verdict.not_checked);
+  const full = data(
+    await call(client, 'get_operation', { operation_id: check.operation_id, detail: 'full' })
+  );
+  assert.equal(verdictOf(full.tool_result).blueprint_declared, false);
+  for (const field of ['flags', 'whole_flags', 'coverage', 'unreadable'])
+    assert.ok(Object.hasOwn(verdictOf(full.tool_result), field), field);
+  const revised = await run('lyric_revise', { draft: lines, ...mandate, ...limits, new_run: true });
+  assert.ok([0, 3].includes(revised.verdict.exit_code));
+});

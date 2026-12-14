@@ -1764,7 +1764,8 @@ export function outcomeOf(tool, v, args = {}) {
     return code === 0
       ? takeOn(callOf('lyric_check'))
       : choose('writer', callOf(code === 3 ? 'lyric_check' : 'lyric_recover'));
-  if (tool === 'lyric_verify') return choose('writer', callOf('lyric_revise'));
+  if (tool === 'lyric_verify')
+    return choose('writer', callOf(v.accepted === true ? 'lyric_revise' : 'lyric_verify'));
   if (tool === 'lyric_revise') {
     // The tool that grades a changed draft: lyric_grade for a seeded plan,
     // lyric_check for lyrics the person supplied (a revise with no seed). A
