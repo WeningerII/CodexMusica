@@ -174,8 +174,13 @@ CORE = ("M1", "M5", "M9")
 # `M` 32 -> 31 is M28's retirement (2026-12-10): it planted against the
 # `cliche_pair` flag, removed with `lyric_harness.CLICHE_PAIRS` by the
 # owner's ruling. Moved in the same commit.
-DECLARED_TOTAL = 57
-DECLARED_BY_SERIES = {"M": 31, "Q": 26}
+#
+# `Q` 26 -> 25 is QF1's retirement (2026-12-12): it planted in `floor.py`'s
+# `sev()`, which has had no caller since #1063 removed the two flags that
+# used it, so nothing could catch it and its shard ran out of its budget in
+# every Production qualification from 2026-12-09. Moved in the same commit.
+DECLARED_TOTAL = 56
+DECLARED_BY_SERIES = {"M": 31, "Q": 25}
 
 #: The layer vocabulary is CLAUDE.md's own triage rule, and a mutation runner
 #: that only mutates the layer its author was thinking about measures that
@@ -740,6 +745,17 @@ def qualification_order(names):
             and names.index("M29") == names.index("M27") + 1):
         last = names.pop()
         names.insert(names.index("M29"), last)
+    # QF1 retired 2026-12-12 (`sev()` in `floor.py` has no caller left). In
+    # this order it sat between M29 and QT4 (QT4 stands where QF2 was
+    # declared, after their exchange). The place it left would move every
+    # mutation after it one shard over, as M21's and M28's did. The last
+    # mutation in this order (M1, after QT2's exchange) takes QF1's place, so
+    # M1 runs in shard 2 where QF1 ran and every other mutation keeps the
+    # shard it had.
+    if ("QF1" not in names and "M29" in names and "QT4" in names
+            and names.index("QT4") == names.index("M29") + 1
+            and names[-1] == "M1"):
+        names.insert(names.index("QT4"), names.pop())
     return names
 
 

@@ -9,6 +9,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { drawnLines } = require('./_drawn_lines');
+const { chromiumPath } = require('./_chromium_path');
 const root = path.resolve(__dirname, '..');
 
 // THE RELATIONS STEP'S TWO LINES ARE DRAWN (the owner's rule, 1 Dec 2026: no
@@ -650,7 +651,11 @@ async function editorKeyboard(page, where) {
 (async () => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
-  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: chromiumPath(),
+    args: ['--no-sandbox'],
+  });
   try {
     for (const width of widths) {
       console.log('Checking layout usability at ' + width + 'px');

@@ -90,6 +90,13 @@ def plan_plain(plan, tag):
 SEED = CL.seed()
 
 
+def counted(test, label, n):
+    """Print how many cases a whole-population check read, and fail when it
+    read none."""
+    print(f"  {label}: {n}")
+    test.assertGreater(n, 0, f"{label}: the rule read no case")
+
+
 def texts(line):
     return [t.text for t in LH.reader_line(line).tokens]
 
@@ -215,6 +222,19 @@ QUOTED_AT = [(line, _quoted_token(line)) for line in QUOTED]
 FOUND = [(line, k, w) for line, got in QUOTED_AT if got for k, w in [got]]
 print(f"seed {SEED} ({CL.SEED_ENV} to draw others): {len(DRAWN_QUOTED)} "
       f"quoted lines drawn, {len(FOUND)} of {len(QUOTED)} with a quoted word found")
+#: WHOLE POPULATION 2026-12-11 (owner: "wherever possible"): ~~the drawn
+#: lines (`QUOTED`, `FOUND`) alone~~ for the checks on the rule's own
+#: reading and the source spans. Every quoted line of the collection, in
+#: file and line order, and each with the same drawn three words written
+#: before it. The checks that judge relations or bind declarations keep
+#: the drawn lines, each with its size stated there.
+EVERY_DRAWN = [l for ls in CL.pool(_quoted).values() for l in ls]
+EVERY_QUOTED = EVERY_DRAWN + [" ".join(PLAIN[0].split()[:3]) + " " + line
+                              for line in EVERY_DRAWN]
+EVERY_FOUND = [(line, k, w) for line in EVERY_QUOTED
+               for got in [_quoted_token(line)] if got for k, w in [got]]
+print(f"every quoted line: {len(EVERY_DRAWN)}, {len(EVERY_FOUND)} of "
+      f"{len(EVERY_QUOTED)} with a quoted word found")
 
 
 def _unquoted(line, k):
@@ -248,12 +268,17 @@ class TheQuotedWordIsTheWord(unittest.TestCase):
         self.assertGreaterEqual(len(FOUND), 6, QUOTED_AT)
 
     def test_the_quoted_word_is_the_word(self):
-        for line in QUOTED:
-            with self.subTest(line=line):
-                self.assertEqual(texts(line), _expected(line))
-        for line, k, w in FOUND:
-            with self.subTest(line=line):
-                self.assertEqual(texts(line)[k], w)
+        # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"): ~~the
+        # drawn `QUOTED` and `FOUND`~~. Every quoted line and its built twin
+        # (`EVERY_QUOTED`, `EVERY_FOUND`). Under a second.
+        counted(self, "quoted lines read", len(EVERY_QUOTED))
+        counted(self, "quoted words found", len(EVERY_FOUND))
+        wrong = [line for line in EVERY_QUOTED
+                 if texts(line) != _expected(line)]
+        wrong += [(line, k, w) for line, k, w in EVERY_FOUND
+                  if texts(line)[k] != w]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} line(s) not read "
+                         f"as the rule says")
 
     def test_no_internal_rhyme_of_a_word_with_itself(self):
         # Each drawn run of neighbouring lines: every line pair holds
@@ -275,6 +300,9 @@ class TheQuotedWordIsTheWord(unittest.TestCase):
         # unquoted, the shape of the four pairs that once counted a word as
         # rhyming with itself. The pair holds exactly the relations it holds
         # with the line's mark taken out.
+        # Too big for a whole-population pass (2026-12-11): every quoted
+        # line and its built twin with a quoted word found (`EVERY_FOUND`),
+        # 548 at the default seed, about 100 s measured.
         for line, k, w in FOUND:
             partner = " ".join([w] + PLAIN[2].split()[1:])
             pair, bare = [line, partner], [_unquoted(line, k), partner]
@@ -344,16 +372,36 @@ UNCHANGED_BUILT = {
         UNCHANGED_DRAWN["listed elision, U+2019"]),
 }
 UNCHANGED = {**UNCHANGED_DRAWN, **UNCHANGED_BUILT}
+#: WHOLE POPULATION 2026-12-11 (owner: "wherever possible"): ~~one line
+#: drawn from each pool (`UNCHANGED_DRAWN`, still the line
+#: `test_a_declaration_on_a_kept_mark_binds_as_before` reads)~~. What
+#: `test_unchanged_lines` reads: every line of every pool, every line of the
+#: U+2019 elision pool with its elision printed as U+2018, and the other
+#: built lines. About 32 s.
+UNCHANGED_EVERY = {
+    **{name: [l for ls in CL.pool(lambda l, f=f: (
+        _no_aside(l) and "\u2018" not in l and f(l))).values() for l in ls]
+       for name, f in _UNCHANGED_POOLS.items()},
+    **{kind: [line] for kind, line in UNCHANGED_BUILT.items()},
+}
+UNCHANGED_EVERY["listed elision, U+2018"] = [
+    _elision_set_with_u2018(l)
+    for l in UNCHANGED_EVERY["listed elision, U+2019"]]
 
 
 class EverythingElseReadsAsWritten(unittest.TestCase):
 
     def test_unchanged_lines(self):
+        for kind, lines in UNCHANGED_EVERY.items():
+            counted(self, f"lines read, {kind}", len(lines))
         before = without_the_rule(
-            lambda: {k: LH.reader_line(s) for k, s in UNCHANGED.items()})()
-        for kind, line in UNCHANGED.items():
-            with self.subTest(kind=kind, line=line):
-                self.assertEqual(LH.reader_line(line), before[kind])
+            lambda: {k: [LH.reader_line(s) for s in ls]
+                     for k, ls in UNCHANGED_EVERY.items()})()
+        moved = [(kind, line) for kind, lines in UNCHANGED_EVERY.items()
+                 for line, was in zip(lines, before[kind])
+                 if LH.reader_line(line) != was]
+        self.assertEqual(moved[:5], [], f"{len(moved)} line(s) read "
+                         f"otherwise with the rule on")
 
     def test_a_listed_elision_keeps_its_mark_in_either_typography(self):
         # Every leading elision of the data, set in each of the three marks
@@ -382,27 +430,35 @@ class SourceSpans(unittest.TestCase):
         return " ".join(["\u2018\u00ad" + w[0], "\u201b" + w[1],
                          "\u2018" + w[2] + "\u2019"] + w[3:])
 
+    # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"): ~~the
+    # drawn `QUOTED` and `FOUND`~~. Both checks below read every quoted line
+    # and its built twin (`EVERY_QUOTED`, `EVERY_FOUND`). Under a second.
     def test_pieces_slice_the_source(self):
-        for line in QUOTED + [self.built()]:
+        counted(self, "quoted lines sliced", len(EVERY_QUOTED))
+        wrong = []
+        for line in EVERY_QUOTED + [self.built()]:
             rl = LH.reader_line(line)
             for t in rl.tokens + rl.runs:
-                with self.subTest(line=line, token=t.text):
-                    raw = "".join(line[a:b] for a, b in t.pieces).replace("\u00ad", "")
-                    self.assertEqual(LH.normalise_word(raw), t.text)
-            self.assertEqual(rl.text, line)
-        for line, k, _w in FOUND:
+                raw = "".join(line[a:b] for a, b in t.pieces).replace("\u00ad", "")
+                if LH.normalise_word(raw) != t.text:
+                    wrong.append((line, t.text))
+            if rl.text != line:
+                wrong.append((line, rl.text))
+        for line, k, _w in EVERY_FOUND:
             tok = LH.reader_line(line).tokens[k]
-            with self.subTest(line=line):
-                self.assertEqual(line[tok.pieces[0][0] - 1], "\u2018")
+            if line[tok.pieces[0][0] - 1] != "\u2018":
+                wrong.append((line, k))
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} piece(s) or line(s)")
 
     def test_the_end_word_and_raw_run_still_agree(self):
-        # Each drawn quoted line, and the same line closed by U+2019 after
-        # its last character (BUILT: the collection prints too few lines
-        # that close so to draw from).
-        for line in QUOTED:
-            for printed in (line, line + "\u2019"):
-                with self.subTest(line=printed):
-                    self.assertIsNone(LH.printed_endpoint(LH.reader_line(printed)))
+        # Each quoted line, and the same line closed by U+2019 after its
+        # last character (BUILT: the collection prints too few lines that
+        # close so to draw from).
+        counted(self, "quoted lines read at the end", len(EVERY_QUOTED))
+        wrong = [printed for line in EVERY_QUOTED
+                 for printed in (line, line + "\u2019")
+                 if LH.printed_endpoint(LH.reader_line(printed)) is not None]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} line(s)")
 
 
 def _stored_sets():
@@ -429,6 +485,9 @@ def _on_a_mark(row, strip_parens):
 
 
 class DeclaredPronunciations(unittest.TestCase):
+    # Too big for a whole-population pass (2026-12-11): every quoted line
+    # and its built twin with a quoted word found (`EVERY_FOUND`), 548 at
+    # the default seed, about 450 s measured for this class. It reads the drawn `FOUND`.
 
     def row(self, line, token, word):
         return {"line": line, "token": token, "word": word, "phones": ["DH", "IH1", "S"],
@@ -734,6 +793,85 @@ def _outer_apart(*words):
 BODY, TAIL, OUTERS = _draft_lines()
 
 
+# DRAWN 2026-12-11 (the owner's rule allows no KEEP; the reviewer's route):
+# ~~KEPT TYPED (owner's ruling, 2026-11-23): 'cause/buzz and 'em/hum are the
+# owner's chosen examples~~. The four checks that read those two typed pairs
+# (the owner's ruling on the class, 2026-11-23) read two pairs each drawn by
+# this rule instead.
+def _rime(r):
+    """-> (the last vowel without its mark, the sounds after it) of one
+    reading, and the vowel's mark; None when the reading has no vowel."""
+    at = [i for i, p in enumerate(r) if p[-1].isdigit()]
+    if not at:
+        return None
+    return (r[at[-1]][:-1],) + tuple(r[at[-1] + 1:]), r[at[-1]][-1]
+
+
+def _onset(r):
+    """-> the sounds before a reading's first vowel."""
+    at = [i for i, p in enumerate(r) if p[-1].isdigit()]
+    return tuple(r[:at[0]]) if at else tuple(r)
+
+
+@functools.lru_cache(maxsize=None)
+def _stressed_rimes():
+    """-> {rime: [word, ...]}: every word of plain lower-case letters whose
+    first raw `cmudict.dict` reading has one vowel, with primary stress,
+    filed under that reading's rime, in the dictionary's order."""
+    out = {}
+    for w, rs in _readings().items():
+        if w.isalpha() and w.islower() and sum(
+                p[-1].isdigit() for p in rs[0]) == 1:
+            rime, mark = _rime(rs[0])
+            if mark == "1":
+                out.setdefault(rime, []).append(w)
+    return out
+
+
+def _sung_stress_pairs(words, n, tag, vocabulary):
+    """-> n (class word, partner) pairs, drawn by the run's seed and `tag`.
+
+    THE RULE. The class word is drawn from `words`, the class the caller
+    computed by rule (one vowel and no stress in its own entry, heard
+    stressed at a line's end), among the words of `vocabulary`. Its partner
+    is drawn from the raw `cmudict.dict` phones (`_readings`), among the
+    words of `vocabulary` too: a word of plain lower-case letters whose first
+    reading has one vowel, with primary stress, and ends on the rime (the
+    vowel and the sounds after it) of the class word's first reading; no
+    reading of it opens on the onset of a reading of the class word or of
+    its bare spelling (a different onset), and none is a reading of either
+    (no homophone). A class word one of whose own or bare readings already
+    ends on that rime under stress is passed over, so the pair rhymes only
+    through the stressed hearing. PREMISE: fails when fewer than `n` class
+    words have a partner."""
+    raw = _readings()
+    rng = random.Random(f"{SEED}/test_reader_quotes/{tag}")
+    pool = sorted(w for w in words if w in raw and w in vocabulary)
+    rng.shuffle(pool)
+    out = []
+    for w in pool:
+        first = raw[w][0]
+        if sum(p[-1].isdigit() for p in first) != 1:
+            continue
+        rime = _rime(first)[0]
+        theirs = list(raw[w]) + list(raw.get(w.strip("'"), ()))
+        if any(_rime(r) and _rime(r)[0] == rime and _rime(r)[1] in "12"
+               for r in theirs):
+            continue
+        opens = {_onset(r) for r in theirs}
+        partners = [p for p in _stressed_rimes().get(rime, ())
+                    if p in vocabulary and p != w.strip("'")
+                    and not {_onset(r) for r in raw[p]} & opens
+                    and not set(raw[p]) & set(theirs)]
+        if partners:
+            out.append((w, rng.choice(partners)))
+            if len(out) == n:
+                print(f"  {tag}: drawn pairs {out} ({CL.SEED_ENV}={SEED})")
+                return out
+    raise AssertionError(f"PREMISE: {len(out)} of {n} class words drawn "
+                         f"with a partner ({tag}, {CL.SEED_ENV}={SEED})")
+
+
 class AQuoteMarkBesideAWordsOwnApostrophe(unittest.TestCase):
     """A word spelled with an apostrophe at its edge, typed with a quotation
     mark beside that apostrophe, is still that word (2026-11-23; found by the
@@ -844,18 +982,20 @@ class AQuoteMarkBesideAWordsOwnApostrophe(unittest.TestCase):
 
     def test_a_run_of_opening_marks_leaves_the_word(self):
         # Two opening marks open a quotation as one does: every plain word,
-        # each count of U+2018 (one, two), reads as the word. Every 97th word,
-        # so the draw is spread across the dictionary and none is chosen. A
-        # listed leading elision (`LEADING_ELISIONS`) keeps its mark, as it
-        # does after one opening mark, so it is left out here.
-        for w in self.plain[::97]:
-            if ("'" + w).lower() in LH.LEADING_ELISIONS:
-                continue
-            for n in (1, 2):
-                with self.subTest(word=w, marks=n):
-                    # DRAWN 2026-12-10 (typed words, round 3): ~~they said~~.
-                    self.assertEqual(
-                        self.tokens(f"{chr(0x2018) * n}{w} {FRAME_SAID}")[0], w)
+        # each count of U+2018 (one, two), reads as the word. A listed
+        # leading elision (`LEADING_ELISIONS`) keeps its mark, as it does
+        # after one opening mark, so it is left out here.
+        # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"):
+        # ~~`for w in self.plain[::97]`~~, every 97th word. Every plain word
+        # of the lexicon, about 22 s.
+        words = [w for w in self.plain
+                 if ("'" + w).lower() not in LH.LEADING_ELISIONS]
+        counted(self, "plain words read after one and two U+2018", len(words))
+        # DRAWN 2026-12-10 (typed words, round 3): ~~they said~~.
+        wrong = [(w, n) for w in words for n in (1, 2)
+                 if self.tokens(f"{chr(0x2018) * n}{w} {FRAME_SAID}")[0] != w]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {2 * len(words)} "
+                         f"lines read another first word")
 
     def test_what_read_right_before_still_does(self):
         # CONTROLS. Each of these held before the rule and must hold after.
@@ -970,9 +1110,199 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
     def own(lex, word):
         return [list(p) for p in lex.entries[word]]
 
-    def expected(self, word):
+    # RAW ANSWER 2026-12-11 (coordinator: pronunciation_variants chooses
+    # inputs only): the expected answer of the two checks that read it
+    # (`test_the_own_entry_comes_first_and_the_bare_readings_stay`,
+    # `test_a_typographic_mark_is_the_same_word`) is ~~said through the
+    # reader itself~~ built from the raw `cmudict.dict` phones (`_readings`)
+    # wherever the raw phones can supply it, and the reader is asked only
+    # for the answer under test.
+    #
+    # WHERE THE RAW PHONES CANNOT SUPPLY IT. The reader adds accent readings
+    # the dictionary does not hold (a raised PRICE or MOUTH vowel, a reading
+    # decided by the vowel's spelling, FORCE and CURE said as FORCE), so a
+    # word with such a sound in any reading the rule reads has an answer no
+    # raw reading gives. A declared filter on the raw phones, never on the
+    # reader's answer, sets those words aside: a reading with one of the
+    # vowels below, or AO or UH before an R that closes its syllable. A word
+    # whose readings the reader marks with an accent the two tables below do
+    # not hold is set aside too. Those words stay on the old source
+    # (`expected_by_reader`), and each check prints how many and why.
+    #
+    # R-DROPPED 2026-12-11 (reviewer, on four conditions): ~~an ER, or an R
+    # after a vowel and before no vowel, also kept a word out; no table of
+    # the vowel respelled before R was declared, as it would rebuild no word
+    # without the R-dropped reading~~. Both are declared below as the
+    # reader's documentation states them, in `lyric-harness/MISSING.md`,
+    # M-322 (2026-10-30): "Respelled in place, in every reading including the
+    # first: IH/IY before a coda R -> IA, EH/AE/EY -> EA, UH/UW -> UA" and
+    # "Appended alternates, never replacing a reading: non-rhotic (coda R
+    # dropped, ER1/2 -> EU, ER0 -> AH0)". The respelling stands in every
+    # reading. The R-dropped reading is appended only to the readings of a
+    # spelling the reader marks `non-rhotic` (`Lexicon.reading_rules`, the
+    # mark is the INPUT: it chooses where the table applies, and the phones
+    # are still the raw ones), after every respelled reading of that
+    # spelling, in their order, each once. The mark is held to the raw
+    # phones (`assert_r_dropped_where_r_closes`): it must stand exactly
+    # where a raw reading closes a syllable on R or holds an ER, so a reader
+    # that stops dropping the R cannot take the table away with its mark.
+    #: The vowels the reader writes an accent reading on: AY and AW
+    #: (raised, and smoothed before ER), AA, OW, EY, IY and UW (decided by
+    #: the vowel's spelling).
+    ACCENT_VOWELS = frozenset(("AY", "AW", "AA", "OW", "EY", "IY", "UW"))
+    #: The vowels before an R closing their syllable whose readings gain a
+    #: FORCE reading (AO, by spelling) or a CURE-as-FORCE reading (UH, once
+    #: respelled UA; UW is an accent vowel above).
+    BEFORE_R_KEPT = frozenset(("AO", "UH"))
+    #: The vowel respelled before an R that closes its syllable (M-322).
+    BEFORE_R = {"IH": "IA", "IY": "IA", "EH": "EA", "AE": "EA", "EY": "EA",
+                "UH": "UA", "UW": "UA"}
+    #: The R-dropped reading (M-322): an R that closes a syllable is
+    #: dropped, and ER is rewritten so.
+    R_DROPPED = {"ER1": "EU1", "ER2": "EU2", "ER0": "AH0"}
+    #: The reader's marks the two tables account for: the respellings and
+    #: the R-dropped reading.
+    TABLED_MARKS = frozenset(("near", "square", "cure", "non-rhotic"))
+
+    @staticmethod
+    def closes_on_r(p, i):
+        """-> whether p[i] is an R after a vowel and before no vowel: an R
+        that closes the syllable of the vowel before it."""
+        return (p[i] == "R" and i > 0 and p[i - 1][-1] in "012"
+                and not (i + 1 < len(p) and p[i + 1][-1] in "012"))
+
+    def marks(self, key):
+        """-> the reader's marks on the readings of the dictionary spelling
+        `key` (`Lexicon.reading_rules`, each mark split from its partner)."""
+        index = self.__dict__.get("_marks")
+        if index is None:
+            index = {}
+            for (w, _), rule in self.lex.reading_rules.items():
+                index.setdefault(w, set()).update(
+                    rule.replace("+", " ").split())
+            self._marks = index
+        return index.get(key, set())
+
+    def keys_read(self, word):
+        """-> the dictionary spellings the rule reads for `word`: the bare
+        spelling, its own entry (not for a rule 4 word), and the bare
+        spelling's `-ing` word when the bare spelling ends in `in`."""
+        bare = self.bare[word]
+        keys = [bare] + ([] if word in self.possessive else [word])
+        if bare.endswith("in"):
+            keys.append(bare + "g")
+        return keys
+
+    def raw_readings_read(self, word):
+        """-> every raw `cmudict.dict` reading the rule reads for `word`."""
+        raw = _readings()
+        return [list(p) for k in self.keys_read(word) for p in raw.get(k, ())]
+
+    def raw_kept(self, word):
+        """-> the reasons, from the raw phones and the reader's marks, that
+        `word`'s answer is not built from the raw phones (empty: it is)."""
+        why = set()
+        for p in self.raw_readings_read(word):
+            for i, ph in enumerate(p):
+                if ph[-1] in "012" and ph[:-1] in self.ACCENT_VOWELS:
+                    why.add("a vowel an accent reading is written on")
+                if (self.closes_on_r(p, i)
+                        and p[i - 1][:-1] in self.BEFORE_R_KEPT):
+                    why.add("AO or UH before an R closing a syllable")
+        for k in self.keys_read(word):
+            if self.marks(k) - self.TABLED_MARKS:
+                why.add("a reading the reader marks with an untabled accent")
+        return why
+
+    def respelled(self, p):
+        """-> raw reading `p` with the vowel before each R that closes its
+        syllable respelled (`BEFORE_R`)."""
+        out = list(p)
+        for i in range(1, len(out)):
+            if self.closes_on_r(out, i) and out[i - 1][:-1] in self.BEFORE_R:
+                out[i - 1] = self.BEFORE_R[out[i - 1][:-1]] + out[i - 1][-1]
+        return out
+
+    def r_dropped(self, p):
+        """-> reading `p` with every R that closes a syllable dropped and
+        each ER rewritten (`R_DROPPED`)."""
+        return [self.R_DROPPED.get(ph, ph) for i, ph in enumerate(p)
+                if not self.closes_on_r(p, i)]
+
+    def tabled(self, key):
+        """-> the raw readings of `key` through the two tables: every
+        reading respelled, in dictionary order, each once; then, where the
+        reader marks the spelling `non-rhotic`, the R-dropped form of each
+        that differs from it and is not already held."""
+        out = []
+        for p in _readings().get(key, ()):
+            r = self.respelled(p)
+            if r not in out:
+                out.append(r)
+        if "non-rhotic" in self.marks(key):
+            for r in list(out):
+                d = self.r_dropped(r)
+                if d != r and d not in out:
+                    out.append(d)
+        return out
+
+    def raw_answer(self, word):
+        """-> rule 1 then rule 2, or rule 4 for its words, over the raw
+        phones through the two tables (`tabled`): the word's own entry in
+        dictionary order, then each reading of the bare spelling it lacks;
+        when the bare spelling ends in `in`, each reading of its `-ing`
+        word that ends in IH0 NG, read with N for NG, follows the bare
+        spelling's own (rule 3's reduced reading). A rule 4 word answers
+        the bare spelling's readings alone."""
+        bare = self.bare[word]
+        own = [] if word in self.possessive else self.tabled(word)
+        prons = self.tabled(bare)
+        if bare.endswith("in"):
+            for p in self.tabled(bare + "g"):
+                if len(p) >= 2 and p[-2:] == ["IH0", "NG"]:
+                    reduced = p[:-1] + ["N"]
+                    if reduced not in prons:
+                        prons.append(reduced)
+        return own + [p for p in prons if p not in own]
+
+    def assert_r_dropped_where_r_closes(self, rebuilt):
+        """The reader's `non-rhotic` mark, which chooses where the R-dropped
+        table applies, stands on a spelling the rule reads for a rebuilt
+        word exactly where a respelled raw reading of it has an R-dropped
+        form it does not already hold. Fails (by assertion) when the
+        reader keeps an R that closes a syllable, or an ER."""
+        wrong = []
+        for w in rebuilt:
+            for k in self.keys_read(w):
+                held = [self.respelled(p) for p in _readings().get(k, ())]
+                want = any(self.r_dropped(r) != r
+                           and self.r_dropped(r) not in held for r in held)
+                if want != ("non-rhotic" in self.marks(k)):
+                    wrong.append((w, k, want))
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} spelling(s) whose "
+                         f"R-dropped reading the reader does not mark where "
+                         f"the raw phones close a syllable on R or hold ER")
+
+    def split_raw(self, words, label):
+        """-> (rebuilt, kept): the words whose answer the raw phones build,
+        and the words kept on the old source; prints both counts and the
+        kept words' reasons, and fails when none is rebuilt."""
+        rebuilt = [w for w in words if not self.raw_kept(w)]
+        kept = [w for w in words if self.raw_kept(w)]
+        counted(self, f"{label}: answer rebuilt from raw cmudict", len(rebuilt))
+        print(f"  {label}: kept on the old source: {len(kept)}")
+        reasons = {}
+        for w in kept:
+            for r in self.raw_kept(w):
+                reasons[r] = reasons.get(r, 0) + 1
+        for r, n in sorted(reasons.items()):
+            print(f"    {n} with {r}")
+        return rebuilt, kept
+
+    def expected_by_reader(self, word):
         """-> rule 1 then rule 2, or rule 4 for its words, said through the
-        reader itself."""
+        reader itself: the OLD SOURCE, read only for the words `raw_kept`
+        sets aside (RAW ANSWER 2026-12-11, above)."""
         if word in self.possessive:
             return self.lex.pronunciation_variants(self.bare[word])
         own = self.own(self.lex, word)
@@ -1008,12 +1338,44 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
         self.assertGreater(len(self.alone), 0)
         self.assertGreater(len(self.reduced), 5)
 
+    def assert_raw_can_see(self, rebuilt, r_dropped=True):
+        # PREMISE: the rebuilt words hold one whose own entry is not its
+        # bare spelling's (a reader that drops the own entry differs there)
+        # and one with two readings or more (a reader that reorders them
+        # differs there), both from the raw phones.
+        raw = _readings()
+        self.assertTrue(any(w not in self.possessive and w in raw
+                            and raw[w] != raw.get(self.bare[w])
+                            for w in rebuilt), "PREMISE: own entry")
+        self.assertTrue(any(len(self.raw_answer(w)) > 1 for w in rebuilt),
+                        "PREMISE: two readings")
+        # RAW ANSWER R-DROPPED 2026-12-11: and, where asked, one whose raw
+        # phones close a syllable on R or hold an ER, so the R-dropped table
+        # is read.
+        self.assertTrue(not r_dropped or any(
+            any(self.r_dropped(p) != p for p in self.raw_readings_read(w))
+            for w in rebuilt), "PREMISE: an R-dropped reading")
+
     def test_the_own_entry_comes_first_and_the_bare_readings_stay(self):
-        wrong = [(w, self.lex.pronunciation_variants(w)) for w in self.ruled
-                 if self.lex.pronunciation_variants(w) != self.expected(w)]
-        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(self.ruled)} "
+        # RAW ANSWER 2026-12-11 (coordinator: pronunciation_variants chooses
+        # inputs only): ~~every word against `self.expected(w)`~~.
+        rebuilt, kept = self.split_raw(self.ruled, "own-entry words")
+        # No rebuilt word here reads an R-dropped reading: on the dictionary
+        # as shipped, the words of this list that close a syllable on R
+        # have AO before it, and are kept.
+        self.assert_raw_can_see(rebuilt, r_dropped=False)
+        self.assert_r_dropped_where_r_closes(rebuilt)
+        wrong = [(w, self.lex.pronunciation_variants(w)) for w in rebuilt
+                 if self.lex.pronunciation_variants(w) != self.raw_answer(w)]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(rebuilt)} "
+                         f"word(s) not read as their own raw entry and then "
+                         f"the bare spelling's other raw readings")
+        wrong = [(w, self.lex.pronunciation_variants(w)) for w in kept
+                 if self.lex.pronunciation_variants(w)
+                 != self.expected_by_reader(w)]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(kept)} kept "
                          f"word(s) not read as their own entry and then the "
-                         f"bare spelling's other readings")
+                         f"bare spelling's other readings (old source)")
 
     def test_a_possessive_is_read_as_the_word_without_its_mark(self):
         # Rule 4, on every one of its words: the readings, their order and
@@ -1059,12 +1421,29 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
         self.assertEqual(wrong[:5], [], f"{len(wrong)} word(s)")
 
     def test_a_typographic_mark_is_the_same_word(self):
-        rng = random.Random(self.SEED)
-        for w in self.differ + rng.sample(self.possessive_differ, 40):
-            curly = w.replace("'", "’")
-            with self.subTest(word=curly):
-                self.assertEqual(self.lex.pronunciation_variants(curly),
-                                 self.expected(w))
+        # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"):
+        # ~~`self.differ + random.Random(self.SEED).sample(
+        # self.possessive_differ, 40)`~~. Every word of both lists.
+        words = self.differ + self.possessive_differ
+        counted(self, "edge-apostrophe words read with U+2019", len(words))
+        # RAW ANSWER 2026-12-11 (coordinator: pronunciation_variants chooses
+        # inputs only): ~~every word against `self.expected(w)`~~.
+        rebuilt, kept = self.split_raw(words, "U+2019 words")
+        self.assert_raw_can_see(rebuilt)
+        self.assert_r_dropped_where_r_closes(rebuilt)
+        self.assertTrue(any(w in self.possessive for w in rebuilt),
+                        "PREMISE: a possessive")
+        wrong = [w for w in rebuilt
+                 if self.lex.pronunciation_variants(w.replace("'", "’"))
+                 != self.raw_answer(w)]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(rebuilt)} "
+                         f"word(s) read otherwise with U+2019 than the raw "
+                         f"cmudict answer")
+        wrong = [w for w in kept
+                 if self.lex.pronunciation_variants(w.replace("'", "’"))
+                 != self.expected_by_reader(w)]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(kept)} kept "
+                         f"word(s) read otherwise with U+2019 (old source)")
 
     def test_the_line_is_heard_by_the_own_entry_and_the_bare_readings(self):
         # At the line's end, where the rhyme judge reads it. Before the rule
@@ -1129,69 +1508,115 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
                        if w.isalpha() and len(w) > 2 and len(prons) == 1
                        and len(vowels(prons[0])) == 1
                        and prons[0][vowels(prons[0])[0]].endswith("1"))
-        random.Random(self.SEED).shuffle(plain)
         by_tail = {}
         for w in plain:
             by_tail.setdefault(tail(entries[w][0]), []).append(w)
 
-        judged = 0
-        for w in self.differ:
+        # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"):
+        # ~~`random.Random(self.SEED).shuffle(plain)`, and the first partner
+        # of each kind~~. Every partner of each kind. PREMISE, a declared
+        # filter on the raw `cmudict.dict` phones (`_readings`): a rhyme on
+        # the last syllable asks for a different onset, so a partner is
+        # judged only when no reading of it opens on the onset of a reading
+        # of the word or its bare spelling, and none is a reading of either
+        # (no homophone). It leaves out pairs such as 'cause/kaus, 'em/emme,
+        # jacques'/jack and sons'/suns. About 35 s.
+        raw = _readings()
+
+        def onsets(word):
+            return {tuple(r[:vowels(r)[0]]) for r in raw.get(word, ())
+                    if vowels(r)}
+
+        def apart(partner, *words):
+            mine = set(raw.get(partner, ()))
+            return all(not onsets(partner) & onsets(x)
+                       and not mine & set(raw.get(x, ())) for x in words)
+
+        def partners(w):
+            """-> (mines, theirs, left out): every one-syllable word ending
+            as the own entry does, and every one ending as the bare
+            spelling does, that the premise keeps; None when the word is
+            not one this check reads."""
             bare = self.bare[w]
             own, other = self.own(self.lex, w), self.own(self.lex, bare)
             if any(len(vowels(p)) != 1 for p in own + other):
-                continue
+                return None
             own_tails = {tail(p) for p in own}
             bare_tails = {tail(p) for p in other}
             if own_tails & bare_tails:
+                return None
+            mines = [p for t in sorted(own_tails)
+                     for p in by_tail.get(t, []) if p != bare]
+            theirs = [p for t in sorted(bare_tails)
+                      for p in by_tail.get(t, []) if p != bare]
+            if not mines or not theirs:
+                return None
+            out = ([p for p in mines if apart(p, w, bare)],
+                   [p for p in theirs if apart(p, w, bare)])
+            left = [(w, p) for p in mines + theirs if not apart(p, w, bare)]
+            return out[0], out[1], left
+
+        wrong, judged, words, left_out = [], 0, 0, []
+        for w in self.differ:
+            got = partners(w)
+            if got is None:
                 continue
-            mine = next((p for t in sorted(own_tails)
-                         for p in by_tail.get(t, []) if p != bare), None)
-            theirs = next((p for t in sorted(bare_tails)
-                           for p in by_tail.get(t, []) if p != bare), None)
-            if mine is None or theirs is None:
-                continue
-            judged += 1
-            with self.subTest(word=w, partner=mine, ends_as="its own entry"):
+            words += 1
+            mines, theirs, left = got
+            left_out += left
+            bare = self.bare[w]
+            for mine in mines:
+                judged += 1
                 # PREMISE: the bare spelling does not rhyme with this
                 # partner, so the rhyme below can only be the own entry's.
-                self.assertEqual(end_rhymes(bare, mine), set())
-                self.assertNotEqual(end_rhymes(w, mine), set())
-            with self.subTest(word=w, partner=theirs, ends_as="the bare spelling"):
-                held = end_rhymes(bare, theirs)
-                self.assertNotEqual(held, set(), "PREMISE")
-                self.assertLessEqual(held, end_rhymes(w, theirs))
-        self.assertGreater(judged, 1, "PREMISE: words were judged")
+                if end_rhymes(bare, mine) != set():
+                    wrong.append(("PREMISE bare rhymes", w, mine))
+                elif end_rhymes(w, mine) == set():
+                    wrong.append(("own entry unheard", w, mine))
+            for theirs_ in theirs:
+                judged += 1
+                held = end_rhymes(bare, theirs_)
+                if held == set():
+                    wrong.append(("PREMISE bare does not rhyme", w, theirs_))
+                elif not held <= end_rhymes(w, theirs_):
+                    wrong.append(("bare reading lost", w, theirs_))
+        counted(self, "edge-apostrophe words judged against every partner",
+                words)
+        counted(self, "  their partners judged", judged)
 
         # RULE 4 AT THE JUDGE. A possessive of one syllable whose own entry
         # ends on other sounds than the bare word: a partner that ends as the
         # own entry does is no rhyme (it is none for the bare word), and a
         # partner that ends as the bare word does rhymes exactly as it does
         # with the bare word.
-        judged = 0
+        p_judged, p_words = 0, 0
         for w in self.possessive_differ:
+            got = partners(w)
+            if got is None:
+                continue
+            p_words += 1
+            mines, theirs, left = got
+            left_out += left
             bare = self.bare[w]
-            own, other = self.own(self.lex, w), self.own(self.lex, bare)
-            if any(len(vowels(p)) != 1 for p in own + other):
-                continue
-            own_tails = {tail(p) for p in own}
-            bare_tails = {tail(p) for p in other}
-            if own_tails & bare_tails:
-                continue
-            mine = next((p for t in sorted(own_tails)
-                         for p in by_tail.get(t, []) if p != bare), None)
-            theirs = next((p for t in sorted(bare_tails)
-                           for p in by_tail.get(t, []) if p != bare), None)
-            if mine is None or theirs is None:
-                continue
-            judged += 1
-            with self.subTest(word=w, partner=mine, ends_as="its own entry"):
-                self.assertEqual(end_rhymes(bare, mine), set(), "PREMISE")
-                self.assertEqual(end_rhymes(w, mine), set())
-            with self.subTest(word=w, partner=theirs, ends_as="the bare word"):
-                held = end_rhymes(bare, theirs)
-                self.assertNotEqual(held, set(), "PREMISE")
-                self.assertEqual(end_rhymes(w, theirs), held)
-        self.assertGreater(judged, 0, "PREMISE: a possessive was judged")
+            for mine in mines:
+                p_judged += 1
+                if end_rhymes(bare, mine) != set():
+                    wrong.append(("PREMISE bare rhymes", w, mine))
+                elif end_rhymes(w, mine) != set():
+                    wrong.append(("possessive heard by own entry", w, mine))
+            for theirs_ in theirs:
+                p_judged += 1
+                held = end_rhymes(bare, theirs_)
+                if held == set():
+                    wrong.append(("PREMISE bare does not rhyme", w, theirs_))
+                elif end_rhymes(w, theirs_) != held:
+                    wrong.append(("possessive not heard as bare", w, theirs_))
+        counted(self, "possessives judged against every partner", p_words)
+        counted(self, "  their partners judged", p_judged)
+        print(f"  partners left out by the onset premise: {len(left_out)} "
+              f"{left_out[:8]}")
+        self.assertEqual(wrong[:6], [], f"{len(wrong)} of "
+                         f"{judged + p_judged} pair(s)")
 
     def test_an_in_spelling_reads_its_reduced_reading_then_its_own_entry(self):
         wrong = []
@@ -1207,14 +1632,20 @@ class AWordSpelledWithAnEdgeApostropheKeepsItsOwnEntry(unittest.TestCase):
         # CONTROLS. A bare word, and a word whose apostrophe is inside it,
         # have no other spelling to read: the readings start with the word's
         # own entry, as they always did.
-        rng = random.Random(self.SEED)
+        # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"):
+        # ~~`random.Random(self.SEED).sample(words, 400)` and the bare
+        # spellings of `self.possessive_differ[:40]`~~. Every such word, and
+        # the bare spelling of every word of both lists. Under a second.
         words = sorted(w for w in self.lex.entries
                        if w.replace("'", "").isalpha() and len(w) > 2
                        and not w.startswith("'") and not w.endswith("'"))
-        for w in rng.sample(words, 400) + [
-                self.bare[x] for x in self.differ + self.possessive_differ[:40]]:
-            own = self.own(self.lex, w)
-            self.assertEqual(self.lex.pronunciation_variants(w)[:len(own)], own, w)
+        words += [self.bare[x] for x in self.differ + self.possessive_differ]
+        counted(self, "words with no mark at an edge", len(words))
+        wrong = [w for w in words
+                 if self.lex.pronunciation_variants(w)[:len(self.own(self.lex, w))]
+                 != self.own(self.lex, w)]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(words)} "
+                         f"word(s) do not start with their own entry")
 
     def test_scheme_v1_is_frozen(self):
         # Under v1 the mark comes off and the bare spelling is the whole
@@ -1239,14 +1670,17 @@ class ASavedSpellingWithTheWholeEdgeRunStillBinds(unittest.TestCase):
     must still bind the same token, bare and stamped `numbering: "v2"` alike, and the row handed
     back carries the token's own text, as the opening-quote path does. The
     source decides: a doubled mark that is not in the line at that edge is an
-    ordinary spelling and is refused. Lines drawn by seed from the corpus
+    ordinary spelling and is refused. Every such line of the corpus
     (review of #913, 2026-11-26)."""
 
     @classmethod
     def setUpClass(cls):
         import glob
         cls.lex = LH.Lexicon(reader_scheme="v2")
-        rng = random.Random("a saved spelling with the whole edge run")
+        # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"):
+        # ~~`rng = random.Random("a saved spelling with the whole edge
+        # run")`, both lists shuffled, and the first 12 of each read~~.
+        # Every case and every control, in file order.
         # The English song files only (7 Dec 2026: the owner's rulings
         # that the non-English tests go and that no check reads a file of
         # one artist's or one work's text).
@@ -1267,8 +1701,6 @@ class ASavedSpellingWithTheWholeEdgeRunStillBinds(unittest.TestCase):
                         cls.cases.append((line, k + 1, text + "'", text))
                     elif text[:1].isalpha() and "'" not in text:
                         cls.controls.append((line, k + 1, "''" + text, text))
-        rng.shuffle(cls.cases)
-        rng.shuffle(cls.controls)
 
     def row(self, line, token, word, **extra):
         readings = (self.lex.pronunciation_variants(word.strip("'"))
@@ -1288,8 +1720,8 @@ class ASavedSpellingWithTheWholeEdgeRunStillBinds(unittest.TestCase):
         return P.validate_choices([row], lex)[0]
 
     def test_the_saved_spelling_binds_the_same_token_bare_and_stamped(self):
-        self.assertGreaterEqual(len(self.cases), 4, self.cases)
-        for line, token, saved, now in self.cases[:12]:
+        counted(self, "saved spellings with a whole edge run", len(self.cases))
+        for line, token, saved, now in self.cases:
             for stamped in (False, True):
                 extra = {"numbering": "v2"} if stamped else {}
                 with self.subTest(line=line, saved=saved, stamped=stamped):
@@ -1297,8 +1729,8 @@ class ASavedSpellingWithTheWholeEdgeRunStillBinds(unittest.TestCase):
                     self.assertEqual((got["token"], got["word"]), (token, now))
 
     def test_a_doubled_mark_the_line_does_not_hold_is_refused(self):
-        self.assertGreaterEqual(len(self.controls), 4)
-        for line, token, spelled, _ in self.controls[:12]:
+        counted(self, "doubled marks the line does not hold", len(self.controls))
+        for line, token, spelled, _ in self.controls:
             for stamped in (False, True):
                 extra = {"numbering": "v2"} if stamped else {}
                 with self.subTest(line=line, spelled=spelled, stamped=stamped):
@@ -1394,9 +1826,13 @@ class AJoinedHyphenatedWordKeepsItsLineEnd(unittest.TestCase):
                     for p in whole), w)
 
     def test_the_line_end_is_heard_as_the_pieces_when_split(self):
-        rng = random.Random(20261123)
+        # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"):
+        # ~~`random.Random(20261123).sample(split, min(30, len(split)))`~~.
+        # Every split word. Under a second.
         split = [w for w in self.words if len(self.lex.word_pieces(w)) > 1]
-        for w in rng.sample(split, min(30, len(split))):
+        counted(self, "hyphenated words the reader splits", len(split))
+        wrong = []
+        for w in split:
             last = w.split("-")[-1].strip("'")
             # DRAWN 2026-12-10 (typed words, round 3): ~~they said~~.
             got = LH.line_anchors(self.lex, f"{FRAME_SAID} {w}")[0]
@@ -1404,9 +1840,10 @@ class AJoinedHyphenatedWordKeepsItsLineEnd(unittest.TestCase):
             # The last piece's first reading is among the line end's; the
             # accent variants a bare word gains are not read inside a
             # hyphenated word on main either, so they are not asked for.
-            with self.subTest(word=w):
-                self.assertIn(want[0][-1]["nucleus"],
-                              {a[-1]["nucleus"] for a in got})
+            if want[0][-1]["nucleus"] not in {a[-1]["nucleus"] for a in got}:
+                wrong.append(w)
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(split)} "
+                         f"split word(s) lost the last piece's vowel")
 
     def split_case(self):
         """-> (word, partner): a hyphenated word of `self.words` drawn by
@@ -1514,10 +1951,11 @@ class ACheckCountsAnEndWordAsSpelled(unittest.TestCase):
 
     The words are every dictionary word with an apostrophe at its edge whose
     readings as spelled add one its bare spelling lacks, which ends a line as
-    itself, and whose bare spelling has a stressed reading. Each partner is a
-    seeded draw from the words sharing that stressed reading's rime."""
+    itself, and whose bare spelling has a stressed reading. The collision
+    verdict reads every partner, every word sharing that stressed reading's
+    rime; the revise comparison reads one seeded draw from them."""
 
-    SEED, CONTROLS = 913, 200
+    SEED = 913
 
     @classmethod
     def setUpClass(cls):
@@ -1543,7 +1981,7 @@ class ACheckCountsAnEndWordAsSpelled(unittest.TestCase):
                     if stressed(p):
                         by.setdefault(rime(p), set()).add(w)
         rng = random.Random(cls.SEED)
-        cls.pairs = []
+        cls.pairs, cls.every_pair = [], []
         for w in sorted(lex.entries):
             bare = raw(w).strip("'")
             if raw(w) == bare or bare not in lex.entries:
@@ -1559,8 +1997,16 @@ class ACheckCountsAnEndWordAsSpelled(unittest.TestCase):
             partners = sorted(by.get(rime(heads[0]), set()) - {bare})
             if partners:
                 cls.pairs.append((w, line, rng.choice(partners)))
-        rest = sorted(w for w in lex.entries if w.isalpha() and w.islower())
-        cls.controls = random.Random(cls.SEED).sample(rest, cls.CONTROLS)
+                # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"):
+                # ~~one partner per word, `rng.choice(partners)`~~, for the
+                # collision verdict: every partner (about 3 s). The drawn
+                # one stays in `cls.pairs` for the revise comparison below.
+                cls.every_pair += [(w, line, x) for x in partners]
+        # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"):
+        # ~~`random.Random(cls.SEED).sample(rest, cls.CONTROLS)`~~. Every
+        # plain lower-case word of the lexicon. Under a second.
+        cls.controls = sorted(w for w in lex.entries
+                              if w.isalpha() and w.islower())
 
     def verdict(self, line, partner, phones=None):
         # With `phones`, the end word is asked with that one reading: its own
@@ -1588,6 +2034,8 @@ class ACheckCountsAnEndWordAsSpelled(unittest.TestCase):
 
     def test_premise_the_class_is_not_empty(self):
         self.assertTrue(self.pairs, "PREMISE")
+        counted(self, "edge-marked end words and partners", len(self.every_pair))
+        counted(self, "control words", len(self.controls))
 
     def test_the_readings_counted_are_the_readings_read(self):
         for w, _, _ in self.pairs:
@@ -1597,13 +2045,15 @@ class ACheckCountsAnEndWordAsSpelled(unittest.TestCase):
             self.assertEqual(LH.end_word_readings(self.v1, w),
                              [list(p) for p in self.v1.entries.get(
                                  w.strip("'").lower(), ())], w)
-        for w in self.controls:
-            self.assertEqual(LH.end_word_readings(self.lex, w),
-                             [list(p) for p in self.lex.entries[w]], w)
+        wrong = [w for w in self.controls
+                 if LH.end_word_readings(self.lex, w)
+                 != [list(p) for p in self.lex.entries[w]]]
+        self.assertEqual(wrong[:5], [], f"{len(wrong)} of "
+                         f"{len(self.controls)} control word(s)")
 
     def test_a_collision_is_charged_only_when_every_reading_collides(self):
         wrong, mixed = [], 0
-        for w, line, partner in self.pairs:
+        for w, line, partner in self.every_pair:
             each = [self.verdict(line, partner, p)
                     for p in self.lex.pronunciation_variants(w)]
             if None in each:
@@ -1642,6 +2092,10 @@ class ACheckCountsAnEndWordAsSpelled(unittest.TestCase):
         # (as before 2026-11-23) it took a word with one bare reading and two
         # as spelled for unambiguous, and charged a collision the grade did
         # not; the bare-key reading is put back at that one place to show it.
+        # Too big for a whole-population pass (2026-12-11): every partner of
+        # every word (`cls.every_pair`), 1,290 pairs, about 2.8 s a pair and
+        # each read twice (the bare-key pass): about 7,100 s, projected from
+        # a 6-pair sample.
         wrong, split = [], []
         for w, line, partner in self.pairs:
             graded, revised = self.collisions(line, partner)
@@ -1688,7 +2142,7 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
     rule is switched off by replacing `sung_stressed_at_line_end`, so every
     reader is compared with itself."""
 
-    SEED, CONTROLS = 913, 200
+    SEED = 913
 
     @classmethod
     def setUpClass(cls):
@@ -1710,9 +2164,17 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
                     and all(vowels(r) == 1
                             for r in lex.pronunciation_variants(w)))
         cls.words = sorted(w for w in lex.entries if in_class(w))
-        rest = sorted(w for w in lex.entries
-                      if w.isalpha() and w.islower() and not in_class(w))
-        cls.controls = random.Random(cls.SEED).sample(rest, cls.CONTROLS)
+        # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"):
+        # ~~`random.Random(cls.SEED).sample(rest, cls.CONTROLS)`~~, 200 of
+        # every plain word. The controls are line-end words, so they are
+        # every word that ends a sung line of the English collection
+        # (`corpus_lines._end_words`), spelled in plain lower-case letters,
+        # in the lexicon and outside the class. About 12 s. (Every plain
+        # word, 117,493, projects to about two minutes at that rate.)
+        ends = {w for ws in CL._end_words().values() for w in ws}
+        cls.controls = sorted(w for w in ends
+                              if w in lex.entries and w.isalpha()
+                              and w.islower() and not in_class(w))
 
     @staticmethod
     def line_for(w):
@@ -1788,6 +2250,7 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
                              for w in self.words))
 
     def test_controls_other_line_end_words_are_unchanged(self):
+        counted(self, "line-final words outside the class", len(self.controls))
         wrong = []
         for w in self.controls:
             # DRAWN 2026-12-10 (typed words, round 3): ~~we sang it~~.
@@ -1800,17 +2263,25 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
         self.assertEqual(wrong[:5], [], f"{len(wrong)} of {len(self.controls)}")
 
     def test_the_owners_pairs_are_full_rhymes_in_a_real_grade(self):
-        # The owner's own two pairs, through the real `plan` and `song`
+        # ~~The owner's own two pairs~~ Two drawn pairs of the owner's kind
+        # (`_sung_stress_pairs`), through the real `plan` and `song`
         # verbs on the plan's group 2,3, with no named relation and asked as
         # a perfect rhyme. Before the rule the second exits 3 on
-        # SCHEME_VIOLATION for both pairs.
+        # SCHEME_VIOLATION for such a pair.
         import subprocess
         import tempfile
         harness = Path(LH.__file__).resolve()
         run = lambda *a: subprocess.run(
             [sys.executable, str(harness), *a], cwd=str(harness.parent),
             capture_output=True, text=True, timeout=600)
-        for short, full in (("'cause", "buzz"), ("'em", "hum")):
+        # DRAWN 2026-12-11 (`_sung_stress_pairs`): ~~the owner's two typed
+        # pairs~~, two class words and their partners. A class word the
+        # reader joins to the body's last word is set alone on its line.
+        for short, full in _sung_stress_pairs(
+                self.words, 2, "owners-pairs-real-grade/pairs",
+                set(self.lex.freq_rank)):
+            line = f"{BODY} {short}"
+            toks = LH.line_tokens(line, strip_parens=True, scheme="v2")
             with tempfile.TemporaryDirectory() as tmp:
                 draft = os.path.join(tmp, "draft.txt")
                 bp = os.path.join(tmp, "bp.json")
@@ -1819,8 +2290,10 @@ class AWordWithNoStressIsHeardStressedAtALineEnd(unittest.TestCase):
                 # with a slow low / Dawn comes up ... late~~.
                 with open(draft, "w", encoding="utf-8") as fh:
                     head, late = _outer_apart(short, full)
-                    fh.write(f"{head}\n{BODY} {short}\n{TAIL} {full}\n"
-                             f"{late}\n")
+                    fh.write(f"{head}\n"
+                             + (line if toks and toks[-1] == short
+                                else short)
+                             + f"\n{TAIL} {full}\n{late}\n")
                 made = plan_plain(lambda shape: run(
                     "plan", "--seed=7", shape, "--lines=4",
                     "--input-format=literal", f"--fill={draft}",
@@ -1871,6 +2344,10 @@ class AReadingTheWriterDeclaredIsNotLifted(unittest.TestCase):
         rng = random.Random(cls.SEED)
         plain = sorted(w for w, rs in lex.entries.items()
                        if w.isalpha() and w.islower() and len(rs) == 1)
+        # Too big for a whole-population pass (2026-12-11): every plain word
+        # with one reading of one stressed vowel, 9,627, about 0.75 s a word
+        # (a lexicon built for its declaration): about 7,300 s, projected
+        # from a 20-word sample.
         cls.stressed = rng.sample(
             [w for w in plain if vowels(lex.entries[w][0]) == 1
              and not stress_free(lex.entries[w][0])], cls.N)
@@ -1879,7 +2356,9 @@ class AReadingTheWriterDeclaredIsNotLifted(unittest.TestCase):
             if rs and all(vowels(r) == 1 and stress_free(r) for r in rs)
             and all(vowels(r) == 1 for r in lex.pronunciation_variants(w))
             and LH.sung_stressed_at_line_end(lex, w))
-        rng.shuffle(cls.klass)
+        # WHOLE POPULATION 2026-12-11 (owner: "wherever possible"):
+        # ~~`rng.shuffle(cls.klass)`, and the first `N` read~~. Every class
+        # word, about 15 s.
 
     @staticmethod
     def line_for(w):
@@ -1924,8 +2403,8 @@ class AReadingTheWriterDeclaredIsNotLifted(unittest.TestCase):
                 self.assertEqual(self.end_stresses(lex, line, w), {0})
 
     def test_a_class_word_declared_unstressed_is_not_lifted(self):
-        self.assertGreaterEqual(len(self.klass), 4, self.klass)
-        for w in self.klass[:self.N]:
+        counted(self, "class words declared unstressed", len(self.klass))
+        for w in self.klass:
             lex, line = self.declared(w, list(self.base.entries[w][0]),
                                       "declared")
             with self.subTest(word=w):
@@ -1933,8 +2412,8 @@ class AReadingTheWriterDeclaredIsNotLifted(unittest.TestCase):
                 self.assertFalse(self.promoted(lex, line))
 
     def test_a_dictionary_pick_of_a_class_word_keeps_the_added_hearing(self):
-        self.assertGreaterEqual(len(self.klass), 4, self.klass)
-        for w in self.klass[:self.N]:
+        counted(self, "class words picked from the dictionary", len(self.klass))
+        for w in self.klass:
             lex, line = self.declared(w, list(self.base.entries[w][0]),
                                       "dictionary")
             with self.subTest(word=w):
@@ -2052,9 +2531,20 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
                 "1 satisfies, 0 violates" in named)
 
     def test_screen_line_anchors_and_the_promoted_final(self):
-        # The owner's own two pairs. With every site on the screen hears a
-        # RHYME and the declared perfect rhyme holds, as the grade says.
-        for short, full in (("'cause", "buzz"), ("'em", "hum")):
+        # ~~The owner's own two pairs~~ Two drawn pairs of the owner's kind
+        # (`_sung_stress_pairs`, DRAWN 2026-12-11). With every site on the
+        # screen hears a RHYME and the declared perfect rhyme holds, as the
+        # grade says. The screen sets each word after a word of its own, so
+        # a class word the reader joins to the word before it is no end
+        # word there and the pair is refused unread (seeds 17 and 29 drew
+        # one): the draw here takes only class words the reader keeps whole
+        # after a drawn frame word. The other sites set such a word alone on
+        # its line.
+        whole = [w for w in self.words
+                 if LH.line_tokens(f"{FRAME_SAID} {w}", strip_parens=True,
+                                   scheme="v2")[-1:] == [w]]
+        for short, full in _sung_stress_pairs(
+                whole, 2, "screen-sites/pairs", set(self.lex.freq_rank)):
             with self.subTest(pair=(short, full)):
                 on = self.screen(None, short, full)
                 self.assertIn("RHYME", on[0])
@@ -2141,7 +2631,11 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
         on = LH.CandidateEngine(self.lex, decl)
         off = self.site_off("_line_end_stressed_anchor", LH.CandidateEngine,
                             self.lex, decl)
-        for short, full in (("'cause", "buzz"), ("'em", "hum")):
+        # DRAWN 2026-12-11 (`_sung_stress_pairs`): ~~the owner's two typed
+        # pairs~~. Both words of a pair are words the search indexes (it
+        # offers only words of the frequency list).
+        for short, full in _sung_stress_pairs(
+                self.words, 2, "rhyme-search/pairs", set(self.lex.freq_rank)):
             for q, want in ((short, full), (full, short)):
                 with self.subTest(query=q, offered=want):
                     self.assertIn("RHYME", self.offered(on, q, want))
@@ -2152,6 +2646,10 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
                       if w.isalpha() and w in self.lex.entries
                       and w not in self.words)
         moved = []
+        # Too big for a whole-population pass (2026-12-11): every word of
+        # the frequency list outside the class (`pool`), 39,414 queries,
+        # about 2 s a query asked with the site on and off: about 78,000 s,
+        # projected from a 10-query sample.
         for q in random.Random(self.SEED).sample(pool, 30):
             a = on.candidates(q, 50)["candidates"]
             b = self.site_off("_line_end_stressed_anchor", off.candidates,
@@ -2161,14 +2659,19 @@ class EachLineEndHearingSiteChangesARealAnswer(unittest.TestCase):
         self.assertEqual(moved, [])
 
     def test_a_real_grade_moves_only_rhyme_findings(self):
-        # The owner's two pairs and a seeded draw of two more class words,
-        # through `plan` and `song` on the plan's group 2,3, with no named
-        # relation and asked as a perfect rhyme, every site on and every
-        # site off. What moves is a rhyme finding (`revise.RHYME_FINDINGS`).
+        # ~~The owner's two pairs~~ Two drawn pairs of the owner's kind
+        # (`_sung_stress_pairs`, DRAWN 2026-12-11) and a seeded draw of two
+        # more class words, through `plan` and `song` on the plan's group
+        # 2,3, with no named relation and asked as a perfect rhyme, every
+        # site on and every site off. What moves is a rhyme finding
+        # (`revise.RHYME_FINDINGS`).
         import tempfile
         from quality import revise as RV
-        rest = [w for w in self.words if w not in ("'cause", "'em")]
-        words = [("'cause", "buzz"), ("'em", "hum")] + [
+        drawn = _sung_stress_pairs(self.words, 2,
+                                   "sung-stress-real-grade/pairs",
+                                   set(self.lex.freq_rank))
+        rest = [w for w in self.words if w not in dict(drawn)]
+        words = drawn + [
             (w, self.partner[w])
             for w in random.Random(self.SEED).sample(rest, 2)]
         wrong, ever_moved = [], set()

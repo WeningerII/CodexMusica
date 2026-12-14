@@ -57,6 +57,7 @@ const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
 const { JSDOM } = require('jsdom');
+const { chromiumPath } = require('./_chromium_path');
 require('./check_runtime_minify.js')();
 
 const VERBOSE = process.argv.includes('--verbose');
@@ -213,18 +214,6 @@ const CAPTURE_PROBE = `
   }
   return out;
 `;
-
-// Honour PLAYWRIGHT_BROWSERS_PATH the way the other browser gates do.
-function chromiumPath() {
-  const base = process.env.PLAYWRIGHT_BROWSERS_PATH;
-  if (!base || !fs.existsSync(base)) return undefined;
-  for (const d of fs.readdirSync(base)) {
-    if (!/^chromium-\d+$/.test(d)) continue;
-    const exe = path.join(base, d, 'chrome-linux', 'chrome');
-    if (fs.existsSync(exe)) return exe;
-  }
-  return undefined;
-}
 
 // Every <style> block of each page, parsed by Chromium and reprinted rule by
 // rule (a grouping rule's cssText includes its nested rules). Chromium

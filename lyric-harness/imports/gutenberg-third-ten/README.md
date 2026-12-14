@@ -46,10 +46,9 @@ python3 quality/test_gutenberg_third_import.py
 python3 quality/corpus_manifest.py --check
 ```
 
-Each collection's `test_adapter.py` (or `test_data.py`, in 1030, 20774 and 21723) is an import receipt, not a CI test: CI pins
-the committed `candidates.json` files through
-`quality/test_gutenberg_third_import.py`. Run a receipt from its collection
-directory.
+Each collection had a `test_adapter.py` (or `test_data.py`, in 1030, 20774 and 21723): an import receipt, not a CI test. They were
+deleted on 2026-12-11, because no CI job ran them; CI pins the committed `candidates.json` files through
+`quality/test_gutenberg_third_import.py`.
 
 Source adapters replay their compressed witnesses offline and use Beautiful Soup
 where HTML extraction is needed. To regenerate this reviewed batch, run

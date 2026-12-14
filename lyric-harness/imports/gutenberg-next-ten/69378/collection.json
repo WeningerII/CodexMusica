@@ -46,7 +46,7 @@
     "Exact reviewed containment priority: line03773 FREE LABOR GANG SONG (48 lines) precedes line01857 THAT OL’ LETTER (eight lines) in candidate processing so ordinary deduplication retains the complete longer supplied witness and its forty additional lines. Both source-defined units remain eligible in the full candidate ledger with original source coordinates. No duplicate exception or threshold change."
   ],
   "validation": {
-    "offline_replay": "Seven test_data.py tests passed, including exact witness replay, source partition, eleven John Henry variants, complete untitled work songs, explicit fragment exclusions, spellings and composer qualification, and the exact reviewed longer-witness containment priority.",
+    "offline_replay": "(deleted 2026-12-11: a per-book receipt no CI job ran; the committed candidates.json is pinned by quality/test_gutenberg_next_import.py) Seven test_data.py tests passed, including exact witness replay, source partition, eleven John Henry variants, complete untitled work songs, explicit fragment exclusions, spellings and composer qualification, and the exact reviewed longer-witness containment priority.",
     "provenance": "Pinned mirror refetched and SHA256 matched initially retrieved raw source bytes.",
     "text_hashes": "Every candidate has SHA256 of exact extracted UTF-8 text."
   }

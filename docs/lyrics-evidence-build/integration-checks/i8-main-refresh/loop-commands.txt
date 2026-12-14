@@ -32,6 +32,6 @@ Result 8/8 PASS exit0. Log /tmp/lyrics-i8-loop-transport.log
 Summary /tmp/lyrics-i8-loop-transport/summary.json; individual cases preserve genuine posts/replies.
 Bundle SHA256 b05b30fb5e3a75d581ae9d8b463a0819be067cdee497fc33464a10e15256d4d7
 HEAD after run 0645854631ccaaff7ff6e6742a67be1d68766869
-Unchanged sectioned repeated-cat emoji/blank case Go landed exact UTF-16 [49,52], text cat.
+Unchanged sectioned repeated-word emoji/blank case Go landed exact UTF-16 [49,52], text the repeated word (word removed 2026-12-11; see ../transport/ recordings).
 Whitespace return rewrites sung-line edges: exact saved binding remains original, current text differs, correctly stale/noGo.
 Changed groups/readings, unsupported transformation and tampered projection correctly unknown/noGo.

@@ -29,3 +29,7 @@ producer **9/9**, authenticated binding **3/3** with natural process exit,
 actual browser transport **8/8**, readability **8/8**, inventory check and its
 negative control, full counters, map check, formatting and lint all pass.
 HTML SHA256 remains `b05b30fb5e3a75d581ae9d8b463a0819be067cdee497fc33464a10e15256d4d7`.
+
+Removed 2026-12-11: the `transport/*.json` recordings of this run (they held typed
+song words). They remain in git history; the current recordings are in
+[../transport/](../transport/).

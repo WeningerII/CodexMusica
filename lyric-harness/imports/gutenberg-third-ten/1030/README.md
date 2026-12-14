@@ -6,4 +6,4 @@ London: Griffin Bohn and Co., Stationers’ Hall Court, 1863. Transcriber explic
 
 108 audited units, 107 eligible before corpus deduplication. The official Gutenberg catalogue affirms public domain in the USA. See collection.json for exact witness and edition evidence.
 
-Replay with `python adapter.py`; run `python test_data.py`. Requires Beautiful Soup.
+Replay with `python adapter.py`. Requires Beautiful Soup. The per-book receipt `test_data.py` was deleted on 2026-12-11, because no CI job ran it; `quality/test_gutenberg_third_import.py` pins the committed `candidates.json`.

@@ -20,7 +20,7 @@ map check uses the resolved index and passes.
 Fresh checks on the merged source:
 
 - [809 page assertions](page.txt).
-- [16 inspector journeys](inspector-results.json) and [8 actual local transport cases](transport-results.json).
+- 16 inspector journeys and 8 actual local transport cases (their results JSON was removed 2026-12-11 for typed song words; it is in git history; current recordings are in [../transport/](../transport/)).
 - [14 importer tests on Python 3.12](importer312-tests.txt) and [14 on Python 3.13](importer313-tests.txt).
 - [725 generated importer files byte-identical](importer-bytes.json); next/third importer checks pass.
 - [Explicit HTML build](build.txt), [independent build](independent.txt), [resolved-index map check](map-final-check.txt), and [changed-file formatting](format.txt).
