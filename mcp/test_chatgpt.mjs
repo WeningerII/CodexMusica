@@ -1889,9 +1889,9 @@ test('a rejected diff can be corrected in either lyrics phase without committing
 });
 
 test('edit refusals name the next edit or a safe read without replay', () => {
-  const session = { task: { domain: 'lyrics', phase: 'edit' } };
+  const task = { domain: 'lyrics', phase: 'edit' };
   const operation_id = randomBytes(32).toString('hex');
-  const refused = (tool, text, args = {}, uncertain_proposal = false) =>
+  const refused = (tool, text, args = {}, uncertain_proposal = false, held = {}) =>
     receiptOutcome(
       {
         operation_id,
@@ -1901,27 +1901,34 @@ test('edit refusals name the next edit or a safe read without replay', () => {
         tool_error: true,
         tool_result: { content: [{ type: 'text', text }] },
       },
-      session,
+      { task, ...held },
       'lyrics',
       args
     );
   for (const tool of ['lyric_recover', 'lyric_check', 'lyric_verify'])
     assert.deepEqual(refused(tool, 'invalid input').call, { tool, args: {} });
   const blocked = 'Error: BRIEF_LEDGER_UNAVAILABLE: offline';
-  assert.equal(refused('lyric_revise', blocked).call.tool, 'lyric_check');
-  session.recovery = {};
-  assert.deepEqual(refused('lyric_revise', blocked).call, {
-    tool: 'lyric_revise',
-    args: { recover_only: true },
-  });
-  const read = {
-    kind: 'unknown',
+  const recover = { kind: 'decision', by: 'writer', call: { tool: 'lyric_recover', args: {} } };
+  const journal = {
+    kind: 'next_call',
     by: 'writer',
-    call: { tool: 'get_operation', args: { operation_id } },
+    call: { tool: 'lyric_revise', args: { recover_only: true } },
   };
-  assert.deepEqual(refused('lyric_revise', 'nothing to recover', { recover_only: true }), read);
-  assert.deepEqual(refused('lyric_revise', blocked, {}, true), read);
-  assert.deepEqual(refused('lyric_revise', undefined), read);
+  for (const [held, expected] of [
+    [{}, recover],
+    [{ recovery: {} }, journal],
+    [{ native: { continuation: { args: { state: {} } } } }, journal],
+    [{ native: { continuation: { args: {} } } }, recover],
+  ]) {
+    assert.deepEqual(refused('lyric_revise', blocked, {}, false, held), expected);
+    assert.deepEqual(refused('lyric_revise', blocked, {}, true, held), expected);
+    assert.deepEqual(refused('lyric_revise', undefined, {}, false, held), expected);
+    assert.deepEqual(refused(undefined, 'invalid input', {}, false, held), expected);
+    assert.deepEqual(
+      refused('lyric_revise', 'nothing to recover', { recover_only: true }, false, held),
+      recover
+    );
+  }
   assert.equal(refused('lyric_types', 'invalid input').call.tool, 'lyric_types');
   assert.deepEqual(refused('lyric_revise', 'BRIEF_REQUIRED: restore changes').call, {
     tool: 'lyric_revise',

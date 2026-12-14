@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { JobStore } from './job_store.js';
-import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
+import { WorkflowSessions, receiptOutcome, verdictOf } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { anyReadingShares, dictionaryReadings, drawLines } from './corpus_lines.mjs';
 
@@ -237,6 +237,13 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
     assert(!receipt.tool_error, JSON.stringify(receipt.tool_result));
     return { ...receipt, verdict: verdictOf(receipt.tool_result) };
   };
+  const recovery = (args) =>
+    receiptOutcome(
+      { operation_id: session_id, status: 'completed', tool_error: true, tool: 'lyric_revise' },
+      sessions.record(session_id, 'lyrics').session,
+      'lyrics',
+      args
+    ).call;
   const pairs = execFileSync(
     'python3',
     [
@@ -261,7 +268,9 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
   });
   let control;
   for (const [index, candidate] of draw.pairs.entries()) {
-    const { verdict: recovered } = await run('lyric_recover', { lines: candidate });
+    const next = recovery({ recover_only: true });
+    assert.equal(next.tool, 'lyric_recover');
+    const { verdict: recovered } = await run(next.tool, { ...next.args, lines: candidate });
     assert.match(recovered.meaning, /leave meter unjudged/);
     assert.ok(recovered.refusals.some((row) => row.coordinate === 'meter'));
     if (!recovered.mandate.groups) continue;
@@ -280,13 +289,21 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
   const { lines, groups, unread } = control;
   const draft = lines.slice();
   draft[draft.length - 1] = lines.at(-1).replace(/[A-Za-z']+([^A-Za-z']*)$/, unread + '$1');
-  const stopped = await run('lyric_revise', { draft, groups, attempts: 0 });
+  const revise = (await client.listTools()).tools.find((tool) => tool.name === 'lyric_revise');
+  const attempts = revise.inputSchema.properties.attempts.minimum;
+  assert.ok(Number.isInteger(attempts));
+  const stopped = await run('lyric_revise', { draft, groups, attempts });
   assert.equal(stopped.verdict.exit_code, 2);
   assert.equal(stopped.verdict.certified, false);
   assert.match(
     stopped.tool_result.content[0].text,
     /CONTINUE: .*lyric_check, then call lyric_revise/
   );
+  const exportCall = recovery({});
+  assert.equal(exportCall.tool, 'lyric_revise');
+  assert.deepEqual(exportCall.args, { recover_only: true });
+  const exported = await call(client, exportCall.tool, { session_id, ...exportCall.args });
+  assert.equal(JSON.parse(exported.content[0].text).status, 'recovered_artifact');
   const next = stopped.verdict.outcome.call;
   assert.equal(next.tool, 'lyric_check');
   const check = await run(next.tool, { ...next.args, groups, lines });

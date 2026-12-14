@@ -140,6 +140,10 @@ const storeAdmissionRefusal = (error, maxRecords, domain) => {
 //   says to put lines back and grade that draft first, so it is the writer's
 //   decision, and its call the one the gate admits for that grade.
 const act = (kind, tool, args = {}) => ({ kind, by: 'writer', call: { tool, args } });
+const editRecoveryCall = (session, args) =>
+  !args?.recover_only && (session.recovery || session.native?.continuation?.args?.state)
+    ? act('next_call', 'lyric_revise', { recover_only: true })
+    : act('decision', 'lyric_recover');
 const briefRefused = (receipt) =>
   receipt.tool === 'lyric_revise' &&
   (receipt.tool_result?.content || []).some(
@@ -177,12 +181,13 @@ export function receiptOutcome(receipt, session, domain, args = null) {
   if (receipt.tool_error && session?.task?.domain === 'lyrics') {
     if (session.task.phase === 'edit') {
       const reason = receipt.tool_result?.content?.[0]?.text;
-      if (!reason || receipt.uncertain_proposal || args?.recover_only)
-        return act('unknown', 'get_operation', { operation_id: id });
-      if (/^(?:Error: )?BRIEF_LEDGER_UNAVAILABLE:/.test(reason))
-        return session.recovery || session.native?.continuation?.args?.state
-          ? act('next_call', 'lyric_revise', { recover_only: true })
-          : act('decision', 'lyric_check');
+      if (
+        !reason ||
+        receipt.uncertain_proposal ||
+        args?.recover_only ||
+        /^(?:Error: )?BRIEF_LEDGER_UNAVAILABLE:/.test(reason)
+      )
+        return editRecoveryCall(session, args);
       if (
         receipt.tool === 'lyric_revise' &&
         reason.includes('Call lyric_revise with the latest session_id and `recover_only: true`')
@@ -200,7 +205,7 @@ export function receiptOutcome(receipt, session, domain, args = null) {
         )
       )
         return act('decision', receipt.tool);
-      return act('unknown', 'get_operation', { operation_id: id });
+      return editRecoveryCall(session, args);
     }
     // On a copy: reading the creation receipts fills in an empty workflow.
     // After the brief gate's refusal the caller reaches for the grade of the
