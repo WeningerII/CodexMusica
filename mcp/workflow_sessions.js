@@ -1378,8 +1378,11 @@ export class WorkflowSessions {
   }
 
   // The idle limit of a lyric session's receipts; null keeps the store's.
+  // A store kept with a shorter limit keeps it: a song never outlives it.
   idleOf(domain) {
-    return domain === 'lyrics' ? SESSION_IDLE_MS : null;
+    if (domain !== 'lyrics') return null;
+    const ttl = this.store.ttlMs;
+    return Number.isSafeInteger(ttl) && ttl > 0 && ttl < SESSION_IDLE_MS ? null : SESSION_IDLE_MS;
   }
 
   retentionOf(record) {

@@ -398,8 +398,10 @@ export class JobStore {
     let earliest = null;
     for (const r of this.records.values()) {
       if (r.state === 'pending') running++;
-      else if (r.state === 'interrupted' && (earliest == null || r.updated_at < earliest))
-        earliest = r.updated_at;
+      else if (r.state === 'interrupted') {
+        const expires = r.updated_at + this.ttlOf(r);
+        if (earliest == null || expires < earliest) earliest = expires;
+      }
     }
     return Object.assign(
       new Error(
@@ -409,7 +411,7 @@ export class JobStore {
         code: 'JOB_CAPACITY',
         status: 503,
         running,
-        ...(running || earliest == null ? {} : { retry_at: earliest + this.ttlMs }),
+        ...(running || earliest == null ? {} : { retry_at: earliest }),
       }
     );
   }
@@ -418,15 +420,17 @@ export class JobStore {
   // so with only pending work there is no known time, and none is given.
   recordsFull() {
     let earliest = null;
-    for (const r of this.records.values())
-      if (r.state !== 'pending' && (earliest == null || r.updated_at < earliest))
-        earliest = r.updated_at;
+    for (const r of this.records.values()) {
+      if (r.state === 'pending') continue;
+      const expires = r.updated_at + this.ttlOf(r);
+      if (earliest == null || expires < earliest) earliest = expires;
+    }
     return Object.assign(
       new Error('Recovery store is full; retry after existing receipts expire'),
       {
         code: 'JOB_RECORDS_FULL',
         status: 503,
-        ...(earliest == null ? {} : { retry_at: earliest + this.ttlMs }),
+        ...(earliest == null ? {} : { retry_at: earliest }),
       }
     );
   }
