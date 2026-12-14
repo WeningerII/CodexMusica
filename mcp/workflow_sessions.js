@@ -1,7 +1,7 @@
 // Clients own short capabilities; the service owns exact workspaces and receipts.
 // JobStore's single-successor admission makes a retried submission observe the
 // same operation. A process restart never silently redispatches paid work.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import { BRIEF_WIRE_SONG, admitLyricCall, vouchResumeWire } from './lyric_tools.js';
@@ -21,6 +21,7 @@ import { HTTP_REQUEST_BYTES, jsonBytes } from './payload_limits.js';
 import { sessionView, verdictShape, DETAIL_FOR, LINE_PARTS, LINE_TOOLS } from './verdict_view.js';
 import {
   PLAN_FIELDS,
+  isAutomaticForm,
   droppedOf,
   nextCreationCall,
   planChanged,
@@ -642,6 +643,7 @@ export class WorkflowSessions {
     execute = executeNative,
     createBudget = createOperationBudget,
     maxActive = 16,
+    drawSweepStart = () => randomInt(2 ** 30),
   } = {}) {
     this.store = store;
     this.legacyStore = legacyStore;
@@ -649,6 +651,7 @@ export class WorkflowSessions {
     this.execute = execute;
     this.createBudget = createBudget;
     this.maxActive = maxActive;
+    this.drawSweepStart = drawSweepStart;
     this.active = new Map();
     // Only lyric work is queued in the background; recipe calls are awaited
     // by their own request and do not count against the lyric queue.
@@ -905,6 +908,19 @@ export class WorkflowSessions {
         tool === 'lyric_revise' && !args.new_run ? session.native?.continuation?.args : null;
       admitLyricCall(tool, carried ? { ...carried, ...definedArgs(args) } : args);
     }
+    // Keep the caller's action intact for duplicate matching. Journal the draw
+    // alongside it so even a crash before the first worker turn is recoverable.
+    let effectiveSeed;
+    if (tool === 'lyric_sweep' && args.seed_from === undefined) {
+      if (isAutomaticForm(args))
+        effectiveSeed = resumed ? parent.intent.effective_seed_from : this.drawSweepStart();
+      if (effectiveSeed === undefined)
+        throw fail(
+          'SEED_REQUIRED',
+          'Call lyric_sweep with seed_from. Only a fresh automatic sweep can draw a start.'
+        );
+      args = { ...args, seed_from: effectiveSeed };
+    }
     // A receipt written by an earlier release is copied here unchanged, so the
     // single-successor rule holds for it in the store that admits the
     // successor; the store adopts it in the same admission as the new record.
@@ -918,6 +934,7 @@ export class WorkflowSessions {
           ...(parent ? { continuation_id: sessionId } : {}),
           integration: INTEGRATION,
           action,
+          ...(effectiveSeed !== undefined ? { effective_seed_from: effectiveSeed } : {}),
         },
         this.build,
         {

@@ -1940,3 +1940,56 @@ test('get_operation refuses a detail or lines the operation cannot serve; an edi
   const unmeasured = await read(graded.operation_id, { detail: 'findings', lines: [2] });
   assert.match(text(unmeasured), /^DETAIL_NOT_READY: this lyric_grade finished without a verdict/);
 });
+
+test('automatic sweep journals one start before dispatch and resumes the original request', async (t) => {
+  const { store, directory } = storeFor(t);
+  const draws = [31, 74];
+  const drawSweepStart = () => {
+    assert.ok(draws.length, 'unexpected redraw');
+    return draws.shift();
+  };
+  const first = new WorkflowSessions({
+    store,
+    drawSweepStart,
+    execute: async () => new Promise(() => {}),
+  });
+  const client = await connect(t, 'lyrics', first);
+  const args = { session_id: data(await call(client, 'begin_lyrics', {})).session_id, count: 1 };
+  const sweep = async (c, a) => data(await call(c, 'lyric_sweep', a)).operation_id;
+  const operation_id = await sweep(client, args);
+  const { intent } = store.get(operation_id);
+  assert.deepEqual(intent.action.arguments, { count: 1 });
+  assert.equal(intent.effective_seed_from, 31);
+  assert.equal(await sweep(client, args), operation_id);
+
+  const sessions = new WorkflowSessions({ store: new JobStore(directory), drawSweepStart });
+  const c = await connect(t, 'lyrics', sessions);
+  assert.equal(await sweep(c, args), operation_id);
+  const resumed = data(await call(c, 'resume_operation', { operation_id }));
+  const finish = async (id, start) => {
+    await sessions.wait(id);
+    const r = data(await call(c, 'get_operation', { operation_id: id }));
+    assert.equal(r.tool_error, undefined, JSON.stringify(r).slice(0, 400));
+    const { window } = value(r);
+    assert.deepEqual(window, { seed_from: start, count: 1, next_seed_from: start + 1 });
+    return { session_id: r.session_id, count: 1, seed_from: window.next_seed_from };
+  };
+  const next = await finish(resumed.operation_id, 31);
+  await finish(await sweep(c, next), 32);
+  const fresh = async () => ({
+    session_id: data(await call(c, 'begin_lyrics', {})).session_id,
+    count: 1,
+  });
+  await finish(await sweep(c, { ...(await fresh()), seed_from: 0 }), 0);
+  await finish(await sweep(c, await fresh()), 74);
+  assert.deepEqual(draws, []);
+  const { session_id } = await fresh();
+  for (const [name, fields] of [
+    ['lyric_plan', {}],
+    ['lyric_grade', { draft: PASTED }],
+  ]) {
+    const refused = await call(c, name, { session_id, ...fields });
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0].text, /seed/);
+  }
+});
