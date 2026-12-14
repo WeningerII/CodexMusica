@@ -1,7 +1,7 @@
 // A sweep may leave coordinates to the catalog setting and the seed.
 // The plan reports each value and how the sweep stated it.
 //
-// Most values here comes from a table or a seed: forms from the planner's
+// Every value here comes from a table or a seed: forms from the planner's
 // PLAN_FORMS, lengths from the form's fillable counts, rosters from the
 // planner's roster holding what the form requires, relations from the
 // eligible types, and want names from the STATEABLE rows. The last tests run
@@ -34,6 +34,8 @@ import {
   planStatements,
   recordCreation,
   statementConflict,
+  sweepNeeds,
+  formatNextCall,
   withNextCall,
 } from './lyric_workflow.js';
 import { _argvInternals, _verdictInternals, lyricInstructions } from './lyric_tools.js';
@@ -52,6 +54,8 @@ import {
   legacySweep,
   stated,
 } from './statement_fixture.mjs';
+import { describeForm, realizeForm } from '../src/song-forms.mjs';
+import { projectSongFormCreation } from '../src/song-form-creation.mjs';
 import { automaticFormCandidates } from './lyric_form.js';
 
 // ── The planner's own tables, read once ─────────────────────────────────────
@@ -143,9 +147,10 @@ const DEFAULT_FORM_ROW = FORM_ROWS.find((f) => f.form === DEFAULT_FORM);
 // A new song's form is a catalog form (#902): an id from the Song Forms
 // catalog, picked by seed. The gate reads only that one is named; it states
 // the sections too (statementsOf).
-const CATALOG_IDS = JSON.parse(
+const catalog = JSON.parse(
   readFileSync(new URL('../data/song-forms.json', import.meta.url), 'utf8')
-).map((f) => f.id);
+);
+const CATALOG_IDS = catalog.map((f) => f.id);
 const catalogForm = (seed) => CATALOG_IDS[Math.abs(seed) % CATALOG_IDS.length];
 // The same sweep with its legacy `form` named as a catalog form instead.
 const catalogNamed = ({ form, ...args }, seed) =>
@@ -191,6 +196,50 @@ test('a new-song sweep admits every subset of STATEABLE and fills only omitted d
     }
 });
 
+function noSuggestedValue(rest) {
+  assert.doesNotMatch(rest, /\d/, rest);
+  for (const word of [...P.roster, ...P.types, ...P.forms, ...CATALOG_IDS])
+    assert.ok(!rest.includes(` ${word} `) && !rest.includes(` ${word},`), `${word}: ${rest}`);
+}
+
+test('catalog instructions and refusal templates suggest no values', async () => {
+  const { client, close } = await rawClient();
+  try {
+    const sweep = (await client.listTools()).tools.find((t) => t.name === 'lyric_sweep');
+    for (const field of ['draw', 'catalog_variant', 'catalog_counts'])
+      noSuggestedValue(sweep.inputSchema.properties[field].description);
+    for (const { field } of STATEABLE) noSuggestedValue(sweepNeeds(field));
+    noSuggestedValue(formatNextCall({ tool: 'lyric_sweep', args: {} }));
+    const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+    for (const [path, markers] of [
+      [
+        'mcp/lyric_form.js',
+        ['no sampled setting', 'no setting within creation limits', 'catalog_form ${id}:'],
+      ],
+      [
+        'mcp/lyric_tools.js',
+        ['Name a form with catalog_form', 'No setting in the automatic catalog draw'],
+      ],
+      ['mcp/workflow_tools.js', ['Who acts next when this receipt']],
+      ['docs/connector.md', ['| `lyric_sweep` |']],
+      ['plugins/codex-musica/skills/lyric-workflows/SKILL.md', ['Call `lyric_sweep` with']],
+    ]) {
+      const lines = read(path).split('\n');
+      for (const marker of markers) {
+        const matches = lines.filter((line) => line.includes(marker));
+        assert.ok(matches.length, marker);
+        for (const line of matches) noSuggestedValue(line.slice(line.indexOf(marker)));
+      }
+    }
+    const agents = read('AGENTS.md');
+    const start = agents.indexOf('Pass a named form as');
+    assert.ok(start >= 0);
+    noSuggestedValue(agents.slice(start).split('\n').slice(0, 3).join(' '));
+  } finally {
+    await close();
+  }
+});
+
 test('a value and a draw for one field are refused on the sweep and the plan, and NEXT names the fix', () => {
   for (const [i, field] of DRAWABLE.entries()) {
     const r = rng(500 + i);
@@ -202,6 +251,7 @@ test('a value and a draw for one field are refused on the sweep and the plan, an
     const task = fresh();
     const refusal = creationRefusal(task, 'lyric_sweep', structuredClone(args));
     assert.equal(refusal, statementConflict([field]));
+    noSuggestedValue(refusal);
     const text = withNextCall(refusal, task, null, 'lyric_sweep', args);
     assert.ok(
       text.endsWith(
@@ -238,7 +288,11 @@ test('a second sweep refused for a conflict names that sweep again, not the earl
     accepted_shown: [0],
   });
   // A named form is a catalog form, which states the sections too (#902).
-  const second = { catalog_form: catalogForm(1), lines: 9, draw: ['lines'] };
+  const second = {
+    catalog_form: pick(rng(drawSeed), CATALOG_IDS),
+    lines: pick(rng(drawSeed), FORM_ROWS).min_lines,
+    draw: ['lines'],
+  };
   assert.equal(creationRefusal(task, 'lyric_sweep', second), statementConflict(['lines']));
   const next = nextCreationCall(task, null, 'lyric_sweep', second);
   assert.equal(next.tool, 'lyric_sweep');
@@ -551,13 +605,12 @@ test('the documents name exactly the wants and the length ways STATEABLE gives',
     .filter(Boolean);
   const oldOrder = tracked.filter((path) => /sweep\/screen\/plan/.test(read(path)));
   assert.deepEqual(oldOrder, [], 'texts that name sweep, screen, plan in that order');
-  // The reviewer names the form alone and checks the automatic choices.
   const steps = read('docs/connector-directory-submission.md').replace(/\s+/g, ' ');
-  assert.ok(
-    steps.includes(`Leave ${list(DRAWABLE.map(tick), 'and')} out.`) &&
-      steps.includes('`catalog_form: "nonet"`'),
-    'connector-directory-submission.md'
-  );
+  assert.ok(steps.includes(`Leave ${list(DRAWABLE.map(tick), 'and')} out.`));
+  const sweep = steps.slice(steps.indexOf('`begin_lyrics` → `lyric_sweep`')).split('Poll')[0];
+  assert.ok(sweep);
+  noSuggestedValue(sweep);
+  assert.doesNotMatch(sweep, /catalog_form:|seed_from:|count:/);
 });
 
 // R2 on #872: the title's description said containment was a subsequence
@@ -1164,11 +1217,23 @@ async function executableSetting() {
   }
   assert.fail('no fixed-length setting of the automatic draw plans seed 3');
 }
+// Independent witnesses for this snapshot include textual roles outside the automatic draw.
+const supported = CATALOG_IDS.filter((id) =>
+  describeForm(catalog, id).variants.some(({ index, counts: paths }) =>
+    [false, true].some((advance) => {
+      const counts = Object.fromEntries(
+        paths.map(({ path, min, max }) => [path, advance && min !== max ? min + 1 : min])
+      );
+      const plan = realizeForm(catalog, id, { variant: index, counts });
+      return projectSongFormCreation(plan, counts).status === 'ready';
+    })
+  )
+);
 test('every catalog name resolves to its own executable settings or a concrete projection refusal', async () => {
   const automatic = new Set((await automaticFormCandidates({})).map((c) => c.id));
   const ready = new Set();
   for (const catalog_form of CATALOG_IDS) {
-    const args = { catalog_form, seed_from: 0 };
+    const args = { catalog_form, seed_from: CATALOG_IDS.indexOf(catalog_form) };
     try {
       const { contract, candidates } = await _argvInternals.creationSetting(args, true);
       const settings = candidates ?? [contract];
@@ -1182,39 +1247,81 @@ test('every catalog name resolves to its own executable settings or a concrete p
     }
   }
   assert.deepEqual([...automatic], []);
-  // All 193 automatic names plus 13 settings available only by name.
-  assert.equal(ready.size, 206);
-  for (const id of ['haiku', 'tanka', 'pantoum', 'simple-verse-chorus', 'strophic', 'couplet'])
-    assert.ok(ready.has(id), id);
-  for (const id of ['petrarchan-sonnet', 'ghazal']) assert.ok(!ready.has(id), id);
+  assert.equal(supported.length, 206);
+  assert.deepEqual([...ready], supported);
 });
-
+const drawSeed = CATALOG_IDS.length;
+const sweepSettings = () => automaticFormCandidates({ seed_from: drawSeed });
 test('partial named counts stay pinned while the seed orders compatible completions', async () => {
+  const options = (await sweepSettings()).filter((c) => Object.keys(c.counts).length > 1);
+  const chosen = options.find(({ id, variant, counts }) => {
+    const [key] = Object.keys(counts);
+    return (
+      options.filter((c) => c.id === id && c.variant === variant && c.counts[key] === counts[key])
+        .length > 1
+    );
+  });
+  assert.ok(chosen);
+  const [pin] = catalogSelection({ song_form: chosen }).catalog_counts;
   const choices = async (seed_from) => {
     const { candidates } = await _argvInternals.creationSetting(
       {
-        catalog_form: 'blues-ballad',
-        catalog_variant: 0,
-        catalog_counts: [{ path: '1.1', count: 7 }],
+        catalog_form: chosen.id,
+        catalog_variant: chosen.variant,
+        catalog_counts: [pin],
         seed_from,
       },
       true
     );
     assert.ok(candidates.length > 1);
     for (const c of candidates) {
-      assert.equal(c.variant, 0);
-      assert.equal(c.counts['1.1'], 7);
+      assert.equal(c.variant, chosen.variant);
+      assert.equal(c.counts[pin.path], pin.count);
     }
-    return candidates.map((c) => c.counts['1.1.1']);
+    return candidates.map((c) => c.counts);
   };
-  const first = await choices(0);
-  assert.deepEqual(await choices(0), first);
-  assert.notDeepEqual(await choices(1), first);
+  const first = await choices(drawSeed);
+  assert.deepEqual(await choices(drawSeed), first);
+  assert.notDeepEqual(await choices(options.length), first);
   assert.deepEqual(nextCreationCall(fresh(), null, 'lyric_sweep', {}), {
     tool: 'lyric_sweep',
     args: {},
   });
 });
+
+let samples;
+async function sampledSweeps() {
+  if (samples) return samples;
+  const { client, close } = await rawClient();
+  try {
+    const tools = (await client.listTools()).tools;
+    const fields = tools.find((t) => t.name === 'lyric_sweep').inputSchema.properties;
+    const count = fields.count.maximum;
+    const cases = {};
+    const seen = new Set();
+    for (const c of await sweepSettings()) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      const args = { catalog_form: c.id, seed_from: drawSeed, count };
+      const { contract, candidates } = await _argvInternals.creationSetting(args, true);
+      const category = candidates
+        ? Object.keys(c.counts).length
+          ? 'repeat'
+          : 'variant'
+        : contract.sections.every((part) => Number.isInteger(part.lines))
+          ? 'fixed'
+          : null;
+      if (!category || cases[category]) continue;
+      const sweep = verdictOf(await client.callTool({ name: 'lyric_sweep', arguments: args }));
+      if (!sweep?.accepted_shown?.length) continue;
+      cases[category] = { args, total: sweep.catalog_fixed_lines };
+      if (cases.fixed && cases.repeat && cases.variant) return (samples = cases);
+    }
+    assert.fail('no accepted sweep for each catalog population');
+  } finally {
+    await close();
+  }
+}
 
 test('a named draw preserves variants and repeat counts through the SDK plan', async () => {
   const server = buildServer({ task: { domain: 'lyrics' } });
@@ -1222,11 +1329,15 @@ test('a named draw preserves variants and repeat counts through the SDK plan', a
   await server.connect(a);
   const c = await connectConnector({ task: 'lyrics', transport: b });
   try {
-    for (const catalog_form of ['haiku', 'tanka', 'pantoum', 'simple-verse-chorus']) {
-      const result = await c.call('lyric_sweep', { catalog_form, seed_from: 0, count: 12 });
-      const sweep = verdictOf(result);
+    const { variant, repeat } = await sampledSweeps();
+    const automatic = new Set((await sweepSettings()).map((c) => c.id));
+    const namedOnly = supported.filter((id) => !automatic.has(id));
+    assert.ok(namedOnly.length);
+    const named = { args: { ...variant.args, catalog_form: pick(rng(drawSeed), namedOnly) } };
+    for (const { args } of [named, variant, repeat]) {
+      const sweep = verdictOf(await c.call('lyric_sweep', args));
       assert.equal(sweep.exit_code, 0, sweep.report);
-      assert.equal(sweep.catalog_selection.catalog_form, catalog_form);
+      assert.equal(sweep.catalog_selection.catalog_form, args.catalog_form);
       assert.deepEqual(
         c.snapshot().task.workflow.sweeps.at(-1).args.catalog_counts,
         sweep.catalog_selection.catalog_counts
@@ -1244,7 +1355,6 @@ test('a named draw preserves variants and repeat counts through the SDK plan', a
   }
 });
 
-const nonet = { seed_from: 0, count: 12, catalog_form: 'nonet' };
 const completeArgs = stated({ seed_from: 3, count: 1 });
 
 test(
@@ -1254,6 +1364,9 @@ test(
     const server = buildServer({ task: { domain: 'lyrics' } });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await server.connect(a);
+    const {
+      fixed: { args: sample, total },
+    } = await sampledSweeps();
     let dispatched = 0;
     const realCall = Client.prototype.callTool;
     const c = await connectConnector({ task: 'lyrics', transport: b });
@@ -1262,13 +1375,22 @@ test(
         dispatched++;
         return realCall.apply(this, xs);
       };
-      await assert.rejects(c.call('lyric_sweep', { ...nonet, lines: 9, draw: ['lines'] }), (e) => {
-        assert.equal(e.beforeDispatch, true);
-        assert.match(e.message, /^CREATION_STATEMENT: .* NEXT: lyric_sweep with lines as a value/s);
-        return true;
-      });
+      await assert.rejects(
+        c.call('lyric_sweep', { ...sample, lines: total, draw: ['lines'] }),
+        (e) => {
+          assert.equal(e.beforeDispatch, true);
+          assert.match(
+            e.message,
+            /^CREATION_STATEMENT: .* NEXT: lyric_sweep with lines as a value/s
+          );
+          return true;
+        }
+      );
       assert.equal(dispatched, 0, 'nothing was dispatched');
-      const mismatch = await c.call('lyric_sweep', { ...nonet, seed_from: 5, count: 1, lines: 8 });
+      const mismatch = await c.call('lyric_sweep', {
+        ...sample,
+        lines: total === DEFAULT_FORM_ROW.min_lines ? total + 1 : DEFAULT_FORM_ROW.min_lines,
+      });
       const refused = JSON.parse(mismatch.content[0].text);
       assert.equal(refused.exit_code, 2, refused.report);
       assert.match(refused.report, /lines|length/i);
@@ -1415,7 +1537,7 @@ for (const [surfaceName, build] of [
   ['/mcp/chatgpt', (sessions) => buildWorkflowServer({ domain: 'lyrics', sessions })],
 ])
   test(
-    `${surfaceName}: a named nonet plans nine lines and draws time without a decision`,
+    `${surfaceName}: a named form uses its fixed length and draws time without a decision`,
     { timeout: 300_000 },
     async (t) => {
       const directory = mkdtempSync(join(tmpdir(), 'statements-'));
@@ -1443,24 +1565,10 @@ for (const [surfaceName, build] of [
         ).structuredContent;
       };
       const open = await send('begin_lyrics', {});
-      let session_id = open.session_id;
-      let request = nonet;
-      if (surfaceName === '/mcp/chatgpt') {
-        // The first five one-seed windows really are refused. Their calls
-        // must preserve the named form and window, even after the fifth.
-        request = { ...nonet, count: 1 };
-        for (let from = 0; from < 5; from++) {
-          const failed = await send('lyric_sweep', { session_id, ...request });
-          session_id = failed.session_id;
-          const refusal = verdictOf(failed.tool_result);
-          assert.equal(refusal.exit_code, 2, refusal.report);
-          assert.equal(refusal.outcome.kind, 'next_call');
-          assert.equal(refusal.outcome.call.tool, 'lyric_sweep');
-          request = refusal.outcome.call.args;
-          assert.deepEqual(request, { ...nonet, seed_from: from + 1, count: 1 });
-        }
-      }
-      const swept = await send('lyric_sweep', { session_id, ...request });
+      const {
+        fixed: { args, total },
+      } = await sampledSweeps();
+      const swept = await send('lyric_sweep', { session_id: open.session_id, ...args });
       const sweep = verdictOf(swept.tool_result);
       assert.equal(sweep.outcome.kind, 'next_call', sweep.report);
       assert.equal(sweep.outcome.call.tool, 'lyric_plan');
@@ -1482,8 +1590,8 @@ for (const [surfaceName, build] of [
           ['form', 'lines', 'functions'].includes(r.field) ? 'value' : 'draw',
         ])
       );
-      assert.equal(short.statements.rows.find((x) => x.field === 'lines').value, 9);
-      assert.equal(short.statements.rows.find((x) => x.field === 'form').value, 'nonet');
+      assert.equal(short.statements.rows.find((x) => x.field === 'lines').value, total);
+      assert.equal(short.statements.rows.find((x) => x.field === 'form').value, args.catalog_form);
       const kept = sessions.record(planned.session_id, 'lyrics').session.native.task;
       assert.deepEqual(kept.workflow.sweeps.at(-1).args.draw, ['melody']);
       assert.equal(kept.workflow.plan.sha256, short.plan_sha256, 'the plan is recorded');

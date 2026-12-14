@@ -356,7 +356,7 @@ export async function namedFormCandidates(args, counts) {
       });
       return variantSettings(forms, id, patterns[index], { index, counts: pinned }, named);
     });
-  const candidates = shuffledSettings(choices, args.lines, seededInts(args.seed_from ?? 0));
+  const candidates = shuffledSettings(choices, args.lines, seededInts(args.seed_from));
   if (!candidates.length) {
     const why = choices.some((v) => v.settings.length)
       ? `no sampled setting fits lines=${args.lines}`

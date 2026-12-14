@@ -716,7 +716,10 @@ function recordedSweeps(w, args) {
 // The sweep a stale plan is planned again under: the plan's own, while it is
 // still on record and no sweep was recorded after the grade found the plan
 // stale. Otherwise none, and the newest sweep's seed is the plan to make.
-export const stalePlanSweep = (w) => (w.grade_attempt?.swept_after ? null : planSweep(w));
+const hasGroupDeclarations = (w) =>
+  !!w.plan?.request?.song_form && !unset(w.plan.request.group_types ?? null);
+export const stalePlanSweep = (w) =>
+  w.grade_attempt?.swept_after && !hasGroupDeclarations(w) ? null : planSweep(w);
 // A grade rebuilt the recorded plan's seed and got another plan. The seed is
 // named only when it is the plan the gate admits (nextCreationCall). A revise
 // that found the same thing is named as the finder (`found_by`), and what it
@@ -1282,9 +1285,9 @@ export function recordCreation(task, name, args, verdict, isError = false) {
   ) {
     const accepted = verdict.accepted_shown.filter(Number.isInteger);
     if (accepted.length) {
+      const original = hasGroupDeclarations(w) && planSweep(w);
       w.sweeps = [...w.sweeps, { args: structuredClone(args), accepted }].slice(-8);
-      // A sweep after the grade found the plan stale is the newest request:
-      // the plan named next is that sweep's, not the stale plan's own.
+      if (original && !planSweep(w)) w.sweeps[0] = original;
       if (w.grade_attempt?.cause === 'plan_changed') w.grade_attempt.swept_after = true;
     }
   } else if (name === 'lyric_screen' && w.plan) {
@@ -1683,6 +1686,12 @@ export function outcomeOf(tool, v, args = {}) {
     // the next window; a cause in the request is answered by changing it.
     const reasons = Array.isArray(v.planner_refusals) ? v.planner_refusals : [];
     const from = v.window?.next_seed_from;
+    if (
+      (v.sweep_outcome === 'no seed kept' ||
+        (v.sweep_outcome === 'arguments refused' && v.catalog_sweep?.planned_settings > 0)) &&
+      Number.isInteger(from)
+    )
+      return takeOn(callOf('lyric_sweep', { seed_from: from }));
     // A reason about a seed's own draw leaves open that another seed plans,
     // so the next window is the next call. One window cannot say more: with
     // no plan in N seeds the share of seeds that plan is under
@@ -1818,21 +1827,9 @@ export function sessionOutcome(task, name, v, carried, args = {}) {
   if (carried?.uncertain_proposal)
     return { kind: 'unknown', by: 'writer', call: callOf('lyric_revise', { recover_only: true }) };
   if (base.call.tool === 'lyric_sweep') {
-    // A seed-specific failure gives no reason to change a named form. Keep
-    // the request intact, including a small caller-selected window.
-    if (
-      name === 'lyric_sweep' &&
-      args.catalog_form &&
-      base.kind === 'next_call' &&
-      v.planner_refusals?.every((r) => r.scope === 'seed')
-    )
+    if (name === 'lyric_sweep' && base.kind === 'next_call')
       return takeOn(callOf('lyric_sweep', { ...args, ...base.call.args }));
-    const refused = workflowFor(task)?.refused_sweep;
-    return name === 'lyric_sweep' &&
-      base.kind === 'next_call' &&
-      sweepingIsSpent(refused?.seeds, v.window?.count)
-      ? choose('person', callOf('lyric_sweep'))
-      : base;
+    return base;
   }
   if (base.call.args.new_run) return base;
   const w = workflowFor(task);

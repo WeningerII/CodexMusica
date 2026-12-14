@@ -2048,7 +2048,8 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
   const legacy = sweep ? null : extractSweepCounts(stdout); // no machine record
   if (recorded) for (const key of SWEEP_COUNTS) v[key] = sweep[key];
   else if (legacy) Object.assign(v, legacy);
-  if (recorded || legacy) {
+  const unkept = sweep?.outcome === 'arguments refused' && sweep.catalog?.planned_settings > 0;
+  if (recorded || legacy || unkept) {
     Object.assign(v, extractAcceptedList(stdout));
     v.window = { seed_from: from, count: n, next_seed_from: from + n };
     // What emptied the window, as the planner and the predicates said.
@@ -2067,7 +2068,7 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
         : reasons.length
           ? 'the planner refused every seed in this window for a reason about the request itself, so another window will refuse the same way until the request changes; the predicates never ran.'
           : 'the planner refused every seed in this window; the predicates never ran.';
-    else if (r.code === 2) {
+    else if (r.code === 2 && !unkept) {
       if (typeof sweep?.accept_share_bound === 'number')
         v.accept_share_bound = sweep.accept_share_bound;
       if (Array.isArray(sweep?.held_by)) v.held_by = sweep.held_by.slice(0, 24);

@@ -1586,6 +1586,50 @@ const chosen = {
 };
 const automatic = ({ form: _legacy, ...rest }) => rest;
 
+test('a stale catalog plan retains its declared groups through later sweeps', () => {
+  const t = fresh();
+  const original = CATALOG_IDS.length;
+  const sweep = { ...chosen, seed_from: original, count: FORM_ROWS.length };
+  const declared = { group_types: [{ group: 1, type: 2 }] };
+  const planArgs = { ...chosen, seed: original, ...declared };
+  const song_form = { id: chosen.catalog_form, variant: chosen.catalog_variant, counts: {} };
+  const p = planReceipt({ request: { song_form, ...declared } }, original);
+  recordCreation(t, 'lyric_sweep', sweep, { exit_code: 0, accepted_shown: [original] });
+  recordCreation(t, 'lyric_plan', planArgs, p);
+  recordCreation(t, 'lyric_screen', WORDS, { exit_code: 0 });
+  const rebuilt = clone(p);
+  rebuilt.plan.sections.push(...p.plan.sections);
+  rebuilt.plan_sha256 = sha(rebuilt.plan);
+  recordCreation(t, 'lyric_grade', { seed: original, draft: LINES }, gradeReceipt(rebuilt, LINES));
+  assert.equal(t.workflow.grade_attempt.cause, 'plan_changed');
+  for (const seed of CATALOG_IDS.keys()) {
+    recordCreation(
+      t,
+      'lyric_sweep',
+      { ...sweep, seed_from: seed },
+      { exit_code: 0, accepted_shown: [seed] }
+    );
+  }
+  const expected = {
+    kind: 'next_call',
+    by: 'writer',
+    call: { tool: 'lyric_plan', args: planArgs },
+  };
+  const accepted = t.workflow.sweeps.at(-1);
+  const result = { exit_code: 0, sweep_outcome: 'accepted', accepted_shown: accepted.accepted };
+  assert.deepEqual(sessionOutcome(t, 'lyric_sweep', result, null, accepted.args), expected);
+  assert.deepEqual(
+    receiptOutcome(
+      { operation_id: 'x', status: 'completed', tool_error: true, tool: 'lyric_grade' },
+      { task: { domain: 'lyrics' }, native: { task: clone(t) } },
+      'lyrics',
+      { seed: original, draft: LINES }
+    ),
+    expected
+  );
+  assert.equal(creationRefusal(t, expected.call.tool, clone(expected.call.args)), null);
+});
+
 test('/chat: a sweep result shows the derived NEXT to the model', async () => {
   const { at, sweepArgs } = states('every');
   const report = 'ACCEPTED\n      16, 17\n    NEXT: lyric_plan with seed 16\n';

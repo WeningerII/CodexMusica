@@ -79,6 +79,11 @@ const DECLARED_ROW = {
 const call = (tool, args = {}) => ({ tool, args });
 
 // [what the result is, the tool, its verdict, the outcome it must carry]
+const CASES_WINDOW = {
+  seed_from: CATALOG_IDS.length,
+  count: STATEABLE.length,
+  next_seed_from: CATALOG_IDS.length + STATEABLE.length,
+};
 const CASES = [
   // ── lyric_sweep ──
   [
@@ -105,9 +110,13 @@ const CASES = [
       exit_code: 2,
       sweep_outcome: 'planner refused every seed',
       planner_refusals: [{ scope: 'request', reason: '<reason>' }],
-      window: { seed_from: 0, count: 10, next_seed_from: 10 },
+      window: CASES_WINDOW,
     },
-    { kind: 'decision', by: 'person', call: call('lyric_sweep') },
+    {
+      kind: 'next_call',
+      by: 'writer',
+      call: call('lyric_sweep', { seed_from: CASES_WINDOW.next_seed_from }),
+    },
   ],
   [
     'a sweep in which no planned seed held every predicate',
@@ -533,7 +542,6 @@ test('windows the planner refused whole: one window names the next; a host that 
     by: 'writer',
     call: call('lyric_sweep', { seed_from: from }),
   });
-  const change = { kind: 'decision', by: 'person', call: call('lyric_sweep') };
   // Every window size the tool admits; no size is special.
   for (let count = 1; count <= 64; count++) {
     // The raw engine reads one window, and one window cannot say more than
@@ -541,28 +549,22 @@ test('windows the planner refused whole: one window names the next; a host that 
     // size finds a plan 95 times in 100.
     assert.deepEqual(outcomeOf('lyric_sweep', refusedWindow(0, count)), sweepOn(count));
     // A host that keeps receipts counts the seeds refused in a row under one
-    // request. Sweeping on stops being the next call at the first window
-    // after which a further one is more likely than not to find no plan
-    // (1 - 0.05^(count / seeds) < 1/2), and not before.
+    // request. The counts do not change the next call.
     const task = { domain: 'lyrics', phase: 'create' };
-    const args = { form: '<form>', want: ['<predicate>'] };
+    const args = { catalog_form: CATALOG_IDS[count % CATALOG_IDS.length], count };
     let seeds = 0;
-    let stopped = null;
-    for (let k = 1; k <= 8 && stopped == null; k++) {
-      const from = seeds;
-      const v = refusedWindow(from, count);
-      recordCreation(task, 'lyric_sweep', { ...args, seed_from: from, count }, v);
+    while (seeds < count * STATEABLE.length * STATEABLE.length) {
+      const v = refusedWindow(seeds, count);
+      const sent = { ...args, seed_from: seeds };
+      recordCreation(task, 'lyric_sweep', sent, v);
       seeds += count;
-      const spent = 1 - (1 - planShareBound(seeds)) ** count < 0.5;
-      assert.deepEqual(
-        sessionOutcome(task, 'lyric_sweep', v, null, {}),
-        spent ? change : sweepOn(seeds),
-        `${count} seed(s) a window, window ${k}`
-      );
-      if (spent) stopped = k;
+      assert.equal(task.workflow.refused_sweep.seeds, seeds);
+      assert.deepEqual(sessionOutcome(task, 'lyric_sweep', v, null, sent), {
+        kind: 'next_call',
+        by: 'writer',
+        call: call('lyric_sweep', { ...sent, seed_from: v.window.next_seed_from }),
+      });
     }
-    // The same number of windows whatever their size.
-    assert.equal(stopped, 5, `${count} seed(s) a window`);
     // A changed request starts the count again, and so does a window that planned.
     const again = refusedWindow(0, count);
     recordCreation(task, 'lyric_sweep', { ...args, lines: 12, seed_from: 0, count }, again);
@@ -671,7 +673,6 @@ test('a window that kept no seed says each count, and offers only what was not d
 });
 
 test('a session adds up the windows that kept no seed, and stops offering another', () => {
-  const change = { kind: 'decision', by: 'person', call: call('lyric_sweep') };
   for (let count = 1; count <= 64; count++) {
     const task = { domain: 'lyrics', phase: 'create' };
     const args = { form: '<form>', lines: 12, want: ['<predicate>'] };
@@ -711,8 +712,11 @@ test('a session adds up the windows that kept no seed, and stops offering anothe
         { seeds, accept_share_bound: bound, spent },
         `${count} seed(s) a window, window ${k}`
       );
-      // Whose move it is does not change: a predicate is the person's to drop.
-      assert.deepEqual(out.outcome, change);
+      assert.deepEqual(out.outcome, {
+        kind: 'next_call',
+        by: 'writer',
+        call: call('lyric_sweep', { ...args, count, seed_from: out.window.next_seed_from }),
+      });
       // The second window on states the sum; a spent run stops offering another.
       assert.equal(
         out.window_meaning.includes(
@@ -945,7 +949,11 @@ test(
           v.report.includes(`held on its own least often (${low} of the ${v.planned} planned): `),
           v.report
         );
-        assert.deepEqual(v.outcome, { kind: 'decision', by: 'person', call: call('lyric_sweep') });
+        assert.deepEqual(v.outcome, {
+          kind: 'next_call',
+          by: 'writer',
+          call: call('lyric_sweep', { seed_from: v.window.next_seed_from }),
+        });
       }
     } finally {
       await close();
@@ -1548,27 +1556,40 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
     return send(client, 'get_operation', { operation_id: receipt.operation_id });
   };
   const opened = await send(client, 'begin_lyrics', {});
-  const left = await settled(
-    await send(client, 'lyric_sweep', {
-      session_id: opened.session_id,
-      seed_from: 0,
-      count: 1,
-      catalog_form: CATALOG_IDS[3 % CATALOG_IDS.length],
-      lines: 9,
-      draw: ['lines'],
-    })
+  const fields = (await client.listTools()).tools.find((t) => t.name === 'lyric_sweep').inputSchema
+    .properties;
+  const seed_from = CASES_WINDOW.seed_from;
+  const count = fields.count.minimum;
+  const [setting] = await automaticFormCandidates({ seed_from });
+  const sent = {
+    seed_from,
+    count,
+    catalog_form: setting.id,
+    want: [`group>=${STATEABLE.length ** 2}`],
+  };
+  const receipt = await settled(
+    await send(client, 'lyric_sweep', { session_id: opened.session_id, ...sent })
   );
-  assert.equal(left.tool_error, true);
+  assert.equal(receipt.tool_error, undefined, receipt.tool_result.content[0].text.slice(0, 300));
+  const left = JSON.parse(receipt.tool_result.content.at(-1).text);
+  assert.equal(left.sweep_outcome, 'no seed kept', left.meaning);
+  assert.equal(left.window.next_seed_from, seed_from + count);
   assert.deepEqual(left.outcome, {
-    kind: 'decision',
+    kind: 'next_call',
     by: 'writer',
-    call: { tool: 'lyric_sweep', args: {} },
-    conflict: ['lines'],
+    call: call('lyric_sweep', { ...sent, seed_from: left.window.next_seed_from }),
   });
+  const resumed = await follow(client, { ...receipt, outcome: left.outcome });
+  assert.notEqual(resumed.isError, true);
+  const continued = await settled(receiptOf(resumed));
+  assert.equal(
+    JSON.parse(continued.tool_result.content.at(-1).text).window.seed_from,
+    left.window.next_seed_from
+  );
   // The legacy `form`, with every other row stated: refused before it runs.
   const legacyArgs = { ...stated({ seed_from: 0, count: 1 }), form: FORM_ROWS[0].form };
   const legacy = await settled(
-    await send(client, 'lyric_sweep', { session_id: left.session_id, ...legacyArgs })
+    await send(client, 'lyric_sweep', { session_id: continued.session_id, ...legacyArgs })
   );
   assert.equal(legacy.tool_error, true);
   assert.deepEqual(legacy.outcome, {

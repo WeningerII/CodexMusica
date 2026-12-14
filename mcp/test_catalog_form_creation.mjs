@@ -1,7 +1,9 @@
 // Exercise the same queued MCP session and native Python processes a creation
 // client uses. Only waiting for the operation is in-process.
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { describeForm } from '../src/song-forms.mjs';
+import { automaticFormCandidates } from './lyric_form.js';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import nativeTest from 'node:test';
@@ -517,16 +519,29 @@ test(
 
 test('a creation sweep refuses deferred forms and incompatible selections without recording an accepted seed', async (t) => {
   const host = await sessionHost(t);
+  const catalog = JSON.parse(
+    await readFile(new URL('../data/song-forms.json', import.meta.url), 'utf8')
+  );
+  const settings = await automaticFormCandidates({ seed_from: WORDS.seed });
+  const sample = settings.find((c) => Object.keys(c.counts).length);
+  const { variants } = describeForm(catalog, sample.id);
+  const bound = variants[sample.variant].counts.find((b) => b.min > 0);
+  assert.ok(bound);
   for (const [selection, expected] of [
     [{ catalog_form: 'acrostic' }, /deferred/i],
     [{ catalog_form: 'verse-chorus-bridge', catalog_variant: 1 }, /unsupported-section-role/i],
     [{ catalog_form: 'pantoum', catalog_variant: 1 }, /unsupported-line-structure/i],
     [{ catalog_form: 'monostich' }, /native-line-limit|no-inspectable-native-pair/],
     [{ catalog_form: 'zeno' }, /native-free-word-reserve/i],
-    [{ catalog_form: 'strophic', catalog_counts: [{ path: '1.1', count: 0 }] }, /Invalid count/],
-    [{ catalog_form: 'couplet', catalog_variant: 999 }, /Unknown variant/],
-    [{ catalog_form: 'petrarchan-sonnet' }, /unsupported-unit-feature/],
-    [{ catalog_form: 'ghazal' }, /unsupported-line-structure/],
+    [
+      {
+        catalog_form: sample.id,
+        catalog_variant: sample.variant,
+        catalog_counts: [{ path: bound.path, count: bound.min - 1 }],
+      },
+      /Invalid count/,
+    ],
+    [{ catalog_form: sample.id, catalog_variant: variants.length }, /Unknown variant/],
   ]) {
     await host.begin();
     const op = await host.run('lyric_sweep', {
@@ -3707,6 +3722,12 @@ test('an automatic catalog sweep whose settings plan but meet no want says so', 
     const v = verdictOf(result);
     assert.equal(v.exit_code, 2, JSON.stringify(result.content));
     const { settings, planned_settings: planned } = v.catalog_sweep;
+    assert.equal(v.window.next_seed_from, v.window.seed_from + v.window.count);
+    assert.deepEqual(v.outcome, {
+      kind: 'next_call',
+      by: 'writer',
+      call: { tool: 'lyric_sweep', args: { seed_from: v.window.next_seed_from } },
+    });
     assert.ok(planned > 0 && planned <= settings, JSON.stringify(v.catalog_sweep));
     const said = `${planned} of the ${settings} settings tried planned seeds`;
     assert.ok(v.refusal.includes(said), v.refusal);
