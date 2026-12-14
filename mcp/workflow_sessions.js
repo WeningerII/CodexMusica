@@ -650,9 +650,6 @@ const refusalCodes = new Set([
   'STATEMENT_CONFLICT',
   'CONTINUATION_INVALID',
   'SESSION_CONTINUATION',
-  'CONTINUATION_MIGRATION_REQUIRED',
-  'CONTINUATION_UNCERTAIN',
-  'NO_PENDING_QUESTION',
   'PLAN_CHANGED',
   'SESSION_RESULT_NOT_KEPT',
 ]);
@@ -663,8 +660,9 @@ function logLyricStep(tool, args, { result, session }) {
   const verdict = verdictOf(result);
   const event = { tool };
   if ([0, 1, 2, 3, 4, 5].includes(verdict?.exit_code)) event.exit_code = verdict.exit_code;
+  else if (verdict) event.exit_code = 'HARNESS_FAILURE';
   else {
-    const prefix = /^([A-Z_]+):/.exec(result?.content?.[0]?.text)?.[1];
+    const prefix = /^(?:Error: )?([A-Z_]+):/.exec(result?.content?.[0]?.text)?.[1];
     event.refusal_code = refusalCodes.has(prefix) ? prefix : 'UNKNOWN';
   }
   const id =

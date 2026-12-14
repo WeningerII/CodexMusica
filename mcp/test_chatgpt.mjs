@@ -979,6 +979,41 @@ test('one allowlisted lyric step per completion across retries and polls', async
   );
 });
 
+test('tool refusals keep their code and abnormal harness exits have a separate label', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const server = buildServer({ task: { domain: 'lyrics' } });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'step-test', version: '1' }, { capabilities: {} });
+  await server.connect(a);
+  await client.connect(b);
+  t.after(async () => {
+    await client.close();
+    await server.close();
+  });
+  const refusal = await call(client, 'lyric_plan', { seed: 0, lines: 12, draw: ['lines'] });
+  assert.match(refusal.content[0].text, /^Error: STATEMENT_CONFLICT:/);
+  const sessions = new WorkflowSessions({
+    store: storeFor(t).store,
+    execute: async (session, name, { seed }) => ({
+      session,
+      result: seed === 0 ? refusal : lyricResult(LINES[0], { exit_code: seed === 1 ? -1 : 137 }),
+    }),
+  });
+  for (const seed of [0, 1, 2]) {
+    const { session_id } = sessions.open('lyrics');
+    const { operation_id } = sessions.submit(session_id, 'lyrics', 'lyric_plan', { seed });
+    await sessions.wait(operation_id);
+  }
+  assert.deepEqual(
+    log.mock.calls.map((c) => c.arguments),
+    [
+      ['[lyric_step] {"tool":"lyric_plan","refusal_code":"STATEMENT_CONFLICT"}'],
+      ['[lyric_step] {"tool":"lyric_plan","exit_code":"HARNESS_FAILURE"}'],
+      ['[lyric_step] {"tool":"lyric_plan","exit_code":"HARNESS_FAILURE"}'],
+    ]
+  );
+});
+
 test('a completed operation leads with the tool’s own blocks; reading a refused call is not an error', async (t) => {
   const song = '[VERSE — 1 line]\nA line with "quotes" and a \\ backslash';
   const sessions = new WorkflowSessions({
