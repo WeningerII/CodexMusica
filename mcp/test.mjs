@@ -5626,6 +5626,9 @@ await check('validation: actionable errors', () => {
         'session adapter regressions that drive the real lyric harness, executed by CI',
       'mcp/test_chatgpt_revise.mjs':
         'session adapter revise-loop regressions on the real lyric harness, executed by CI',
+      'mcp/test_chatgpt_recheck.mjs':
+        'offline edit-session recheck regression on the real lyric harness',
+      'mcp/chatgpt_revise_fixture.mjs': 'shared offline session and corpus helpers for edit tests',
       'mcp/test_chatgpt_parked.mjs':
         'session adapter parked-song continuation on the real lyric harness, executed by CI',
       'mcp/test_release_gates.mjs': 'offline verified CI and battery acceptance regressions',
