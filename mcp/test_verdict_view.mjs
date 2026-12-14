@@ -595,7 +595,7 @@ test('a sweep publishes each planner reason as its first line; detail returns th
   assert.deepEqual(verdictShape('lyric_sweep', refused), { ready: false, lines: null });
 });
 
-test('a catalog sweep keeps grouped conflicts in seed order with every address', async () => {
+test('a catalog sweep keeps grouped conflicts in seed order with every address', async (t) => {
   const { automaticFormCandidates } = await import('./lyric_form.js');
   const seed_from = DRAWN.song.seed;
   const candidates = await automaticFormCandidates({ seed_from });
@@ -607,30 +607,72 @@ start, count, settings = json.load(sys.stdin)
 for setting in settings:
     rows = sweep(range(start, start + count), song_form=setting)["refusals"]
     if any("; L" in row["reason"] for row in rows) and len(rows) > 1:
-        print(json.dumps([{k: v for k, v in row.items() if k != "text" or v != row["reason"]}
-                          for row in rows]))
+        print(json.dumps([setting, rows]))
         sys.exit()
 raise ValueError("no repeated catalog line conflicts")
 `;
   const swept = DRAWN.song.lines.length;
-  const rows = JSON.parse(
+  const [song_form, oracle] = JSON.parse(
     execFileSync('python3', ['-c', probe], {
       cwd: new URL('../lyric-harness/', import.meta.url),
       input: JSON.stringify([seed_from, swept, settings]),
       encoding: 'utf8',
     })
   );
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+  const { WorkflowSessions, verdictOf } = await import('./workflow_sessions.js');
+  const { JobStore } = await import('./job_store.js');
+  const { buildWorkflowServer } = await import('./workflow_tools.js');
+  const { catalogSelection } = await import('./lyric_workflow.js');
+  const { stated } = await import('./statement_fixture.mjs');
+  const directory = await mkdtemp(join(tmpdir(), 'sweep-detail-'));
+  const sessions = new WorkflowSessions({ store: new JobStore(directory) });
+  const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+  const client = new Client({ name: 'sweep-detail', version: '1' });
+  t.after(async () => {
+    await client.close();
+    await server.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  await client.connect(b);
+  const call = async (name, args) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert(!result.isError, JSON.stringify(result.content));
+    return result.structuredContent;
+  };
+  const { session_id } = await call('begin_lyrics', {});
+  const { operation_id } = await call('lyric_sweep', {
+    session_id,
+    ...stated({ seed_from, count: swept, ...catalogSelection({ song_form }) }),
+  });
+  await sessions.wait(operation_id);
+  const read = async (detail) => {
+    const receipt = await call('get_operation', { operation_id, detail });
+    assert.equal(receipt.operation_id, operation_id);
+    assert.equal(receipt.status, 'completed');
+    return verdictOf(receipt.tool_result).planner_refusals;
+  };
+  const groups = await read();
+  const rows = await read('full');
+  assert.deepEqual(await read('refusals'), rows);
+  assert.deepEqual(
+    rows.map(({ scope, seeds, reason, text }) => ({ scope, seeds, reason, text: text ?? reason })),
+    oracle
+  );
   const expected = [];
   for (const { scope, seeds, reason } of rows) {
-    const parts = reason.matchAll(/(L\d+) (CATALOG_\w+: .*?)(?=; L\d+ CATALOG_|$)/g);
+    const parts = [...reason.matchAll(/(L\d+) (CATALOG_\w+: .*?)(?=; L\d+ CATALOG_|$)/g)];
+    if (!parts.length) parts.push([reason, null, reason]);
     for (const [, address, detail] of parts)
       for (const seed of seeds) expected.push(JSON.stringify([scope, seed, address, detail]));
   }
   assert(expected.length);
-  const v = sweepVerdict({ planner_refusals: rows.reverse(), swept });
-  const content = [{ type: 'text', text: JSON.stringify(v) }];
-  const read = (detail) => JSON.parse(sessionView('lyric_sweep', content, { detail })[0].text);
-  const groups = read().planner_refusals;
   const sorted = (seeds) => [...seeds].sort((a, b) => a - b);
   const starts = groups.map((g) => g.seeds[0]);
   assert.deepEqual(starts, sorted(starts));
@@ -638,16 +680,17 @@ raise ValueError("no repeated catalog line conflicts")
   const keys = new Set();
   for (const { scope, seeds, reason, lines_by_seed } of groups) {
     assert.deepEqual(seeds, sorted(seeds));
-    if (!lines_by_seed) continue;
     const key = JSON.stringify([scope, reason]);
     assert(!keys.has(key));
     keys.add(key);
     for (const seed of seeds)
-      for (const address of lines_by_seed[seed])
+      for (const address of lines_by_seed?.[seed] ?? [null])
         actual.push(JSON.stringify([scope, seed, address, reason]));
   }
   assert.deepEqual(actual.sort(), expected.sort());
-  assert.deepEqual(read('refusals').planner_refusals, rows);
+  assert(groups.some((g) => g.lines_by_seed));
+  assert(actual.length > keys.size);
+  t.diagnostic(JSON.stringify({ distinct: keys.size, occurrences: actual.length, rows: rows.length }));
 });
 
 test('a stopped revise names the session continuation, not run_id or state', () => {
