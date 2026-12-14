@@ -41,6 +41,7 @@ os.chdir(HARNESS)
 sys.path.insert(0, HARNESS)
 
 import lyric_harness  # noqa: E402
+from quality import memo_scope  # noqa: E402
 
 try:
     _malloc_trim = ctypes.CDLL(ctypes.util.find_library("c") or "libc.so.6").malloc_trim
@@ -91,7 +92,7 @@ _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 # chooses the writer's model for each request (python_bridge.js requestEnv).
 REQUEST_ENV = ("LYRIC_CONTROL_TOKEN", "LYRIC_REQUEST_DEADLINE_MS", "LYRIC_CHECKPOINT_PATH",
                "LYRIC_PROPOSER_BUDGET_USD", "LYRIC_BUDGET_URL", "LYRIC_BUDGET_TOKEN",
-               "LYRIC_PROPOSER_MODEL")
+               "LYRIC_PROPOSER_MODEL", "LYRIC_MEMO_SCOPE", "LYRIC_FIELD_STORE")
 
 
 READER_OBJECT_BYTES = 2 * 1024 * 1024  # READER_LIMITS.objectBytes in reader_job_store.js
@@ -243,6 +244,11 @@ def main():
         try:
             req = json.loads(line)
             family = req.get("family", "lyrics")
+            if family == "forget":
+                # One song's memos go (quality/memo_scope.py). Nothing is
+                # printed: the bridge sends this without waiting for a reply.
+                memo_scope.forget(req.get("scope"))
+                continue
             if family not in ("lyrics", "reader"):
                 raise ValueError("worker family is not supported")
             argv = req.get("argv") or []
@@ -273,6 +279,8 @@ def main():
                                                     "provider_calls": 0}}), flush=True)
             release_heap()
             continue
+        # A lyric session's call runs under its song's own memos: `main`
+        # reads LYRIC_MEMO_SCOPE (lyric_harness._request_scoped_memos).
         code, so, se = run_one(argv, req.get("id"), req.get("env"))
         print(json.dumps({"id": req.get("id"), "code": code,
                           "stdout": so, "stderr": se}, ensure_ascii=False),
