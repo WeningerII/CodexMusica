@@ -14,6 +14,7 @@ import {
   receiptOutcome,
 } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
+import { sessionOutcome } from './lyric_workflow.js';
 import { stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
 import { startRecipe, editRecipe, renderRecipe } from './engine.js';
@@ -1875,6 +1876,18 @@ test('a finished lyric_check is read as the short verdict, and its parts with de
   );
 });
 
+test('a rejected diff can be corrected in either lyrics phase without committing the change', () => {
+  for (const phase of ['create', 'edit']) {
+    const task = { domain: 'lyrics', phase };
+    const outcome = sessionOutcome(task, 'lyric_verify', { exit_code: 0, accepted: false }, null);
+    assert.deepEqual(outcome, {
+      kind: 'decision',
+      by: 'writer',
+      call: { tool: 'lyric_verify', args: {} },
+    });
+  }
+});
+
 test('edit refusals preserve the edit phase and leave terminal and read-only calls alone', () => {
   const session = { task: { domain: 'lyrics', phase: 'edit' } };
   const refused = (tool, text, args = {}) =>
@@ -1891,7 +1904,7 @@ test('edit refusals preserve the edit phase and leave terminal and read-only cal
     );
   for (const tool of ['lyric_recover', 'lyric_check', 'lyric_verify'])
     assert.deepEqual(refused(tool, 'invalid input').call, { tool, args: {} });
-  assert.equal(refused('lyric_revise', 'BRIEF_LEDGER_UNAVAILABLE: offline'), null);
+  assert.equal(refused('lyric_revise', 'Error: BRIEF_LEDGER_UNAVAILABLE: offline'), null);
   assert.equal(refused('lyric_revise', 'nothing to recover', { recover_only: true }), null);
   assert.equal(refused('lyric_types', 'invalid input'), null);
   assert.deepEqual(refused('lyric_revise', 'BRIEF_REQUIRED: restore changes').call, {

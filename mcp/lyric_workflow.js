@@ -1848,6 +1848,8 @@ export function sessionOutcome(task, name, v, carried, args = {}) {
   // answered. The journal export reads what was kept.
   if (carried?.uncertain_proposal)
     return { kind: 'unknown', by: 'writer', call: callOf('lyric_revise', { recover_only: true }) };
+  // A rejected comparison records nothing. Both phases admit a corrected diff.
+  if (name === 'lyric_verify' && base.call.tool === 'lyric_verify') return base;
   if (base.call.tool === 'lyric_sweep') {
     // The receipts add up what one window cannot: when the seeds refused in a
     // row leave a further window more likely than not to find no plan,

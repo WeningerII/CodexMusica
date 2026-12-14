@@ -181,7 +181,7 @@ export function receiptOutcome(receipt, session, domain, args = null) {
         !reason ||
         args?.recover_only ||
         receipt.uncertain_proposal ||
-        /^BRIEF_LEDGER_UNAVAILABLE:/.test(reason)
+        /^(?:Error: )?BRIEF_LEDGER_UNAVAILABLE:/.test(reason)
       )
         return null;
       if (
@@ -189,12 +189,12 @@ export function receiptOutcome(receipt, session, domain, args = null) {
         reason.includes('Call lyric_revise with the latest session_id and `recover_only: true`')
       )
         return act('next_call', 'lyric_revise', { recover_only: true });
+      if (briefRefused(receipt)) return act('decision', 'lyric_revise', { new_run: true });
       if (
         ['lyric_sweep', 'lyric_plan', 'lyric_grade'].includes(receipt.tool) ||
         (receipt.tool === 'lyric_revise' && args?.seed != null)
       )
         return act('decision', 'lyric_recover');
-      if (briefRefused(receipt)) return act('decision', 'lyric_revise', { new_run: true });
       if (['lyric_recover', 'lyric_check', 'lyric_verify', 'lyric_revise'].includes(receipt.tool))
         return act('decision', receipt.tool);
       return null;

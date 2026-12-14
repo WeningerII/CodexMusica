@@ -845,7 +845,8 @@ test('an uncertified stop names the refused declaration and does not blame pronu
       draft_text: clean.join('\n'),
     });
     assert.equal(asItSaid.isError, true);
-    assert.match(asItSaid.content[0].text, /UNCERTIFIED at exit 2/);
+    assert.match(asItSaid.content[0].text, /UNCERTIFIED at exit 2.*lyric_check/);
+    assert.doesNotMatch(asItSaid.content[0].text, /lyric_grade/);
     // And as data: the writer's choice of words, then the check of the changed lines.
     assert.deepEqual(word.verdict.outcome, {
       kind: 'decision',

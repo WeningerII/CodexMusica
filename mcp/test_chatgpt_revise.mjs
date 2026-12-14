@@ -237,17 +237,27 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
     return { ...receipt, verdict: verdictOf(receipt.tool_result) };
   };
   const pair = drawLines({
-    n: 1,
+    n: 8,
     tag: 'edit-session/recheck',
     pairs: 'assonance',
     words: '3-6',
     letters: true,
     nonwords: 1,
   });
-  const lines = pair.pairs[0];
+  const mandate = { scheme: 'AA', relation: 'class:ASSONANCE' };
+  // Select a clean control first. The drawn pair can itself carry writing flags.
+  let lines;
+  for (const candidate of pair.pairs) {
+    const { verdict } = await run('lyric_check', { ...mandate, lines: candidate });
+    if (verdict.exit_code === 0) {
+      lines = candidate;
+      break;
+    }
+    assert.equal(verdict.exit_code, 3);
+  }
+  assert.ok(lines, `no clean pair for draw seed ${pair.seed}`);
   const recovered = await run('lyric_recover', { lines });
   assert.match(recovered.verdict.meaning, /leave meter unjudged/);
-  const mandate = { scheme: 'AA', relation: 'class:ASSONANCE' };
   const limits = { attempts: 0, backtrack: 0, max_rounds: 1 };
   const draft = [lines[0], lines[1].replace(/[A-Za-z']+([^A-Za-z']*)$/, pair.nonwords[0] + '$1')];
   const stopped = await run('lyric_revise', { draft, ...mandate, ...limits });
@@ -260,7 +270,12 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
   assert.equal(next.tool, 'lyric_check');
   const check = await run(next.tool, { ...next.args, ...mandate, lines });
   assert.match(check.verdict.not_checked.join(' '), /meter/i);
-  assert.ok(check.verdict.blocking && check.verdict.not_checked);
+  assert.equal(check.verdict.exit_code, 0);
+  assert.equal(check.verdict.certified, true);
+  assert.match(check.verdict.meaning, /Check complete/);
+  assert.deepEqual(check.verdict.blocking, []);
+  assert.equal(check.verdict.next_call, undefined);
+  assert.equal(check.verdict.outcome.call, null);
   const full = data(
     await call(client, 'get_operation', { operation_id: check.operation_id, detail: 'full' })
   );
@@ -268,5 +283,7 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
   for (const field of ['flags', 'whole_flags', 'coverage', 'unreadable'])
     assert.ok(Object.hasOwn(verdictOf(full.tool_result), field), field);
   const revised = await run('lyric_revise', { draft: lines, ...mandate, ...limits, new_run: true });
-  assert.ok([0, 3].includes(revised.verdict.exit_code));
+  assert.equal(revised.verdict.exit_code, 0);
+  assert.equal(revised.verdict.status, 'finished_clean');
+  assert.equal(revised.verdict.certified, true);
 });

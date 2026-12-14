@@ -1486,7 +1486,7 @@ function applyCheckExit(v) {
   if (v.certified !== true) {
     v.exit_code = 2;
     v.meaning =
-      'measured — coverage INCOMPLETE, uncertified (coverage.refused_obligations names what was not judged); ' +
+      'measured — coverage INCOMPLETE, uncertified (see coverage.refused_obligations, in a session use get_operation detail "coverage"); ' +
       (flags || whole ? standing : 'no flag stands on what was judged');
   } else if (flags || whole) {
     v.exit_code = 3;
@@ -1517,7 +1517,10 @@ function checkNext(v) {
       'asking about it, that line keeps its text for up to 3 hours, until the song is certified or a later ' +
       'run on it no longer flags the line (BRIEF_REQUIRED).'
     );
-  return unjudgedNext(v, 'Then call lyric_check again with the same declaration.');
+  return unjudgedNext(
+    v,
+    'In a session read coverage with get_operation detail "coverage". Then call lyric_check again with the same declaration.'
+  );
 }
 
 // WHAT TO DO ABOUT A MEASURED DRAFT THAT COULD NOT ALL BE JUDGED (exit 2), on
@@ -4514,7 +4517,7 @@ export function registerLyricTools(server, tool) {
                               ? uncertifiedAdvice(verdict)
                               : unjudgedNext(
                                   verdict,
-                                  'Check the corrected draft and declarations with lyric_check, then start lyric_revise without a seed with `new_run: true`.' +
+                                  'In a session read coverage with get_operation detail "coverage". Check the corrected draft and declarations with lyric_check, then start lyric_revise without a seed with `new_run: true`.' +
                                     (refusedByRemedy(verdict).reading
                                       ? ' In a session, get_operation detail "pronunciations" lists reading options.'
                                       : '')
@@ -4902,8 +4905,8 @@ export function registerLyricTools(server, tool) {
         'A declaration is REQUIRED: nothing declared means ' +
         'nothing mandated, and "nothing flagged" about that would be a vacuous pass. FLAGS are defects with line ' +
         'numbers; everything else is reported as notes, which are measurements. A clean requested check is complete. ' +
-        'In a session read blocking, certified and not_checked. Use get_operation with the same operation_id ' +
-        'and detail findings, coverage or pronunciations for specifics. For all fields below use detail full. ' +
+        'In a session read `blocking`, `certified` and `not_checked`. Use get_operation with the same `operation_id` ' +
+        'and `detail` "findings", "coverage" or "pronunciations" for specifics. For all fields below use `detail` "full". ' +
         'The exit code is the verdict, as on ' +
         'lyric_grade: 0 when nothing stands, 3 when a FLAG stands, 2 when coverage is incomplete; at 3 and at 2 `next` ' +
         'says what to do. Read `flags` and `whole_flags` for ' +
@@ -5110,7 +5113,7 @@ export function lyricInstructions({ kitchen = false } = {}) {
     'it hands back the sung `lines`, the `mandate` (groups/returns) numbered over them, and the ' +
     'coordinates it REFUSED with their reasons. A text cannot supply meter. Call lyric_check ' +
     'with those lines and that mandate. Carry a supplied blueprint + subdivision throughout, otherwise leave meter unjudged and proceed without asking. ' +
-    'For a check alone report the result and stop, even if flags stand. Only for requested revision call lyric_revise WITHOUT a seed, with the same lines and mandate. A ' +
+    'A clean requested check is complete. For revision call lyric_revise WITHOUT a seed, with the same lines and mandate. A ' +
     'bare lyric_check on a paste is the rhyme and floor layers only, and its verdict says so. lyric_verify ' +
     'judges a CHANGE to one, which is the other half of a revision round: read its `accepted`, not its exit ' +
     'code, and remember it is a DIFF that cannot report a defect surviving untouched. FLAGS are defects; ' +
