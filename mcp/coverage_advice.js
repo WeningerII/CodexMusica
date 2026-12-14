@@ -50,7 +50,7 @@ export function catalogDiagnostic(row) {
         `L${line} token ${token} “${word}” — ${reason}` +
           (counts ? ` (${counts.join(' or ')})` : '')
       );
-    parts.push('change the named words or declare their readings with \`pronunciations\`');
+    parts.push('change the named words or declare their readings with `pronunciations`');
   }
   return parts.join(' — ');
 }
