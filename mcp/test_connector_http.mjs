@@ -1,6 +1,8 @@
 // Public HTTP entry point, real MCP transport and no provider credentials/calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { constants as http } from 'node:http2';
+import { mcpLimits } from './ratelimit.js';
 import { spawn } from 'node:child_process';
 import { Agent as HttpAgent, get as httpGet } from 'node:http';
 import { createServer } from 'node:net';
@@ -894,6 +896,8 @@ test(
     const port = await freePort(),
       root = mkdtempSync(join(tmpdir(), 'connector-http-'));
     const base = `http://127.0.0.1:${port}`;
+    const { maxBatch, perIpPerHour } = mcpLimits({});
+    const perIpPerMinute = maxBatch + maxBatch;
     const child = spawn(
       process.execPath,
       [fileURLToPath(new URL('./server_http.js', import.meta.url))],
@@ -904,7 +908,8 @@ test(
           PORT: String(port),
           GEMINI_API_KEY: '',
           LYRIC_RUNTIME_DIR: root,
-          MCP_IP_RPM: '20',
+          MCP_IP_RPM: String(perIpPerMinute),
+          MCP_IP_RPH: String(perIpPerHour),
           MCP_MAX_BATCH: '',
         },
       }
@@ -957,7 +962,7 @@ test(
       // so a probe waits for one call, not for the batch (measured: without
       // the yield, a probe sent 150 ms in came back 5 ms before the batch).
       const t0 = Date.now();
-      const batch = post(batchOf(8, heavy)).then(async (r) => {
+      const batch = post(batchOf(maxBatch, heavy)).then(async (r) => {
         const text = await r.text(); // its BODY ends after the last call
         return { status: r.status, text, at: Date.now() - t0 };
       });
@@ -969,20 +974,23 @@ test(
       const done = await batch;
       assert.equal(health.status, 200);
       assert.equal(done.status, 200);
-      assert.equal((done.text.match(/"id":\d+/g) || []).length, 8, 'all eight calls answered');
+      assert.equal((done.text.match(/"id":\d+/g) || []).length, maxBatch, 'all calls answered');
       assert.ok(
         done.at - health.at > done.at / 4,
         `/health answered at ${health.at} ms, the batch at ${done.at} ms: it waited for the batch`
       );
 
-      // Every message counts: 8 spent above, 8 more fit the 20/minute window,
-      // and the next 8 do not.
-      assert.equal((await post(batchOf(8, 'blues'))).status, 200);
-      const over = await post(batchOf(8, 'blues'));
-      assert.equal(over.status, 429, 'a batch counts once per message');
+      // The first two full batches fill the window. The next one must wait.
+      assert.equal((await post(batchOf(maxBatch, heavy))).status, 200);
+      const over = await post(batchOf(maxBatch, heavy));
+      assert.equal(
+        over.status,
+        http.HTTP_STATUS_TOO_MANY_REQUESTS,
+        'a batch counts once per message'
+      );
       assert.match(over.headers.get('retry-after') || '', /^\d+$/);
       const { error } = await over.json();
-      assert.match(error.message, /20\/minute/);
+      assert.ok(error.message.includes(`(${perIpPerMinute}/minute, ${perIpPerHour}/hour per IP)`));
       assert.ok(
         error.message.endsWith(
           `Nothing dispatched. Wait ${over.headers.get('retry-after')}s, then retry this identical request.`
