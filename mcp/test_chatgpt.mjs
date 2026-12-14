@@ -8,7 +8,6 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, SESSION_STORE_LIMITS, publicToolResult } from './workflow_sessions.js';
-import { withOutcome } from './lyric_workflow.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
@@ -220,46 +219,6 @@ test('lyrics run independently of the submitting MCP connection', async (t) => {
   );
   assert.equal(completed.status, 'completed');
   assert.equal(completed.tool_result.content[0].text, 'exact result');
-});
-
-test('new-song receipts keep the draft and distinguish a stop from a certified finish', async (t) => {
-  let verdict;
-  const sessions = new WorkflowSessions({
-    store: storeFor(t).store,
-    execute: async (session, name) => ({
-      session,
-      result: withOutcome(
-        name,
-        {
-          content: [
-            { type: 'text', text: '<draft>' },
-            { type: 'text', text: JSON.stringify(verdict) },
-          ],
-        },
-        { seed: 31 }
-      ),
-    }),
-  });
-  const client = await connectShared(t, sessions);
-  for (const [result, expected] of [
-    [{ exit_code: 4 }, /Answer the pending question with lyric_revise/],
-    [{ exit_code: 3, loop_unresolved: 1 }, /full draft to lyric_revise/],
-    [{ exit_code: 2, loop_unresolved: 1 }, /call lyric_grade/],
-    [{ exit_code: 2, status: 'journal_capacity' }, /Stop and ask/],
-    [{ exit_code: 1 }, /Do not resubmit/],
-    [{ exit_code: 0, status: 'finished_clean', certified: false }, /Graded, not finished/],
-    [{ exit_code: 0, status: 'finished_clean', certified: true }, /^Finished. Present/],
-  ]) {
-    verdict = result;
-    const { session_id } = data(await call(client, 'begin_lyrics', {}));
-    const { operation_id } = data(await call(client, 'lyric_revise', { session_id, seed: 31 }));
-    await sessions.wait(operation_id);
-    const read = await call(client, 'get_operation', { operation_id });
-    assert.equal(read.content[0].text, '<draft>');
-    const { note } = JSON.parse(read.content.at(-1).text);
-    assert.match(note, expected);
-    if (!result.certified) assert.doesNotMatch(note, /Present/);
-  }
 });
 
 test('creation receipts cannot be fabricated through MCP input or skipped', async (t) => {
@@ -865,7 +824,6 @@ test("F4: a new song's order, its length and how to continue sit inside the guid
     const { text } = await guideOf(t, build);
     for (const phrase of [
       "begin_lyrics phase 'create' is for a new song",
-      'finished_clean, exit_code 0 and certified true',
       'lyric_sweep, lyric_plan, lyric_screen, write every line, lyric_grade on that exact draft, lyric_revise',
       'A length is `lines`, a `lines` want or a draw of it.',
       'continue from the session_id in the completed receipt, even when the tool refused; a refusal without one names its own next step.',

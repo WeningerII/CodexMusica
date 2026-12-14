@@ -1308,11 +1308,13 @@ test('a running operation is read again and never sent again; a dropped connecti
   // that operation, finished or not, and the work is not run a second time.
   const tools = (await client.listTools()).tools;
   const described = tools.find((x) => x.name === 'get_operation');
-  for (const text of [client.getInstructions(), described.description]) {
-    assert.match(text, /outcome.by is person, stop and ask/);
-    assert.match(text, /outcome.by is writer, resolve decisions/);
+  for (const text of [client.getInstructions(), described.description])
+    assert.doesNotMatch(text, /stop and ask|outcome\.by is writer, resolve decisions/i);
+  for (const text of [
+    client.getInstructions(),
+    tools.find((x) => x.name === 'lyric_grade').description,
+  ])
     assert.match(text, /finished_clean, exit_code 0 and certified true/);
-  }
   assert.match(
     tools.find((x) => x.name === 'lyric_grade').description,
     /session restores the recorded plan declarations.*Without a session repeat/
@@ -1579,11 +1581,6 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
     })
   );
   assert.equal(left.tool_error, true);
-  if (left.outcome.by === 'person') assert.match(left.note, /Stop and ask the person/);
-  else {
-    assert.match(left.note, /Follow outcome.call for lyric_sweep/);
-    assert.doesNotMatch(left.note, /Stop and ask/);
-  }
   assert.deepEqual(left.outcome, {
     kind: 'decision',
     by: 'person',
@@ -1612,6 +1609,8 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
     })
   );
   assert.equal(twice.tool_error, true);
+  assert.match(twice.note, /Follow outcome.call for lyric_sweep/);
+  assert.doesNotMatch(twice.note, /Stop and ask/);
   assert.deepEqual(twice.outcome, {
     kind: 'decision',
     by: 'writer',

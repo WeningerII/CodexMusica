@@ -244,7 +244,7 @@
       "at": ["instructions", "get_operation description"],
       "contexts": [
         "meaning, certified, status and stop fields, `blocking` (what stands, one line each, and each line",
-        "publishes a SHORT verdict: its status fields, `blocking` (one line per flag or banned pair standing,"
+        "and a SHORT verdict: its status fields, `blocking` (one line per flag or banned pair standing,"
       ],
       "declared_in": [
         {

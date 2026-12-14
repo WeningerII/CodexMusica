@@ -18,8 +18,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
-import { BRIEFS } from './lyric_tools.js';
-import { legacySession, legacyStated, legacySweep } from './statement_fixture.mjs';
+import { BRIEFS, LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
+import { legacySession, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
 import { drawLines } from './corpus_lines.mjs';
 
 // Every line and word sent as song text is drawn by seed from the song
@@ -238,3 +238,38 @@ test(
     assert(!fresh.tool_error, JSON.stringify(fresh));
   }
 );
+
+test('a seeded session restores omitted plan declarations when grading after reconnect', async (t) => {
+  const { directory, store } = storeFor(t);
+  let sessions = new WorkflowSessions({ store });
+  let session_id = sessions.open('lyrics').session_id;
+  const run = async (name, args) => {
+    const { operation_id } = sessions.submit(session_id, 'lyrics', name, args);
+    await sessions.wait(operation_id);
+    const receipt = sessions.status(operation_id, 'lyrics', { detail: 'full' });
+    assert.ok(!receipt.tool_error, name);
+    session_id = receipt.session_id;
+    return verdictOf(receipt.tool_result);
+  };
+  const sweep = await run(
+    'lyric_sweep',
+    stated({
+      seed_from: DRAWN.seed,
+      count: LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue,
+      lines: LINES.length,
+    })
+  );
+  assert.equal(sweep.outcome.call.tool, 'lyric_plan');
+  const planned = await run('lyric_plan', sweep.outcome.call.args);
+  assert.ok(planned.plan_request.song_form);
+  assert.equal(planned.plan_request.lines, LINES.length);
+  const screen = await run('lyric_screen', { words: SCREEN_WORDS });
+  assert.equal(screen.outcome.call.tool, 'lyric_grade');
+  const { seed } = screen.outcome.call.args;
+  assert.equal(seed, planned.plan_request.seed);
+  sessions = new WorkflowSessions({ store: new JobStore(directory) });
+  const grade = await run('lyric_grade', { seed, draft: LINES });
+  assert.equal(grade.measurement_status, 'graded');
+  assert.deepEqual(grade.plan_request, planned.plan_request);
+  assert.equal(grade.plan_sha256, planned.plan_sha256);
+});
