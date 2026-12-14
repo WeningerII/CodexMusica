@@ -3090,6 +3090,134 @@ def test_whole_halves_still_meet_at_one_cut():
           insts > 0 and not broken, f"{len(broken)} broken: {broken[:5]}")
 
 
+def _prominence_class(unit):
+    """-> the reading of one unit's prominence, as the ORACLE for
+    `Span.anchor_basis`: "stressed" (definitely 1), "stand_in" (definitely
+    0) or "either" (uncertain, 1 among its readings); anything else is named
+    as it is. Read off the unit, never off `_anchor_pos`."""
+    p = unit.syl.prominence
+    alts = R._alts(p)
+    if alts == {1}:
+        return "stressed"
+    if alts == {0}:
+        return "stand_in"
+    if 1 in alts and 0 in alts:
+        return "either"
+    return f"other:{p!r}"
+
+
+def test_a_leonine_member_names_what_its_anchor_stood_on():
+    """X4d. `Span.anchor_basis` labels every leonine member by the reading
+    itself (owner ruling 2026-12-11: count every match and label the kinds
+    separately): "stressed", "stand_in" (the half holds no stressed
+    syllable, so `_anchor_pos` fell back to its first) or "either" (that
+    fallback over an uncertain prominence), on member A and member B alike.
+
+    THE ORACLE is the anchor unit's own prominence
+    (`stream.units[span.idx[span.anchor_pos]]`), read here and never
+    through `_anchor_pos`, which sets the field. Measured 2026-12-11 the two
+    agree on every leonine instance and the definitely-0 anchors all sit at
+    a half's head with no syllable there even possibly stressed, so the
+    unit's prominence IS the fallback decision.
+
+    THE POPULATION, WHOLE: every distinct English sung line (`CL.pool()`)
+    and every distinct Welsh one (`CL.pool(language="cym")` with the two
+    staged editions X3 reads), 200 lines to a stream, under the searched
+    caesura, every instance `keep="all"` -- not only the true ones. Fails on
+    an empty population, on any member whose field is not its oracle, and
+    unless each of the three labels occurs somewhere: today the English
+    reading stresses a line-initial "I" (AY1) and gives true instances no
+    stand-in, and Welsh true instances no "either", so the check is across
+    both languages and all verdicts.
+
+    THE LABEL IS PRINTED WHERE THE INSTANCE DETAIL IS: each member of a
+    census record (`schema_instance_evidence.from_stream`, the grade's and
+    the Library's `_span` detail) carries `anchor_basis`, and it must equal
+    the same oracle read off the record's own anchor unit
+    (`unit_ids[anchor_position]`). Asked of every Welsh stream and the first
+    twenty English ones (4,000 lines). The grade's own census declares no
+    caesura, so leonine refuses there today and prints no label."""
+    print("\nX4d. a leonine member names what its anchor stood on")
+    from collections import Counter
+    from quality.phonology import get as _get
+    from quality import schema_instance_evidence as SIE
+    leo = R.REGISTRY["leonine rhyme"]
+    cym = sorted({line for kept in CL.pool(language="cym").values()
+                  for line in kept}
+                 | {line for name in ("cym_alun_strict.txt",
+                                      "cym_twm_or_nant_cywydd.txt")
+                    for line in CL.sung_lines(open(
+                        os.path.join(HERE, "..", "corpus", name),
+                        encoding="utf-8").read())})
+    eng = sorted({line for kept in CL.pool().values() for line in kept})
+    seen, mismatched = set(), []
+    printed, misprinted = Counter(), []
+    for lang, lines in (("eng", eng), ("cym", cym)):
+        phon = _get(lang)
+        every, true = Counter(), Counter()
+        n_inst = n_true = 0
+        for k in range(0, len(lines), 200):
+            st = R.build_stream(lines[k:k + 200], phon, stanzas=False,
+                                declaration={"language": lang})
+            R.search_caesura(st)
+            res = R.realise(leo, st, keep="all")
+            if isinstance(res, R.Refusal):
+                continue
+            if lang == "cym" or k < 200 * 20:
+                rep = SIE.from_stream(st, phon, declarations={},
+                                      provenance={}, schemas=[leo.name],
+                                      max_records=10 ** 6,
+                                      max_bytes=10 ** 9)
+                for rec in rep["records"]:
+                    for side in ("a", "b"):
+                        m = rec[side]
+                        unit = st.units[int(m["unit_ids"][
+                            m["anchor_position"]].split(":")[1])]
+                        got = m.get("anchor_basis", "MISSING")
+                        printed[(lang, got)] += 1
+                        if got != _prominence_class(unit):
+                            misprinted.append((lang, side, got,
+                                               _prominence_class(unit)))
+            for inst in res:
+                n_inst += 1
+                n_true += inst.verdict is True
+                for side, m in (("A", inst.a), ("B", inst.b)):
+                    want = _prominence_class(st.units[m.idx[m.anchor_pos]])
+                    if m.anchor_basis != want:
+                        mismatched.append((lang, side, inst.describe(st),
+                                           m.anchor_basis, want))
+                    every[(side, m.anchor_basis)] += 1
+                    if inst.verdict is True:
+                        true[(side, m.anchor_basis)] += 1
+                    seen.add(m.anchor_basis)
+        print(f"        {lang}: {len(lines)} lines; {n_inst} leonine "
+              f"instances, {n_true} true")
+        for side in ("A", "B"):
+            print(f"          member {side}, all: "
+                  + ", ".join(f"{b} {every[(side, b)]}"
+                              for b in ("stressed", "stand_in", "either"))
+                  + "; true: "
+                  + ", ".join(f"{b} {true[(side, b)]}"
+                              for b in ("stressed", "stand_in", "either")))
+        check(f"the {lang} population is not empty and holds leonine "
+              f"instances", bool(lines) and n_inst > 0,
+              f"{len(lines)} lines, {n_inst} instances")
+    check("every leonine member's anchor_basis is its anchor unit's reading "
+          "(stressed / stand_in / either), on A and B",
+          not mismatched,
+          f"{len(mismatched)} mismatched: {mismatched[:5]}")
+    check("all three labels occur across the two populations",
+          {"stressed", "stand_in", "either"} <= seen, f"seen {sorted(map(str, seen))}")
+    print(f"        census records' members printed: {dict(printed)}")
+    check("every census record prints each member's anchor_basis, and it is "
+          "the reading of the record's own anchor unit",
+          sum(printed.values()) > 0 and not misprinted
+          and {"stressed", "stand_in", "either"}
+          <= {b for (_, b) in printed},
+          f"{sum(printed.values())} printed, {len(misprinted)} wrong: "
+          f"{misprinted[:5]}")
+
+
 def test_refrain_tail_documented_call_was_impossible():
     """X5. `mark_refrain_tail`'s own docstring named a call that returns None
     on every ghazal in the corpus, silently, and nothing had ever run it.
@@ -5363,6 +5491,7 @@ if __name__ == "__main__":
     test_printed_caesura_reads_none_of_welsh()
     test_a_leonine_member_on_the_first_word_is_a_sub_span()
     test_whole_halves_still_meet_at_one_cut()
+    test_a_leonine_member_names_what_its_anchor_stood_on()
     test_refrain_tail_documented_call_was_impossible()
     test_vacuous_frame_is_not_a_null()
     test_orthography_surface_is_declarable()

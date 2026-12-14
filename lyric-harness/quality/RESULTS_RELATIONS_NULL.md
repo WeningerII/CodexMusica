@@ -300,6 +300,50 @@ number and none is a measurement of the relation the canon names.
 | `incremental repetition` | count | global_redeal | msa | +2 | ∞ |
 | `consonance` | local_fraction@2 | line_final_permutation | non | +0.0185 | 2.40× |
 
+> **LEONINE ROWS RE-RUN ON THE FIRST-WORD FIX, 2026-12-11** (branch
+> r2/leonine-first-word). `Placement('at_caesura')` now reads a WHOLE half from
+> the schema's span rule rather than from position, so a leonine member on a
+> line's first word is a sub-span and pairs with the last word. Every
+> leonine row of the panel was re-run: `sweep` exactly as `panel_sweep` calls
+> it, `schemas={'leonine rhyme'}`, n=200, seed 20260811, each slice's own
+> declaration (`caesura:searched`, `refrain:all_lines`), 40 lines per slice.
+> **The statistic is the total (`count`); the six counts beside it are
+> DESCRIPTIVE** (`Result.observed_bases`: the anchors of the observation's
+> TRUE instances, member A and member B, each split stressed / stand_in /
+> either). They are not a statistic and add no row: run with and without
+> them, the leonine and perfect-rhyme rows of the whole panel are the same
+> 64 rows with the same values. **The fix itself does change the family**:
+> fin had no leonine row (its observation refused, no confirmed witness)
+> and now has the four below, so the leonine rows go 12 -> 16.
+>
+> | slice | null | lines | seed | count | null max | p | used / refused | A stressed / stand_in / either | B stressed / stand_in / either |
+> |---|---|---:|---:|---:|---:|---:|---|---|---|
+> | eng | global_redeal | 40 | 20260811 | 3 | 4 | 0.1377 | 137 / 63 | 3 / 0 / 0 | 3 / 0 / 0 |
+> | eng | line_final_permutation | 40 | 20260811 | 3 | 3 | 0.0704 | 70 / 130 | 3 / 0 / 0 | 3 / 0 / 0 |
+> | eng | line_permutation | 40 | 20260811 | 3 | 3 | 1.0000 | 200 / 0 | 3 / 0 / 0 | 3 / 0 / 0 |
+> | eng | within_line_shuffle | 40 | 20260811 | 3 | 4 | 0.1925 | 160 / 40 | 3 / 0 / 0 | 3 / 0 / 0 |
+> | fin | global_redeal | 40 | 20260811 | 1 | 4 | 0.2388 | 200 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
+> | fin | line_final_permutation | 40 | 20260811 | 1 | 2 | 0.1542 | 200 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
+> | fin | line_permutation | 40 | 20260811 | 1 | 1 | 1.0000 | 200 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
+> | fin | within_line_shuffle | 40 | 20260811 | 1 | 1 | 0.6368 | 200 / 0 | 1 / 0 / 0 | 1 / 0 / 0 |
+>
+> Against the same run on the positional rule (the old `at_caesura`
+> restored in-process): **eng** keeps its observed count of 3, and its
+> null moves (global_redeal p 0.0833 -> 0.1377, used 131 -> 137;
+> line_final_permutation p 0.0649 -> 0.0704; within_line_shuffle p
+> 0.1795 -> 0.1925). The `keep="all"` instance count on the eng slice is
+> 198 -> 231. **fin had NO row** (no confirmed witness, so the observation
+> refused) and now has the four above, with one true instance
+> (`keep="all"` instances 2 -> 3). None of the eight clears. san (count 8)
+> and ltc (count 9) keep their observations; only san's null moves
+> (global_redeal null max 8 -> 9, p 0.0149 either way; within_line_shuffle
+> p 0.1642 -> 0.1741), and ltc's rows are identical. **The ltc row in
+> the table above (+9, 13.00x) and §B's `13 / 3` were ALREADY STALE before
+> this fix**: the positional rule run today gives ltc an observed count of 9
+> with a null max of 3 (p 0.005, the resolution) under global_redeal and
+> line_final_permutation. That row is marked stale here, 2026-12-11, and the
+> full panel (56,723 CPU-s) was not re-run.
+
 > **ONE OF THE ELEVEN IS STRUCK: `monai`, which is `forall stanza` in its own
 > right and whose eng-side sibling fell with it.** Ten stand. The count in this
 > heading is left at eleven and not re-typed to ten: re-running `monai` is what

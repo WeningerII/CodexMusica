@@ -207,7 +207,8 @@ def _source_lines(source):
 
 def _restore_edge(payload, RL):
     def span(v):
-        return RL.Span(tuple(v["idx"]), v["anchor_pos"], v["direction"], v["unit"], v["origin"], v["search_k"])
+        return RL.Span(tuple(v["idx"]), v["anchor_pos"], v["direction"], v["unit"], v["origin"], v["search_k"],
+                       anchor_basis=v.get("anchor_basis"))
     a = payload["alignment"]
     alignment = RL.Alignment(tuple(tuple(p) for p in a["pairs"]), tuple(a["unmatched_a"]), tuple(a["unmatched_b"]), a["kind"])
     reads = tuple((c, p, RL.Read(r["value"], r["informative"], r.get("note", "")))
@@ -1401,7 +1402,12 @@ class AnalysisSession:
                 "anchor_position": span.anchor_pos, "direction": span.direction,
                 "origin": span.origin, "search_k": span.search_k,
                 "source_ranges": ranges, "normalized_ranges": normalized,
-                "precision": "token"}
+                "precision": "token",
+                # What a leonine member's anchor stood on
+                # (`Span.anchor_basis`, 2026-12-11): stressed / stand_in /
+                # either. Only a half-line `last_stressed` member carries one.
+                **({"anchor_basis": span.anchor_basis}
+                   if getattr(span, "anchor_basis", None) is not None else {})}
 
     #: Candidate pairs one schema's domain may enumerate. Past it the domain
     #: is refused (`projection: none`), never sampled. Sized to the longest

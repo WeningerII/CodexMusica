@@ -1965,6 +1965,24 @@ class Span:
     # `PromotedFinalRule` makes one (`_spans_at`), and `_span_read` is the
     # one place its prominence is read.
     promoted: bool = False
+    # WHAT THE ANCHOR STOOD ON (owner ruling 2026-12-11: count every leonine
+    # match and label the kinds by the reading itself). Set by `_spans_at`
+    # from `_anchor_pos`'s own decision for a `last_stressed` anchor on a
+    # HALF-LINE locus (`half_line_a`/`half_line_b`: leonine rhyme's members),
+    # where the anchor is searched over a whole half and can fall back:
+    # "stressed" -- the half holds a stressed syllable and the anchor is the
+    # last one; "stand_in" -- it holds none, so the anchor fell back to the
+    # half's first syllable; "either" -- that fallback taken over an
+    # uncertain prominence, so the anchor is stressed under one reading and a
+    # stand-in under the other (its own count, not folded into either side).
+    # None on every other member (a token-level anchor, a whole half, a
+    # hand-built Span): the label is not claimed where it was not asked, so
+    # no other schema's output moves. OUT OF EQUALITY AND HASH
+    # (`compare=False`): the label is a function of the units, so
+    # de-duplication by index, `mirrored()`, and every memo keyed on a span
+    # are unchanged. It reads today's prominence: an English line-initial
+    # "I" is lexically stressed (AY1), so it is labelled "stressed".
+    anchor_basis: object = field(default=None, compare=False)
 
     def __len__(self):
         return len(self.idx)
@@ -1976,13 +1994,20 @@ class Span:
         return self.idx[-1]
 
 
-def _anchor_pos(rule, stream, ids):
+def _anchor_pos(rule, stream, ids, basis=None):
     """Where the anchor sits inside a candidate token's unit list.
 
     RAISES rather than guessing when the rule has no referent: som declares
     pitch accent, msa declares contested stress, fas declares quantitative
     metre, and for all three `last stressed syllable` names nothing.
+
+    `basis`, a list, receives what a `last_stressed` anchor stood on, as
+    decided here (`Span.anchor_basis`, 2026-12-11): "stressed", "stand_in"
+    (the declared no-stress fallback to the first syllable) or "either"
+    (that fallback over an uncertain prominence). Nothing is appended for
+    any other anchor rule, or when this raises.
     """
+    label = basis is not None and rule.anchor == "last_stressed"
     us = [stream.units[i] for i in ids]
     a = rule.anchor
     if a == "word_start":
@@ -2010,7 +2035,15 @@ def _anchor_pos(rule, stream, ids):
             if a == "penult_stressed":
                 indices = {k-1 if k else k for k in indices}
             if len(indices) == 1:
-                return next(iter(indices))
+                k = next(iter(indices))
+                if label:
+                    # A single index with a definite stress is that stress;
+                    # without one it is the fallback, stressed under some
+                    # reading only when its own prominence may be 1.
+                    basis.append("stressed" if definite else
+                                 "either" if 1 in _alts(us[k].syl.prominence)
+                                 else "stand_in")
+                return k
             raise NoReferent("pronunciation readings disagree on the anchor position")
         if all(u.syl.prominence is None for u in us):
             raise NoReferent(
@@ -2023,7 +2056,11 @@ def _anchor_pos(rule, stream, ids):
             raise NoReferent("no unstressed syllable in this token")
         for k in range(len(us) - 1, -1, -1):
             if us[k].syl.prominence == 1:
+                if label:
+                    basis.append("stressed")
                 return k - 1 if a == "penult_stressed" and k else k
+        if label:
+            basis.append("stand_in")        # the no-stress fallback
         return 0
     if a == "none":
         return 0
@@ -2215,7 +2252,9 @@ def _spans_at(rule, stream, ids, origin):
             yield Span(sel, 0, 1, "syllable", origin)
         return
 
-    ap = _anchor_pos(rule, stream, ids)          # may raise NoReferent
+    # `Span.anchor_basis` is asked only of a half-line member (leonine).
+    basis = [] if rule.locus in ("half_line_a", "half_line_b") else None
+    ap = _anchor_pos(rule, stream, ids, basis)   # may raise NoReferent
     if rule.direction > 0:
         if rule.magnitude == "to_word_end":
             sel = ids[ap:]
@@ -2238,7 +2277,8 @@ def _spans_at(rule, stream, ids, origin):
         if isinstance(rule.magnitude, int):
             sel = sel[:rule.magnitude]
     if sel:
-        sp = Span(sel, 0, rule.direction, "syllable", origin)
+        sp = Span(sel, 0, rule.direction, "syllable", origin,
+                  anchor_basis=basis[0] if basis else None)
         yield sp
         if (getattr(rule, "promote_final", False)
                 and _promotable_final(stream, ids, ap, rule)):

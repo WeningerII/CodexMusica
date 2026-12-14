@@ -577,6 +577,16 @@ class Result:
     #: was true, and nothing said what the shortfall was instead.  Doctrine
     #: 27 one layer in: a count kept apart, reported as zero.
     void_replicates: int = 0
+    #: WHAT THE OBSERVATION'S ANCHORS STOOD ON, DESCRIPTIVE ONLY (owner
+    #: ruling 2026-12-11: count every leonine match and label the kinds by
+    #: the reading). `{"A": {"stressed": n, "stand_in": n, "either": n},
+    #: "B": {...}}` over the observation's TRUE instances, read off
+    #: `Span.anchor_basis`, for a schema whose members are a half-line's
+    #: stressed word (`_anchor_labelled`). NOT A STATISTIC: no null is run
+    #: on it, no p is read from it, and it adds no row, so the family the
+    #: sweep corrects over is the rows it always was. `observed` stays the
+    #: statistic; this prints beside it. Empty for every other schema.
+    observed_bases: dict = field(default_factory=dict)
 
     @property
     def differing(self):
@@ -635,7 +645,38 @@ class Result:
                 f"    replicates differing from the observation "
                 f"{self.differing * 100:.1f}%{deg}   n={self.replicates} "
                 f"used={len(self.values)} refused={self.refused_replicates} "
-                f"void={self.void_replicates} seed={self.seed}")
+                f"void={self.void_replicates} seed={self.seed}"
+                + ("" if not self.observed_bases else
+                   "\n    descriptive, not a statistic -- anchors of the "
+                   "observed true instances: " + "; ".join(
+                       f"{side} " + ", ".join(
+                           f"{b} {self.observed_bases[side].get(b, 0)}"
+                           for b in ANCHOR_BASES)
+                       for side in ("A", "B"))))
+
+
+#: The labels `Span.anchor_basis` takes (`relations._anchor_pos`).
+ANCHOR_BASES = ("stressed", "stand_in", "either")
+
+
+def _anchor_labelled(schema):
+    """True when every member of `schema` is a half-line's stressed word
+    (a `half_line_a`/`half_line_b` locus at a `last_stressed` anchor):
+    leonine rhyme. Its `observed_bases` are counted (descriptive only)."""
+    return bool(schema.spans) and all(
+        r.locus in ("half_line_a", "half_line_b")
+        and r.anchor == "last_stressed" for r in schema.spans)
+
+
+def _anchor_bases(inst):
+    """-> {"A": {basis: n}, "B": {basis: n}} over `inst`, the TRUE
+    instances, read off each member's `Span.anchor_basis`."""
+    out = {"A": {b: 0 for b in ANCHOR_BASES}, "B": {b: 0 for b in ANCHOR_BASES}}
+    for i in inst:
+        for side, m in (("A", i.a), ("B", i.b)):
+            key = m.anchor_basis if m.anchor_basis in ANCHOR_BASES else str(m.anchor_basis)
+            out[side][key] = out[side].get(key, 0) + 1
+    return out
 
 
 def _stream_of(toks, phon, language, prepare=None, stanzas=None,
@@ -687,7 +728,7 @@ def _stream_of(toks, phon, language, prepare=None, stanzas=None,
     return st
 
 
-def _measure(st, schema, statistics, chans=None, keep="all"):
+def _measure(st, schema, statistics, chans=None, keep="all", bases=None):
     """Every statistic off ONE realise() pass over one prebuilt stream.
     -> (values, None) or (None, Refusal).
 
@@ -720,6 +761,10 @@ def _measure(st, schema, statistics, chans=None, keep="all"):
             'is not a measured absence of this relation.', kind='span')
     findings = (R.assemble(schema, out, st)
                 if any(s.needs_assemble for s in statistics) else [])
+    if bases is not None:
+        # DESCRIPTIVE (`Result.observed_bases`): read off the same TRUE
+        # instances the statistics count; changes none of them.
+        bases.update(_anchor_bases(inst))
     return [s.fn(inst, findings, st) for s in statistics], None
 
 
@@ -1505,6 +1550,7 @@ def sweep(lines, phon, language, schemas=None, n=25, seed=SEED, chans=None,
     # Replicates remain independent calls: only this unchanged observation is
     # shared. M-244's panel otherwise realised it once per null algorithm.
     observations = {}
+    observed_bases = {}
     burdens = {}
     results = []
     for nl_name, per_schema in sorted(plan.items()):
@@ -1515,7 +1561,13 @@ def sweep(lines, phon, language, schemas=None, n=25, seed=SEED, chans=None,
             stats = [STATISTICS[x] for x in snames]
             observation_key = (sname, tuple(snames))
             if observation_key not in observations:
-                observations[observation_key] = _measure(st0, sch, stats, chans, keep)
+                bases = {} if _anchor_labelled(sch) else None
+                observations[observation_key] = (
+                    _measure(st0, sch, stats, chans, keep)
+                    if bases is None else
+                    _measure(st0, sch, stats, chans, keep, bases=bases))
+                if bases:
+                    observed_bases[sname] = bases
             obs, refusal = observations[observation_key]
             if refusal is not None or obs is None:
                 continue
@@ -1535,7 +1587,8 @@ def sweep(lines, phon, language, schemas=None, n=25, seed=SEED, chans=None,
                     language=language, n_lines=len(toks), replicates=n,
                     seed=seed, observed=o, search_mean_k=burden["mean_k"],
                     search_max_k=burden["max_k"],
-                    scope=R.tradition_scope(sch, language)))
+                    scope=R.tradition_scope(sch, language),
+                    observed_bases=observed_bases.get(sname, {})))
             rows[sname] = (sch, stats, row)
         for k in range(n):
             rng = random.Random(seed + 1 + k)
