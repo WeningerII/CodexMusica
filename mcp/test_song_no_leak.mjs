@@ -170,9 +170,16 @@ test(`no song's output depends on the songs before it (run seed ${RUN_SEED})`, a
     const al = a.split('\n');
     const bl = b.split('\n');
     const at = al.findIndex((l, i) => l !== bl[i]);
+    // The window around the first differing character, so a long line (a
+    // report) shows what differs, not only how it starts.
+    const x = al[at] ?? '';
+    const y = bl[at] ?? '';
+    let c = 0;
+    while (c < x.length && x[c] === y[c]) c++;
+    const from = Math.max(0, c - 300);
     differ.push(
-      `${name} (song seed ${songs[name].seed}, run seed ${RUN_SEED}): first difference at line ${at + 1}\n` +
-        `  clean:   ${al[at]?.slice(0, 400)}\n  history: ${bl[at]?.slice(0, 400)}`
+      `${name} (song seed ${songs[name].seed}, run seed ${RUN_SEED}): first difference at line ${at + 1}, character ${c + 1}\n` +
+        `  clean:   …${x.slice(from, c + 300)}\n  history: …${y.slice(from, c + 300)}`
     );
   }
   for (const name of targets) {
