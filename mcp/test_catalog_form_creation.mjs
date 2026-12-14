@@ -515,7 +515,7 @@ test(
   }
 );
 
-test('a creation sweep refuses deferred forms and unselected alternatives without recording an accepted seed', async (t) => {
+test('a creation sweep refuses deferred forms and incompatible selections without recording an accepted seed', async (t) => {
   const host = await sessionHost(t);
   for (const [selection, expected] of [
     [{ catalog_form: 'acrostic' }, /deferred/i],
@@ -523,8 +523,10 @@ test('a creation sweep refuses deferred forms and unselected alternatives withou
     [{ catalog_form: 'pantoum', catalog_variant: 1 }, /unsupported-line-structure/i],
     [{ catalog_form: 'monostich' }, /native-line-limit|no-inspectable-native-pair/],
     [{ catalog_form: 'zeno' }, /native-free-word-reserve/i],
-    [{ catalog_form: 'strophic' }, /needs-input/],
-    [{ catalog_form: 'couplet' }, /variant|alternative/i],
+    [{ catalog_form: 'strophic', catalog_counts: [{ path: '1.1', count: 0 }] }, /Invalid count/],
+    [{ catalog_form: 'couplet', catalog_variant: 999 }, /Unknown variant/],
+    [{ catalog_form: 'petrarchan-sonnet' }, /unsupported-unit-feature/],
+    [{ catalog_form: 'ghazal' }, /unsupported-line-structure/],
   ]) {
     await host.begin();
     const op = await host.run('lyric_sweep', {

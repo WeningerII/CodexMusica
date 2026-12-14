@@ -327,7 +327,7 @@
           "group": "b"
         },
         {
-          "name": "a creation sweep refuses deferred forms and unselected alternatives without recording an accepted seed",
+          "name": "a creation sweep refuses deferred forms and incompatible selections without recording an accepted seed",
           "group": "d"
         },
         {

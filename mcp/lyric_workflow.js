@@ -591,10 +591,9 @@ export const sweepNeeds = (field) => {
   return `A new-song sweep uses the catalog setting or draws an omitted choice. To specify it, send ${ways.length < 2 ? ways[0] : `one of these: ${ways.join('; ')}`}.`;
 };
 // -> the refusal of a value and a draw for the same field, or null.
-export function statementConflict(fields, code) {
+export function statementConflict(fields, code = 'CREATION_STATEMENT') {
   if (!fields.length) return null;
-  const prefix = code ? `${code}: ` : 'CREATION_STATEMENT: ';
-  return `${prefix}${joined(fields)} ${fields.length === 1 ? 'has a value and is' : 'each have a value and are'} also named in \`draw\`; send one of the two${fields.length === 1 ? '' : ' for each'}. Nothing ran.`;
+  return `${code}: ${joined(fields)} ${fields.length === 1 ? 'has a value and is' : 'each have a value and are'} also named in \`draw\`; send one of the two${fields.length === 1 ? '' : ' for each'}. Nothing ran.`;
 }
 // ONE FORM MECHANISM (#902). A new song's form is a catalog form: named in
 // catalog_form, or chosen by the sweep when both form fields are left out
@@ -1255,7 +1254,11 @@ export function recordCreation(task, name, args, verdict, isError = false) {
   if (name === 'lyric_sweep') {
     if (isAutomaticForm(args) && verdict.catalog_selection)
       args = { ...automaticSweepArgs(args), ...verdict.catalog_selection };
-    else if (hasValue(args, 'catalog_form')) args = automaticSweepArgs(args);
+    else if (hasValue(args, 'catalog_form')) {
+      args = { ...automaticSweepArgs(args), ...verdict.catalog_selection };
+      if (Number.isInteger(verdict.catalog_fixed_lines))
+        args.draw = args.draw.filter((field) => field !== 'lines');
+    }
     const request = sweepRequest(args);
     if (verdict.sweep_outcome === 'planner refused every seed' && Number.isInteger(verdict.swept))
       w.refused_sweep = {
@@ -1470,9 +1473,7 @@ function carriedMove(carried) {
     : 'answer';
 }
 
-// `args` are the refused call's own, when there is one: a sweep refused for
-// what it leaves out or states twice is answered by that sweep again, with
-// the rows it left out or the fields it stated twice (data, never a value).
+// A legacy selector or contradictory statements require a corrected sweep.
 export function nextCreationCall(task, carried, name, args = null) {
   const w = workflowFor(task);
   if (!w) return null;
@@ -1483,12 +1484,10 @@ export function nextCreationCall(task, carried, name, args = null) {
     // same sweep without it, with whatever else that sweep must still fix.
     const legacy = args.form !== undefined;
     const rest = legacy ? withoutForm(args) : args;
-    const { missing, conflict } = statementsOf(automaticSweepArgs(rest));
+    const { conflict } = statementsOf(rest);
     const without = legacy ? { without: ['form'] } : {};
     if (conflict.length)
       return { tool: 'lyric_sweep', args: {}, missing: [], conflict, ...without };
-    if (missing.length && !(legacy && isAutomaticForm(rest)))
-      return { tool: 'lyric_sweep', args: {}, missing, conflict: [], ...without };
     if (legacy) return { tool: 'lyric_sweep', args: {}, missing: [], conflict: [], ...without };
   }
   if (!w.sweeps.length) return { tool: 'lyric_sweep', args: {} };
@@ -1584,18 +1583,8 @@ export function formatNextCall(next) {
       : null;
     if (next.conflict?.length)
       return `NEXT: lyric_sweep with ${without ? `${without}, and ` : ''}${joined(next.conflict)} as a value or in \`draw\`, not both; ${plan}.`;
-    if (without && !next.missing?.length) return `NEXT: lyric_sweep with ${without}; ${plan}.`;
-    const rows = next.missing?.length ? next.missing : STATEABLE;
-    const drawn = rows.filter((r) => r.draw).map((r) => r.field);
-    const names = rows.filter((r) => !r.draw).map((r) => r.field);
-    // The one row with no draw is the form: a catalog form by name, or none
-    // for the sweep to choose (#902).
-    const byName = 'as a catalog_form name, or neither form field for the sweep to choose';
-    const how = !drawn.length
-      ? byName
-      : `${rows.length > 1 ? 'each ' : ''}as a value or in \`draw\`` +
-        (names.length ? ` (${joined(names)} ${byName})` : '');
-    return `NEXT: lyric_sweep ${without ? `with ${without}, ` : ''}stating ${joined(rows.map((r) => r.field))}, ${how}; ${plan}.`;
+    if (without) return `NEXT: lyric_sweep with ${without}; ${plan}.`;
+    return `NEXT: lyric_sweep with the requested options. Name a form with catalog_form or omit both form fields. The sweep derives fixed choices and draws the rest; ${plan}.`;
   }
   if (tool === 'lyric_plan') {
     const quiet = new Set(['melody', ...(next.kept || [])]);
@@ -1829,10 +1818,15 @@ export function sessionOutcome(task, name, v, carried, args = {}) {
   if (carried?.uncertain_proposal)
     return { kind: 'unknown', by: 'writer', call: callOf('lyric_revise', { recover_only: true }) };
   if (base.call.tool === 'lyric_sweep') {
-    // The receipts add up what one window cannot: when the seeds refused in a
-    // row leave a further window more likely than not to find no plan,
-    // sweeping again is no longer the next call and the request is the
-    // person's to change.
+    // A seed-specific failure gives no reason to change a named form. Keep
+    // the request intact, including a small caller-selected window.
+    if (
+      name === 'lyric_sweep' &&
+      args.catalog_form &&
+      base.kind === 'next_call' &&
+      v.planner_refusals?.every((r) => r.scope === 'seed')
+    )
+      return takeOn(callOf('lyric_sweep', { ...args, ...base.call.args }));
     const refused = workflowFor(task)?.refused_sweep;
     return name === 'lyric_sweep' &&
       base.kind === 'next_call' &&

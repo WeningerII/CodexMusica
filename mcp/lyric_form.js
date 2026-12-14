@@ -107,10 +107,11 @@ function withinLimits(contract) {
   );
 }
 
-function variantSettings(forms, id, root, { index, counts: paths }) {
+function variantSettings(forms, id, root, { index, counts: paths }, named) {
   const projected = new Map();
   const kept = new Map();
   function project(selected) {
+    if (named) selected = { ...selected, ...named.counts };
     const key = JSON.stringify(selected);
     if (!projected.has(key)) {
       let contract = null;
@@ -118,15 +119,18 @@ function variantSettings(forms, id, root, { index, counts: paths }) {
         try {
           const realization = realizeForm(forms, id, { variant: index, counts: selected });
           const result = projectSongFormCreation(realization, selected);
+          if (named && result.status !== 'ready')
+            for (const reason of result.reasons) named.reasons.add(reason.code);
           if (
             result.status === 'ready' &&
             result.contract &&
-            !result.contract.sections.some((section) => section.textualFunction) &&
+            (named || !result.contract.sections.some((section) => section.textualFunction)) &&
             withinLimits(result.contract)
           )
             contract = result.contract;
         } catch (error) {
           if (!(error instanceof RangeError)) throw error;
+          named?.reasons.add(error.message);
         }
       }
       projected.set(key, contract);
@@ -318,19 +322,48 @@ export async function automaticFormCandidates({ lines, seed_from }) {
   const next = seededInts(seed_from ?? 0);
   // Each form gets one place in the draw, however many variants or settings
   // it has.
-  return shuffled(table, next).flatMap((variants) =>
-    shuffled(variants, next).flatMap((variant) => {
-      const fitted = lines == null || !variant.paths.length ? null : fitLength(variant, lines);
-      return shuffled(
-        [...variant.settings, ...(fitted?.contract ? [fitted.contract] : [])].filter((contract) => {
-          if (lines == null) return true;
-          const known = knownLines(contract);
-          return openLength(contract) ? known <= lines : known === lines;
-        }),
-        next
-      );
-    })
-  );
+  return shuffled(table, next).flatMap((variants) => shuffledSettings(variants, lines, next));
+}
+
+function shuffledSettings(variants, lines, next) {
+  return shuffled(variants, next).flatMap((variant) => {
+    const fitted = lines == null || !variant.paths.length ? null : fitLength(variant, lines);
+    return shuffled(
+      [...variant.settings, ...(fitted?.contract ? [fitted.contract] : [])].filter((contract) => {
+        if (lines == null) return true;
+        const known = knownLines(contract);
+        return openLength(contract) ? known <= lines : known === lines;
+      }),
+      next
+    );
+  });
+}
+
+// Only incomplete named sweeps come here. Pin supplied paths before searching,
+// including counts outside the automatic sample. Realization validates occurrence
+// overrides and every candidate still has to pass the native sweep.
+export async function namedFormCandidates(args, counts) {
+  const forms = await formCatalog();
+  const id = args.catalog_form;
+  const { patterns, variants } = describeForm(forms, id);
+  const named = { counts, reasons: new Set() };
+  const choices = variants
+    .filter(({ index }) => args.catalog_variant === undefined || index === args.catalog_variant)
+    .map(({ index, counts: paths }) => {
+      const pinned = paths.map((bound) => {
+        const value = counts[bound.path];
+        return value === undefined ? bound : { ...bound, min: value, max: value };
+      });
+      return variantSettings(forms, id, patterns[index], { index, counts: pinned }, named);
+    });
+  const candidates = shuffledSettings(choices, args.lines, seededInts(args.seed_from ?? 0));
+  if (!candidates.length) {
+    const why = choices.some((v) => v.settings.length)
+      ? `no sampled setting fits lines=${args.lines}`
+      : [...named.reasons].join(', ') || 'no setting within creation limits';
+    throw new RangeError(`catalog_form ${id}: ${why}`);
+  }
+  return candidates;
 }
 
 // For tests: each variant with count paths, in catalog order, with its

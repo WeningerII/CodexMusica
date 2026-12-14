@@ -551,10 +551,11 @@ test('the documents name exactly the wants and the length ways STATEABLE gives',
     .filter(Boolean);
   const oldOrder = tracked.filter((path) => /sweep\/screen\/plan/.test(read(path)));
   assert.deepEqual(oldOrder, [], 'texts that name sweep, screen, plan in that order');
-  // The reviewer's sweep names every drawable field.
+  // The reviewer names the form alone and checks the automatic choices.
   const steps = read('docs/connector-directory-submission.md').replace(/\s+/g, ' ');
   assert.ok(
-    steps.includes(`each of ${list(DRAWABLE.map(tick), 'and')} given a value`),
+    steps.includes(`Leave ${list(DRAWABLE.map(tick), 'and')} out.`) &&
+      steps.includes('`catalog_form: "nonet"`'),
     'connector-directory-submission.md'
   );
 });
@@ -1163,6 +1164,86 @@ async function executableSetting() {
   }
   assert.fail('no fixed-length setting of the automatic draw plans seed 3');
 }
+test('every catalog name resolves to its own executable settings or a concrete projection refusal', async () => {
+  const automatic = new Set((await automaticFormCandidates({})).map((c) => c.id));
+  const ready = new Set();
+  for (const catalog_form of CATALOG_IDS) {
+    const args = { catalog_form, seed_from: 0 };
+    try {
+      const { contract, candidates } = await _argvInternals.creationSetting(args, true);
+      const settings = candidates ?? [contract];
+      assert.ok(settings.length, catalog_form);
+      for (const c of settings) assert.equal(c.id, catalog_form);
+      ready.add(catalog_form);
+      automatic.delete(catalog_form);
+    } catch (error) {
+      assert.ok(error.message.includes('catalog_form ' + catalog_form + ':'), error.message);
+      assert.doesNotMatch(error.message, /needs-input/);
+    }
+  }
+  assert.deepEqual([...automatic], []);
+  // All 193 automatic names plus 13 settings available only by name.
+  assert.equal(ready.size, 206);
+  for (const id of ['haiku', 'tanka', 'pantoum', 'simple-verse-chorus', 'strophic', 'couplet'])
+    assert.ok(ready.has(id), id);
+  for (const id of ['petrarchan-sonnet', 'ghazal']) assert.ok(!ready.has(id), id);
+});
+
+test('partial named counts stay pinned while the seed orders compatible completions', async () => {
+  const choices = async (seed_from) => {
+    const { candidates } = await _argvInternals.creationSetting(
+      {
+        catalog_form: 'blues-ballad',
+        catalog_variant: 0,
+        catalog_counts: [{ path: '1.1', count: 7 }],
+        seed_from,
+      },
+      true
+    );
+    assert.ok(candidates.length > 1);
+    for (const c of candidates) {
+      assert.equal(c.variant, 0);
+      assert.equal(c.counts['1.1'], 7);
+    }
+    return candidates.map((c) => c.counts['1.1.1']);
+  };
+  const first = await choices(0);
+  assert.deepEqual(await choices(0), first);
+  assert.notDeepEqual(await choices(1), first);
+  assert.deepEqual(nextCreationCall(fresh(), null, 'lyric_sweep', {}), {
+    tool: 'lyric_sweep',
+    args: {},
+  });
+});
+
+test('a named draw preserves variants and repeat counts through the SDK plan', async () => {
+  const server = buildServer({ task: { domain: 'lyrics' } });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  const c = await connectConnector({ task: 'lyrics', transport: b });
+  try {
+    for (const catalog_form of ['haiku', 'tanka', 'pantoum', 'simple-verse-chorus']) {
+      const result = await c.call('lyric_sweep', { catalog_form, seed_from: 0, count: 12 });
+      const sweep = verdictOf(result);
+      assert.equal(sweep.exit_code, 0, sweep.report);
+      assert.equal(sweep.catalog_selection.catalog_form, catalog_form);
+      assert.deepEqual(
+        c.snapshot().task.workflow.sweeps.at(-1).args.catalog_counts,
+        sweep.catalog_selection.catalog_counts
+      );
+      const plan = verdictOf(await c.call('lyric_plan', sweep.outcome.call.args));
+      assert.equal(plan.exit_code, 0, plan.report);
+      assert.deepEqual(
+        catalogSelection(plan.request ?? plan.plan.request),
+        sweep.catalog_selection
+      );
+    }
+  } finally {
+    await c.close();
+    await server.close();
+  }
+});
+
 const nonet = { seed_from: 0, count: 12, catalog_form: 'nonet' };
 const completeArgs = stated({ seed_from: 3, count: 1 });
 
@@ -1362,7 +1443,24 @@ for (const [surfaceName, build] of [
         ).structuredContent;
       };
       const open = await send('begin_lyrics', {});
-      const swept = await send('lyric_sweep', { session_id: open.session_id, ...nonet });
+      let session_id = open.session_id;
+      let request = nonet;
+      if (surfaceName === '/mcp/chatgpt') {
+        // The first five one-seed windows really are refused. Their calls
+        // must preserve the named form and window, even after the fifth.
+        request = { ...nonet, count: 1 };
+        for (let from = 0; from < 5; from++) {
+          const failed = await send('lyric_sweep', { session_id, ...request });
+          session_id = failed.session_id;
+          const refusal = verdictOf(failed.tool_result);
+          assert.equal(refusal.exit_code, 2, refusal.report);
+          assert.equal(refusal.outcome.kind, 'next_call');
+          assert.equal(refusal.outcome.call.tool, 'lyric_sweep');
+          request = refusal.outcome.call.args;
+          assert.deepEqual(request, { ...nonet, seed_from: from + 1, count: 1 });
+        }
+      }
+      const swept = await send('lyric_sweep', { session_id, ...request });
       const sweep = verdictOf(swept.tool_result);
       assert.equal(sweep.outcome.kind, 'next_call', sweep.report);
       assert.equal(sweep.outcome.call.tool, 'lyric_plan');
@@ -1387,6 +1485,7 @@ for (const [surfaceName, build] of [
       assert.equal(short.statements.rows.find((x) => x.field === 'lines').value, 9);
       assert.equal(short.statements.rows.find((x) => x.field === 'form').value, 'nonet');
       const kept = sessions.record(planned.session_id, 'lyrics').session.native.task;
+      assert.deepEqual(kept.workflow.sweeps.at(-1).args.draw, ['melody']);
       assert.equal(kept.workflow.plan.sha256, short.plan_sha256, 'the plan is recorded');
     }
   );

@@ -185,16 +185,7 @@ export function receiptOutcome(receipt, session, domain, args = null) {
       brief ? 'lyric_grade' : receipt.tool,
       args
     );
-    // A sweep refused for what it leaves out: what the song is to be is the
-    // person's to say, so the sweep waits on their answer. The rows it left
-    // out travel as data. A value stated twice is the writer's to settle.
-    if (next?.missing?.length)
-      return {
-        kind: 'decision',
-        by: 'person',
-        call: { tool: next.tool, args: next.args },
-        missing: next.missing.map(({ thing, field, draw }) => ({ thing, field, draw })),
-      };
+    // Only contradictory statements require the writer to correct a sweep.
     if (next?.conflict?.length)
       return {
         kind: 'decision',

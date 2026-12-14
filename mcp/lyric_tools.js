@@ -3,6 +3,7 @@ import { projectSongFormCreation } from '../src/song-form-creation.mjs';
 import { formMandate, printedPhraseSetting } from '../src/song-form-mandate.mjs';
 import {
   automaticFormCandidates,
+  namedFormCandidates,
   catalogReadingFlag,
   prepareFormReview,
   reviewRecoveredForm,
@@ -1926,18 +1927,20 @@ async function pastedFormMandate(a, lines) {
   return catalogCheck;
 }
 
-async function creationFormArgs(a) {
+async function creationSetting(a, sweep = false) {
   if (a.catalog_form !== undefined && a.form !== undefined)
     throw refuse('Select catalog_form or form; they specify alternate song structures.');
   try {
     const selection = await prepareFormReview(a);
-    if (!selection) return [];
+    if (!selection) return {};
+    if (sweep && selection.plan.status === 'needs-input')
+      return { candidates: await namedFormCandidates(a, selection.options.counts) };
     const result = projectSongFormCreation(selection.plan, selection.options.counts);
     if (result.status !== 'ready')
       throw refuse(
         `catalog_form ${result.id}: ${result.status}; ${JSON.stringify({ needs: result.needs, reasons: result.reasons })}`
       );
-    return [`--catalog-contract=${JSON.stringify(result.contract)}`];
+    return { contract: result.contract };
   } catch (error) {
     if (error instanceof RangeError || error instanceof TypeError) throw refuse(error.message);
     throw error;
@@ -1949,7 +1952,10 @@ async function creationFormArgs(a) {
 // builds its argv here, so none falls back to the native default form when
 // the run's form is a catalog one (#902).
 export async function seededPlanArgs(a) {
-  return [...planArgs(a), ...(await creationFormArgs(a))];
+  const { contract } = await creationSetting(a);
+  const args = planArgs(a);
+  if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
+  return args;
 }
 
 function planArgs(a) {
@@ -2175,15 +2181,13 @@ const drawField = (role) =>
     .optional()
     .describe(
       `Fields the planner draws, named here instead of given a value: ${joinedNames([...DRAWABLE])}. ` +
-        `With an explicit form, a new-song session's lyric_sweep states each of ${joinedNames(STATEABLE.map((r) => r.field))}: a value, ` +
+        `The sweep uses the form's fixed choices and draws the rest unless you specify a value, ` +
         `a \`want\` (${STATEABLE.filter((r) => r.wants.length)
           .map(
             (r) =>
               `${r.wants.map((k) => (k.endsWith('.*') ? `${k.slice(0, -1)}F` : k)).join(' or ')} for ${r.field}`
           )
-          .join(
-            ', '
-          )}), or its name here (${joinedNames(STATEABLE.filter((r) => !r.draw).map((r) => r.field))} takes a value). A value and its name here together refuse. ` +
+          .join(', ')}), or its name here. A value and its name here together refuse. ` +
         role +
         ` Not stateable yet: ${joinedNames(NOT_STATEABLE_YET.map((r) => r.thing))}.`
     );
@@ -2538,7 +2542,13 @@ export function answerFromRows(rows, pending) {
 // THE VERDICT'S EXTRACTORS, exported for mcp/test.mjs to drive on synthetic
 // reports (M-186): a live check proves one draft; the unit cases prove the
 // regexes against every spelling the harness prints.
-export const _argvInternals = { globalsFor, planArgs, checkLines, PLAN_ONLY_FIELDS };
+export const _argvInternals = {
+  globalsFor,
+  creationSetting,
+  planArgs,
+  checkLines,
+  PLAN_ONLY_FIELDS,
+};
 
 export const _verdictInternals = {
   sweepVerdict,
@@ -3066,8 +3076,12 @@ for (const name of ['lyric_sweep', 'lyric_plan', 'lyric_grade', 'lyric_revise'])
     catalog_form: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_form.describe(
       'Song Forms catalog ID. For a new song, select a supported named section sequence instead of form. The planner keeps its role order and declared lengths. Other writing constraints must be supported by the operation. For an edit this selects the catalog pattern of the supplied draft.'
     ),
-    catalog_variant: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_variant,
-    catalog_counts: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_counts,
+    catalog_variant: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_variant.describe(
+      'Zero-based alternative. The sweep selects a compatible alternative when omitted. Carry its selection forward.'
+    ),
+    catalog_counts: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_counts.describe(
+      'Repeat counts by template path or parent occurrence. The sweep draws omitted counts. Carry the selected counts forward.'
+    ),
   });
 }
 // The website chat's full revise shape. Stored run declarations are parsed with
@@ -4604,7 +4618,7 @@ export function registerLyricTools(server, tool) {
         'already passed, and an argmax over a swept parameter is biased toward whichever end has more freedom. Plan ' +
         `any seed in \`accepted_shown\` with the same ${joinedNames(SWEEP_COORDINATES)}; ` +
         "a creation session requires them and this `want` list as lyric_plan's `wants`. " +
-        'Name a form with catalog_form, or omit catalog_form and form to select an executable setting from the catalog automatically. Unspecified dimensions are drawn on that path. ' +
+        'Name a form with catalog_form, or omit catalog_form and form to select an executable setting from the catalog automatically. In either case the sweep keeps supplied options, derives fixed choices and draws compatible omissions, including variants and repeat counts. ' +
         'A new-song session refuses `form` (CREATION_FORM); it remains for raw, low-level callers and songs planned before. FOUR COUNTS, NEVER ' +
         'SUMMED: swept, planned, planner_refused and accepted_count (accepted_shown lists the accepted seeds) — ' +
         'planner_refused is the planner turning a request down (an unbuildable roster, an unattainable length) and ' +
@@ -4638,33 +4652,42 @@ export function registerLyricTools(server, tool) {
       // by construction rather than by validation.
       const args = ['plan', `--sweep=${from}-${from + n}`];
       if (wants.length) args.push(`--want=${wants.join(';')}`);
-      if (!automatic) {
-        if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
-        args.push(...(await creationFormArgs(a)));
-      }
+      const { contract, candidates: named } = automatic ? {} : await creationSetting(a, true);
+      if (a.form) args.push(`--form=${a.form}`);
+      if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
       if (a.lines != null) args.push(`--lines=${a.lines}`);
       if (a.functions) args.push(`--functions=${a.functions}`);
       if (a.relation) args.push(`--relation=${a.relation}`);
       if (a.melody !== undefined) args.push(`--melody=${a.melody}`);
       // Raw engine: a value and a draw for one field refuse; nothing is
-      // required (a session's gate requires every statement).
+      // required when the form and seed can supply it.
       const conflict = statementConflict(statementsOf(a).conflict, 'STATEMENT_CONFLICT');
       if (conflict) throw refuse(conflict);
-      const r = automatic
-        ? await withTempDir(async (dir) => {
-            const candidates = await automaticFormCandidates(a);
-            if (!candidates.length)
-              throw refuse('No setting in the automatic catalog draw fits the supplied length.');
-            const file = path.join(dir, 'form-candidates.json');
-            await writeFile(file, JSON.stringify(candidates), 'utf8');
-            return runVerb([...args, `--catalog-candidates=${file}`]);
-          })
-        : await runVerb(args);
+      const r =
+        automatic || named
+          ? await withTempDir(async (dir) => {
+              const candidates = named ?? (await automaticFormCandidates(a));
+              if (!candidates.length)
+                throw refuse('No setting in the automatic catalog draw fits the supplied length.');
+              const file = path.join(dir, 'form-candidates.json');
+              await writeFile(file, JSON.stringify(candidates), 'utf8');
+              return runVerb([...args, `--catalog-candidates=${file}`]);
+            })
+          : await runVerb(args);
       const v = verdictOf(r);
       const selected = r.lyric_result?.sweep?.catalog_selection;
-      if (automatic && selected && v.exit_code === 0) {
+      if ((automatic || named) && selected && v.exit_code === 0) {
         v.catalog_selection = catalogSelection({ song_form: selected });
         Object.assign(a, v.catalog_selection);
+      }
+      if (!automatic && v.exit_code === 0) {
+        const setting =
+          contract ??
+          named?.find(
+            (c) => c.variant === selected?.variant && isDeepStrictEqual(c.counts, selected.counts)
+          );
+        if (setting?.sections.every((section) => Number.isInteger(section.lines)))
+          v.catalog_fixed_lines = setting.sections.reduce((sum, section) => sum + section.lines, 0);
       }
       // The harness's NEXT line carries every flag the sweep planned under;
       // publishedReport keeps only its seed, so the line is rebuilt here from
@@ -5078,7 +5101,7 @@ export function lyricInstructions({ kitchen = false } = {}) {
       ? "the service's writer answering every question, so ONE call returns the stop condition. "
       : 'the loop asking one question per suspended call (`answer`, or `answers` for a batch or group) until it stops. ') +
     'For a new song with no named form, omit the form fields. The sweep selects a compatible catalog setting and draws omitted dimensions. Carry forward the recorded selection. Preserve all explicit user choices. ' +
-    'A named form is a catalog_form. A new-song session refuses `form` on lyric_sweep (CREATION_FORM); it remains for raw, low-level callers and songs planned before. ' +
+    'Name a form with catalog_form alone. Keep supplied options and let the sweep choose compatible variants, counts and other omitted choices without asking. A new-song session refuses `form` on lyric_sweep (CREATION_FORM); it remains for raw, low-level callers and songs planned before. ' +
     "The sweep's NEXT line, a grade verdict's `next` and each CREATION_* refusal name the next call; a create " +
     'session refuses any other (CREATION_*). The first text block of a lyric_grade result, and of a lyric_revise ' +
     'result at a stop condition, is the deliverable: the song under its bracket headers ([NAME — N lines — B bars ' +

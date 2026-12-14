@@ -1270,7 +1270,7 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   assert.deepEqual(shapes, { receipt: 34, bare: 25 });
 });
 
-test('every coded refusal in the source has a row, and the gate has 19 texts', () => {
+test('every coded refusal in the source has a row, and the gate has 18 texts', () => {
   const rowsFor = (code) => ROWS.filter((r) => r.code === code).length;
   const sessions = source('./workflow_sessions.js');
   const sites = {};
@@ -1304,7 +1304,7 @@ test('every coded refusal in the source has a row, and the gate has 19 texts', (
   const gate = literals('./lyric_workflow.js');
   // #11 removes the missing-coordinate refusal. Both named and automatic
   // value/draw conflicts still run through the shared statementConflict.
-  assert.equal(gate.length, 19, gate.join('\n'));
+  assert.equal(gate.length, 18, gate.join('\n'));
   assert.equal(rowsFor('CREATION_STATEMENT'), 2);
   const client = literals('./client.js');
   assert.equal(client.length, 2, client.join('\n'));
