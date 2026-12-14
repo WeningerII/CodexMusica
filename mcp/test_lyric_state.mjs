@@ -152,7 +152,10 @@ try {
   });
   assert.equal(unknownResume.isError, true);
   assert.match(message(unknownResume), /may have completed.*cannot safely resume/);
-  assert.match(message(unknownResume), /Do not replay.*recover_only: true.*original checkpoint/);
+  assert.match(
+    message(unknownResume),
+    /final_draft contains every accepted edit.*replay_draft preserves the original input.*additional cost/
+  );
   const exported = await a.callTool({
     name: 'lyric_revise',
     arguments: { recover_only: true, checkpoint: uncertainCheckpoint },
@@ -675,7 +678,7 @@ try {
       assert.equal(decodeState(uncertain.checkpoint).uncertain_proposal, true);
       assert.match(
         uncertain.meaning,
-        /Do not replay.*recover_only: true.*session_id.*original checkpoint.*new_run: true/
+        /Automatic continuation is stopped.*final_draft preserves accepted edits.*additional provider charge/
       );
       assert.equal(calls, 1);
       const uncertainResume = await a.callTool({

@@ -400,11 +400,6 @@ export const probeReaderSchemeOfWorker = () =>
   probeReaderScheme({ python: PYTHON, harnessDir: HARNESS_DIR, env: harnessEnv() });
 export const _workerInternals = bridge.internals;
 
-const JOURNAL_LIMIT =
-  'This run cannot resume. Keep the accepted draft and journal. Do not restart automatically. Only if the person chooses independent work, call lyric_revise with new_run: true, the accepted draft and the same song requirements. An identical restart can reach the same limit.';
-const UNCERTAIN_REQUEST =
-  'The last provider request may have completed and incurred a charge. It cannot safely resume. Do not replay it. To export accepted edits, call lyric_revise with recover_only: true and only the latest session_id (caller-managed: the original checkpoint instead). Independent work from final_draft requires new_run: true and may incur another charge.';
-
 const EXIT_MEANING = {
   0: 'answered — no flag stands',
   // 1 is Python's own uncaught exception: the harness DIED, it did not
@@ -3522,7 +3517,9 @@ export function registerLyricTools(server, tool) {
               const ledgerMark = !runRec && a.run_id && !a.new_run ? RUNS.mark(a.run_id) : null;
               const runId = runRec?.run_id ?? (ledgerMark ? a.run_id : newRunId());
               if (runRec?.status === 'journal_capacity')
-                throw refuse(`JOURNAL_CAPACITY: ${JOURNAL_LIMIT}`);
+                throw refuse(
+                  'JOURNAL_CAPACITY: this run reached its journal capacity. Keep its returned state/checkpoint and final_draft. This run cannot resume; an identical restart may hit the same limit. Reduce the requested scope explicitly before independent new_run work.'
+                );
               if (a.run_id && !a.new_run && !runRec && a.state == null && a.checkpoint == null) {
                 // The record is gone (a restart, the TTL) and nothing to carry
                 // was sent. Where the LEDGER knows the run, its refusals come
@@ -3601,7 +3598,9 @@ export function registerLyricTools(server, tool) {
                   const decoded = decodeState(a[field]);
                   assertContinuationCapacity(decoded);
                   if (decoded.new_run_required || decoded.status === 'journal_capacity')
-                    throw refuse(`JOURNAL_CAPACITY: ${JOURNAL_LIMIT}`);
+                    throw refuse(
+                      'JOURNAL_CAPACITY: this journal is a recovery artifact and cannot resume. Keep it and its final_draft or accepted_lines. An identical restart may hit the same limit; reduce the requested scope explicitly before independent new_run work.'
+                    );
                   if (field === 'state') {
                     // The seal is checked first, over the state exactly as it
                     // was returned (LOOP_REDESIGN.md §2.0.1).
@@ -3666,7 +3665,10 @@ export function registerLyricTools(server, tool) {
                   throw refuse(
                     '`checkpoint` lacks its version, original input, accepted lines or completed answer journal'
                   );
-                if (checkpoint.uncertain_proposal) throw refuse(UNCERTAIN_REQUEST);
+                if (checkpoint.uncertain_proposal)
+                  throw refuse(
+                    'The last provider request may have completed, but its answer was not recorded. This checkpoint cannot safely resume that request. The returned final_draft contains every accepted edit and replay_draft preserves the original input. To start independent work from those accepted lines, use new_run with that draft and omit checkpoint/state; another provider request may incur additional cost.'
+                  );
                 checkLines(checkpoint.input_draft);
                 checkLines(checkpoint.accepted_lines);
                 if (checkpoint.connector_declarations) {
@@ -4181,7 +4183,7 @@ export function registerLyricTools(server, tool) {
                     (oversizedProposal
                       ? 'The provider returned a proposal outside the declared response capacity; that proposal was not accepted and its call may have incurred a charge. '
                       : 'The journal reached its declared capacity; no further writer request was started. ') +
-                    `All accepted lyrics and the recorded proposal history are preserved below. ${JOURNAL_LIMIT}`,
+                    'All accepted lyrics and the recorded proposal history are preserved below. Keep this recovery artifact and final_draft. This run cannot resume; an identical restart may hit the same limit. Reduce the requested scope explicitly before independent new_run work.',
                 };
                 if (currentCheckpoint)
                   if (writer === 'interview') result.state = encodeInterview(currentCheckpoint);
@@ -4578,9 +4580,9 @@ export function registerLyricTools(server, tool) {
                   other.run_revision = saved.revision;
                   if (other.no_progress_calls)
                     other.meaning += noProgressNote(other.no_progress_calls, currentCheckpoint);
-                  if (uncertainProposal) other.meaning += ` ${UNCERTAIN_REQUEST}`;
-                  else
-                    other.meaning += ` Resume explicitly with run_id or ${writer === 'interview' ? 'state' : 'checkpoint'} under the same declarations; completed proposals are in that journal.`;
+                  other.meaning += uncertainProposal
+                    ? ' The provider request may have completed but no answer was recorded. Automatic continuation is stopped. final_draft preserves accepted edits; replay_draft and checkpoint preserve the evidence. Existing new_run can start independent work from final_draft, with a possible additional provider charge.'
+                    : ` Resume explicitly with run_id or ${writer === 'interview' ? 'state' : 'checkpoint'} under the same declarations; completed proposals are in that journal.`;
                 }
               }
               return other;
