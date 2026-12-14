@@ -401,9 +401,9 @@ export const probeReaderSchemeOfWorker = () =>
 export const _workerInternals = bridge.internals;
 
 const JOURNAL_LIMIT =
-  'This run cannot resume. Keep the accepted draft and journal. An identical restart may hit the same limit. Only if the person chooses independent work, call lyric_revise with new_run: true, the accepted draft and a smaller revision budget. If rounds were unlimited, max_rounds: 1 caps them at one. Keep all song requirements.';
+  'This run cannot resume. Keep the accepted draft and journal. Do not restart automatically. Only if the person chooses independent work, call lyric_revise with new_run: true, the accepted draft and the same song requirements. An identical restart can reach the same limit.';
 const UNCERTAIN_REQUEST =
-  'The last provider request may have completed and incurred a charge. It cannot safely resume. Do not replay it. To export accepted edits, call lyric_revise with only recover_only: true and the original checkpoint.';
+  'The last provider request may have completed and incurred a charge. It cannot safely resume. Do not replay it. To export accepted edits, call lyric_revise with recover_only: true and only the latest session_id (caller-managed: the original checkpoint instead). Independent work from final_draft requires new_run: true and may incur another charge.';
 
 const EXIT_MEANING = {
   0: 'answered — no flag stands',
@@ -411,7 +411,7 @@ const EXIT_MEANING = {
   // answer, and a death read as a verdict is the worst reading a caller can
   // make of it (M-186; M-188 turned the one known cause, a missing staged
   // resource, into a refusal at 2 — anything still reaching 1 is a crash).
-  1: 'CRASHED — the harness died before reaching a verdict. Do not retry. Tell the person the service failed and the outcome is unknown.',
+  1: 'CRASHED — not an answer; the harness died before reaching a verdict, stderr follows',
   2: 'REFUSED — turned down without a verdict; `refusal` and the report name why',
   // A banned rhyme pair needs no words of its own here: on every writing path
   // the two ban codes are raised as FLAGS (`WRITING_BAN_CODES` in
@@ -1315,6 +1315,9 @@ function verdictOf(r) {
     ...verificationEvidenceOf(r),
     ...resumeEvidenceOf(r),
   };
+  // A saved revision has its own explicit resume or export instructions.
+  if (r.code === 1 && !Array.isArray(r.checkpoint?.accepted_lines))
+    v.meaning += ' Do not retry. Tell the person the service failed and the outcome is unknown.';
   if (r.code === 1 && r.stderr) {
     v.stderr = String(r.stderr).slice(-8000);
     v.stderr_truncated = String(r.stderr).length > 8000;
@@ -3127,7 +3130,7 @@ function reviseDescription({ kitchen = false } = {}) {
     'stop is not finished; its note names the next call. ' +
     'Budget fields (max_rounds, attempts, backtrack) are declared once per run; a ' +
     `moved declaration is refused. Every sung line, in the draft and in each answer, is at most ${MAX_LINE_CHARS} characters. ` +
-    `A journal_capacity stop preserves the exact journal and accepted draft. ${JOURNAL_LIMIT} `;
+    'A journal_capacity stop preserves the exact journal and accepted draft and cannot resume. ';
   const interview =
     "YOU WRITE EVERY LINE. A suspended call returns [AWAITING PROPOSAL] and the writer's brief for ONE " +
     'question as its first text block — which lines and what they must answer — and no song. Answer by calling lyric_revise again with only `answer` (exactly one ' +
@@ -4574,7 +4577,7 @@ export function registerLyricTools(server, tool) {
                   if (other.no_progress_calls)
                     other.meaning += noProgressNote(other.no_progress_calls, currentCheckpoint);
                   if (uncertainProposal) other.meaning += ` ${UNCERTAIN_REQUEST}`;
-                  else if (r.code !== 1)
+                  else
                     other.meaning += ` Resume explicitly with run_id or ${writer === 'interview' ? 'state' : 'checkpoint'} under the same declarations; completed proposals are in that journal.`;
                 }
               }

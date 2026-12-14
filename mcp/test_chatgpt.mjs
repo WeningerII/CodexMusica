@@ -1349,6 +1349,8 @@ test('recipe calls still answer when the session store refuses, and say they wer
   assert.equal(edited.structuredContent.session_id, undefined);
   assert.equal(JSON.parse(edited.content[0].text).recipe, editRecipe({ workspace, edits }).recipe);
   assert.match(JSON.parse(edited.content.at(-1).text).note, /^NOT SAVED: .*disk unavailable/);
+  assert.doesNotMatch(edited.structuredContent.note, /Do not resubmit|Tell the person/);
+  assert.match(edited.structuredContent.note, /Retry this call later/);
   // The caller-managed surface hands back the workspace so work can go on.
   const fresh = await call(shared, 'start_recipe', { traditions });
   assert.equal(fresh.structuredContent.status, 'unsaved');

@@ -672,7 +672,11 @@ try {
       );
       assert.equal(uncertain.status, 'uncertain_proposal');
       assert.equal(uncertain.proposer_usage_unknown, true);
-      assert.match(uncertain.meaning, /Do not replay.*recover_only: true.*original checkpoint/);
+      assert.equal(decodeState(uncertain.checkpoint).uncertain_proposal, true);
+      assert.match(
+        uncertain.meaning,
+        /Do not replay.*recover_only: true.*session_id.*original checkpoint.*new_run: true/
+      );
       assert.equal(calls, 1);
       const uncertainResume = await a.callTool({
         name: 'lyric_revise',

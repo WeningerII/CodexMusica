@@ -482,6 +482,12 @@ test('a clean grade or check is never finished; a verdict-less result has no out
   assert.equal(withOutcome('lyric_revise', refused), refused);
   const recipe = { content: [{ type: 'text', text: JSON.stringify({ exit_code: 0 }) }] };
   assert.equal(withOutcome('render_recipe', recipe), recipe);
+
+  // A crash with a saved revision leaves its checkpoint instructions in charge.
+  const crash = { code: 1, stdout: '', stderr: 'fixture' };
+  const saved = _verdictInternals.verdictOf({ ...crash, checkpoint: { accepted_lines: [] } });
+  assert.equal(saved.meaning, _verdictInternals.EXIT_MEANING[1]);
+  assert.match(_verdictInternals.verdictOf(crash).meaning, /Do not retry.*Tell the person/);
 });
 
 // Real calls through the raw engine: the field is on what comes back.
@@ -1303,7 +1309,7 @@ test('a running operation is read again and never sent again; a dropped connecti
   const described = (await client.listTools()).tools.find((x) => x.name === 'get_operation');
   assert.ok(
     described.description.includes(
-      'On a service rate limit (429, default 60 messages/minute per IP), wait Retry-After before retrying the rejected request unchanged. After a 502 or dropped connection, read a known operation_id here. For a lost submission receipt, repeat only the same tool with the same session_id and arguments to retrieve the same operation. Without a session_id, report the unknown write outcome instead of replaying it.'
+      'On a service rate limit (429, default 60 messages/minute per IP), wait Retry-After before retrying the rejected request unchanged. When the host fails a call in transport (a 502 answer, a dropped connection), nothing says whether it was queued: send the same call again with the same session_id and arguments. A call that was queued is answered with that same operation and is never run twice.'
     ),
     described.description
   );

@@ -10007,14 +10007,18 @@ def _journal_bytes(value):
                           separators=(",", ":")).encode("utf-8"))
 
 
+_JOURNAL_STOP_GUIDANCE = (
+    "Keep the accepted draft and journal. This run cannot resume. "
+    "Do not restart automatically. Only if the person chooses independent "
+    "work, start from the accepted draft with the same song requirements. "
+    "An identical restart can reach the same limit.")
+
+
 class _JournalCapacity(Exception):
     """A known capacity stop, before another answer can become unrecordable."""
     def __init__(self, state, lines, path=None, code="JOURNAL_CAPACITY"):
         import copy
-        super().__init__(code + ": keep this exact accepted artifact and journal; "
-                         "this run cannot resume. An identical restart can reach "
-                         "the same limit; reduce the requested scope explicitly "
-                         "before starting independent work")
+        super().__init__(code + ": " + _JOURNAL_STOP_GUIDANCE)
         self.state = copy.deepcopy(state)
         self.lines = list(lines or state.get("accepted_lines") or ())
         self.path, self.code = path, code
@@ -10098,9 +10102,7 @@ def _journal_stop(error, machine=None, plan=None):
                  "draft; your requirements carry over.]")
     else:
         text += ("\n\n[STOPPED — " + error.code + " — accepted draft preserved; "
-                 "not certified. Keep the journal. This run cannot resume; an "
-                 "identical restart can reach the same limit. Reduce the requested "
-                 "scope explicitly before starting independent work.]")
+                 "not certified. " + _JOURNAL_STOP_GUIDANCE + "]")
     _lyric_result(**_lexicon_kw(), status="journal_capacity", exit=3, stop_reason=error.code,
                   code=error.code, input_draft=st.get("input_draft", error.lines),
                   accepted_lines=error.lines, final_draft=error.lines,
