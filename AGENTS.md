@@ -100,6 +100,10 @@ pipeline plans and grades songs whose every line you write; no connector call re
   A new song: `begin_lyrics` → `lyric_sweep` → `lyric_plan` → `lyric_screen` → write the draft →
   `lyric_grade` → `lyric_revise` (answer each question it asks until it stops). A sweep without
   a form declaration chooses a compatible catalog setting and draws omitted dimensions.
+  With `session_id`, omit `seed_from` on the first automatic sweep to draw a start once. Later
+  omissions reuse the latest automatic start. An explicit start, including 0, is honored. Named
+  forms and calls without `session_id` require `seed_from`. Set `seed_from` to `next_seed_from` to
+  continue.
   Carry the recorded catalog selection forward. A new song's form is a catalog form: a sweep
   that sends `form` is refused before anything runs (`CREATION_FORM`); `form` remains for raw,
   low-level callers and for songs planned before. A sweep that names `catalog_form` states length

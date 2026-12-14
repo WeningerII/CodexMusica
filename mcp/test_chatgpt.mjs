@@ -1975,12 +1975,14 @@ test('automatic sweep journals one start before dispatch and resumes the origina
     return { session_id: r.session_id, count: 1, seed_from: window.next_seed_from };
   };
   const next = await finish(resumed.operation_id, 31);
-  await finish(await sweep(c, next), 32);
+  const repeat = async ({ session_id }) => finish(await sweep(c, { session_id, count: 1 }), 31);
+  await finish(await sweep(c, await repeat(next)), 32);
   const fresh = async () => ({
     session_id: data(await call(c, 'begin_lyrics', {})).session_id,
     count: 1,
   });
-  await finish(await sweep(c, { ...(await fresh()), seed_from: 0 }), 0);
+  const zero = await finish(await sweep(c, { ...(await fresh()), seed_from: 0 }), 0);
+  await finish(await sweep(c, { session_id: zero.session_id, count: 1 }), 0);
   await finish(await sweep(c, await fresh()), 74);
   assert.deepEqual(draws, []);
   const { session_id } = await fresh();

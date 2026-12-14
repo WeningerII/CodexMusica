@@ -481,7 +481,7 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
         shape[key] = schema
           .optional()
           .describe(
-            'Omit for a fresh automatic session sweep to draw the first seed once. Supply next_seed_from to continue, or an explicit start (including 0). Required with a named form or without session_id.'
+            'Omit to draw once on the first automatic session sweep or reuse the latest automatic start. Set seed_from to next_seed_from to continue, or supply an explicit start (including 0). Required with a named form or without session_id.'
           );
       } else if (SESSION_PARAMETERS[key]) {
         shape[key] = schema.describe(

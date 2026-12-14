@@ -534,6 +534,17 @@ test('windows the planner refused whole: one window names the next; a host that 
     call: call('lyric_sweep', { seed_from: from }),
   });
   const change = { kind: 'decision', by: 'person', call: call('lyric_sweep') };
+  // Only a recoverable seed failure names a window the caller can submit.
+  const retry = (scopes, from = 32) =>
+    sessionOutcome({ domain: 'lyrics', phase: 'create' }, 'lyric_sweep', {
+      ...refusedWindow(from - 1, 1),
+      planner_refusals: scopes.map((scope) => ({ scope })),
+    });
+  assert.deepEqual(retry(['seed']), sweepOn(32));
+  for (const scopes of [[], ['request'], ['seed', 'request'], ['seed', undefined]])
+    assert.deepEqual(retry(scopes), change);
+  assert.deepEqual(retry(['seed'], 2147483000), sweepOn(2147483000));
+  assert.deepEqual(retry(['seed'], 2147483001), change);
   // Every window size the tool admits; no size is special.
   for (let count = 1; count <= 64; count++) {
     // The raw engine reads one window, and one window cannot say more than

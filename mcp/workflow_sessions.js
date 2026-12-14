@@ -913,7 +913,9 @@ export class WorkflowSessions {
     let effectiveSeed;
     if (tool === 'lyric_sweep' && args.seed_from === undefined) {
       if (isAutomaticForm(args))
-        effectiveSeed = resumed ? parent.intent.effective_seed_from : this.drawSweepStart();
+        effectiveSeed = resumed
+          ? parent.intent.effective_seed_from
+          : (session.automatic_sweep_start ?? this.drawSweepStart());
       if (effectiveSeed === undefined)
         throw fail(
           'SEED_REQUIRED',
@@ -921,6 +923,10 @@ export class WorkflowSessions {
         );
       args = { ...args, seed_from: effectiveSeed };
     }
+    // An explicit window (including zero) becomes the new automatic start.
+    // Omitting it later repeats that window, never a silent reroll.
+    if (tool === 'lyric_sweep' && isAutomaticForm(args))
+      session.automatic_sweep_start = args.seed_from;
     // A receipt written by an earlier release is copied here unchanged, so the
     // single-successor rule holds for it in the store that admits the
     // successor; the store adopts it in the same admission as the new record.

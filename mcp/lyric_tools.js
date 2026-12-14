@@ -82,6 +82,8 @@ import {
   SWEEP_NEXT,
   sweepNextLine,
   sweepNextCall,
+  MAX_SWEEP_START,
+  onlySeedRefusals,
   isAutomaticForm,
   automaticSweepArgs,
   noneKeptMeaning,
@@ -2055,12 +2057,12 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
     const bound = typeof sweep?.plan_share_bound === 'number' ? sweep.plan_share_bound : null;
     if (bound != null) v.plan_share_bound = bound;
     if (v.planned === 0)
-      v.window_meaning = reasons.some((g) => g.scope === 'seed')
+      v.window_meaning = onlySeedRefusals(reasons)
         ? "the planner refused every seed in this window, and at least one reason is about that seed's own draw, so another seed under the same declaration may plan; the predicates never ran." +
           (bound != null
             ? ` None of the ${v.swept} seed(s) planned, so at most ${(100 * bound).toFixed(1)}% of seeds plan under this request (95% bound).`
             : '')
-        : reasons.length
+        : reasons.some((g) => g?.scope === 'request')
           ? 'the planner refused every seed in this window for a reason about the request itself, so another window will refuse the same way until the request changes; the predicates never ran.'
           : 'the planner refused every seed in this window; the predicates never ran.';
     else if (r.code === 2) {
@@ -2800,7 +2802,7 @@ export const LYRIC_TOOL_SCHEMAS = {
       .number()
       .int()
       .min(0)
-      .max(2147483000)
+      .max(MAX_SWEEP_START)
       .describe(
         'First seed of the window, inclusive. Non-negative: a sweep range is spelled LO-HI and a negative LO cannot be spelled.'
       ),

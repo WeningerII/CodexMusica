@@ -553,6 +553,10 @@ export function statementsOf(args, wantKey = 'want') {
 // person chose something about it, and a cap is that choice.
 export const isAutomaticForm = (args) => args.form === undefined && args.catalog_form === undefined;
 
+export const MAX_SWEEP_START = 2147483000;
+export const onlySeedRefusals = (reasons) =>
+  reasons.length > 0 && reasons.every((g) => g?.scope === 'seed');
+
 export function automaticSweepArgs(args) {
   if (!isAutomaticForm(args)) return args;
   const { missing } = statementsOf(args);
@@ -1722,8 +1726,10 @@ export function outcomeOf(tool, v, args = {}) {
     // (sessionOutcome).
     if (
       v.sweep_outcome === 'planner refused every seed' &&
-      reasons.some((g) => g?.scope === 'seed') &&
-      Number.isInteger(from)
+      onlySeedRefusals(reasons) &&
+      Number.isInteger(from) &&
+      from >= 0 &&
+      from <= MAX_SWEEP_START
     )
       return takeOn(callOf('lyric_sweep', { seed_from: from }));
     return choose(
