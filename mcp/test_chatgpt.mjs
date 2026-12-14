@@ -938,6 +938,47 @@ const lyricResult = (text, extra = {}) => ({
   ],
 });
 
+test('one allowlisted lyric step per completion across retries and polls', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const sessions = new WorkflowSessions({
+    store: storeFor(t).store,
+    execute: async (session, name, input) => {
+      if (input.catalog_form) throw new Error('PRIVATE_CODE: ' + input.catalog_form);
+      return {
+        session,
+        result: lyricResult(LINES[0], {
+          exit_code: 2,
+          catalog_selection: { catalog_form: 'nonet' },
+          state: session,
+          stderr: LINES[1],
+        }),
+      };
+    },
+  });
+  const client = await connect(t, 'lyrics', sessions);
+  const { session_id } = data(await call(client, 'begin_lyrics', {}));
+  const args = { session_id, seed: 31 };
+  const { operation_id } = data(await call(client, 'lyric_plan', args));
+  await sessions.wait(operation_id);
+  assert.equal(data(await call(client, 'lyric_plan', args)).operation_id, operation_id);
+  for (let i = 0; i < 2; i++) await call(client, 'get_operation', { operation_id });
+  const next = data(
+    await call(client, 'lyric_plan', {
+      session_id: operation_id,
+      seed: 32,
+      catalog_form: session_id,
+    })
+  );
+  await sessions.wait(next.operation_id);
+  assert.deepEqual(
+    log.mock.calls.map((c) => c.arguments),
+    [
+      ['[lyric_step] {"tool":"lyric_plan","exit_code":2,"catalog_form":"nonet"}'],
+      ['[lyric_step] {"tool":"lyric_plan","refusal_code":"UNKNOWN"}'],
+    ]
+  );
+});
+
 test('a completed operation leads with the tool’s own blocks; reading a refused call is not an error', async (t) => {
   const song = '[VERSE — 1 line]\nA line with "quotes" and a \\ backslash';
   const sessions = new WorkflowSessions({
