@@ -34,6 +34,27 @@ export function obligationLines(id) {
   return null;
 }
 
+// Catalog addresses describe the form tree. Only the check can say which
+// draft lines it measured, or whether a word caused the refusal.
+export function catalogDiagnostic(row) {
+  const where = (row.lines || []).map((n) => `L${n}`);
+  if (row.section) where.push(`section ${row.section} (${row.role})`);
+  const parts = [row.id, ...where, row.reason];
+  if (row.declaration)
+    parts.push(
+      `supply \`${row.declaration}\` using the current section, role and draft_sha256 from coverage.catalog_form.checks`
+    );
+  if (row.reading_issues?.length) {
+    for (const { line, token, word, reason, counts } of row.reading_issues)
+      parts.push(
+        `L${line} token ${token} “${word}” — ${reason}` +
+          (counts ? ` (${counts.join(' or ')})` : '')
+      );
+    parts.push('change the named words or declare their readings with \`pronunciations\`');
+  }
+  return parts.join(' — ');
+}
+
 // EACH CODED ROW'S OWN FINDING (bug hunt 2026-11-20, finding 30). A coverage
 // row carries a code and no message; the finding with that code says what it
 // means. Two rows can share a code (two undeclared-section questions, one for
@@ -114,6 +135,10 @@ export function refusedByRemedy(verdict) {
   const findingOf = findingForRow(verdict);
   for (const o of rows) {
     if (/:draft$/.test(o.id) && detailed.has(String(o.id).split(':')[0])) continue;
+    if (o.layer === 'catalog_form' && o.reason) {
+      other.push(catalogDiagnostic(o));
+      continue;
+    }
     if (aboutWords(o)) {
       reading = true;
       continue;

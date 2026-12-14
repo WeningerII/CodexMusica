@@ -3401,9 +3401,10 @@ export function registerLyricTools(server, tool) {
           // declared, and only the caller can make it.
           verdict.next = unjudgedNext(
             verdict,
-            (verdict.flags || 0) + (verdict.whole_flags || 0)
-              ? 'The flags in `standing` need a change too. Then call lyric_grade again with the complete changed draft and the same seed and declarations.'
-              : 'Then call lyric_grade again with the complete changed draft and the same seed and declarations.'
+            ((verdict.flags || 0) + (verdict.whole_flags || 0)
+              ? 'The flags in `blocking` need a change too. '
+              : '') +
+              'Then call lyric_grade again with the complete changed draft, the same seed and any updated readings.'
           );
         }
         // The SONG leads as its own plain-text block so a client presents

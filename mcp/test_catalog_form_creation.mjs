@@ -3330,6 +3330,57 @@ for (const [variant, draft] of [
 }
 
 test(
+  'nonet grade keeps a refused count and its word in the short and line-filtered views',
+  { timeout: 180_000 },
+  async (t) => {
+    const host = await sessionHost(t);
+    await host.begin();
+    const seed = 5;
+    const sweep = measured(
+      await host.run('lyric_sweep', {
+        catalog_form: 'nonet',
+        lines: 9,
+        draw: ['functions', 'melody'],
+        seed_from: seed,
+        count: 1,
+      })
+    );
+    assert.deepEqual(sweep.accepted_shown, [seed], sweep.report);
+    measured(await host.run('lyric_plan', { seed, lines: 9 }));
+    measured(await host.run('lyric_screen', { words: SCREEN, relation: 'class:RHYME' }));
+    const draft = Array.from({ length: 9 }, (_, i) =>
+      Array(9 - i)
+        .fill('one')
+        .join(' ')
+    );
+    draft[2] = 'one qzxv one';
+    const op = await host.run('lyric_grade', { seed, draft });
+    const summary = measured(op);
+    assert.equal(summary.exit_code, 2);
+    assert.equal(summary.certified, false);
+    assert.match(summary.next, /`blocking`/);
+    for (const text of [summary.next, summary.blocking.join(' ')])
+      assert.match(text, /catalog:nonet:syllables:.*L3 token 2 “qzxv” — No verified reading/);
+    const { coverage } = measured(
+      await host.call('get_operation', {
+        operation_id: op.operation_id,
+        detail: 'coverage',
+        lines: [3],
+      })
+    );
+    const rows = coverage.obligations.filter((o) => o.layer === 'catalog_form');
+    assert.ok(
+      rows.every((row) => row.lines.includes(3)),
+      JSON.stringify(rows)
+    );
+    const counts = rows.filter((row) => row.id.startsWith('catalog:nonet:syllables:'));
+    assert.equal(counts.length, 1, JSON.stringify(rows));
+    assert.deepEqual(counts[0].lines, [3]);
+    assert.equal(counts[0].reading_issues[0].word, 'qzxv');
+  }
+);
+
+test(
   'editorial function readings bind the submitted text through grade, reconnect and revision',
   { timeout: 300_000 },
   async (t) => {
@@ -3364,6 +3415,13 @@ test(
       assert.notEqual(summary.measurement_status, 'refused', JSON.stringify(summary));
       const full = measured(await host.read(op.operation_id, 'full'));
       assert.ok(full.coverage?.catalog_form, full.stderr || full.report);
+      if (tool === 'lyric_grade' && full.coverage.catalog_form.verdict === 'unknown') {
+        const rows = summary.blocking.filter((line) => line.includes('declared-textual-function'));
+        assert.equal(rows.length, 2);
+        assert.match(rows[0], /section 1 .*confession.*catalog_function_readings/);
+        assert.match(rows[1], /section 2 .*farewell.*catalog_function_readings/);
+        assert.doesNotMatch(rows.join(' '), /pronunciations/);
+      }
       return full.coverage.catalog_form;
     };
     const first = await grade('lyric_grade', { draft });

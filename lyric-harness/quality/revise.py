@@ -1310,6 +1310,48 @@ def _ban_pairs(keys):
                      for text, codes in rows.values())
 
 
+def _catalog_refusal(lex, lines, check):
+    """Explain an unknown without changing its outcome or guessing from its id."""
+    import lyric_harness as lh
+    row = {k: check[k] for k in ("kind", "address", "addresses", "label", "lines", "section",
+                                 "sections", "role", "expected", "reason") if k in check}
+    if row.get("reason"):
+        return row
+    kind = check["kind"]
+    if kind == "declared-textual-function":
+        row["reason"] = "No valid attributed reading for this section and draft"
+        if check.get("draft_sha256") and check.get("criterion"):
+            row["declaration"] = "catalog_function_readings"
+        return row
+    row["reason"] = "The catalog check reported no specific cause"
+    if kind not in ("syllables", "syllable-count", "stress", "stresses"):
+        return row
+    issues = []
+    for n in check.get("lines", []):
+        if not 1 <= n <= len(lines):
+            continue
+        text = lines[n - 1]
+        for word in lh._meter_words(lex, text) or ():
+            token, piece = word["token"], word["word"]
+            source = word["source"]
+            issue = {"line": n, "token": token, "word": piece}
+            if source not in ("dictionary", "declared", "rule"):
+                issue["reason"] = f"No verified reading (source: {source})"
+            elif kind in ("syllables", "syllable-count"):
+                reader = lex.for_line(text).for_token(token - 1)
+                variants = reader.pronunciation_variants(piece)
+                counts = sorted({len(lh._stress_digits(v)) for v in variants})
+                if len(counts) < 2:
+                    continue
+                issue.update(reason="Readings differ in syllable count", counts=counts)
+            else:
+                continue
+            issues.append(issue)
+    if issues:
+        row.update(reason="Unresolved word readings", reading_issues=issues)
+    return row
+
+
 class Reviser:
     """Grades a draft, briefs a revision, and verifies the result."""
 
@@ -5522,8 +5564,14 @@ class Reviser:
             for index, check in enumerate(catalog["checks"]):
                 location = check.get("address") or check.get("label") or str(index)
                 obligation = f"catalog:{catalog['id']}:{check['kind']}:{location}"
-                _coverage_rows.append({"id": obligation, "layer": "catalog_form",
-                                       "status": "refused" if check["outcome"] == "unknown" else "answered"})
+                unknown = check["outcome"] == "unknown"
+                row = {"id": obligation, "layer": "catalog_form",
+                       "status": "refused" if unknown else "answered"}
+                if unknown:
+                    row.update(_catalog_refusal(self.lex, lines, check))
+                elif check.get("lines"):
+                    row["lines"] = check["lines"]
+                _coverage_rows.append(row)
                 if check["outcome"] == "fail":
                     affected = check.get("lines", [])
                     finding = Finding("CATALOG_FORM_MISMATCH", "flag",
