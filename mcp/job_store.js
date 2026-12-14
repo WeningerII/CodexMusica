@@ -270,7 +270,10 @@ export class JobStore {
   }
 
   assertHealthy() {
-    if (this.failure) throw new Error(`Job persistence unavailable: ${this.failure}`);
+    if (this.failure)
+      throw new Error(
+        'Job persistence unavailable. Do not resubmit uncertain work. Tell the person the service cannot save jobs until storage is restored.'
+      );
   }
 
   sizeOf(id) {

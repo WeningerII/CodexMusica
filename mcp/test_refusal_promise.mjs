@@ -925,7 +925,7 @@ row({
   code: 'Job persistence unavailable',
   where: 'job_store.js assertHealthy(): the store latched after a failed write',
   shape: 'bare',
-  owner: 'D9',
+  phrases: ['Do not resubmit uncertain work', 'Tell the person', 'storage is restored'],
   reach: async (r) => {
     r.store.failure = 'disk full';
     return r.call('begin_lyrics', {});

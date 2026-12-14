@@ -1303,7 +1303,7 @@ test('a running operation is read again and never sent again; a dropped connecti
   const described = (await client.listTools()).tools.find((x) => x.name === 'get_operation');
   assert.ok(
     described.description.includes(
-      'When the host fails a call in transport (a 502 answer, a dropped connection), nothing says whether it was queued: send the same call again with the same session_id and arguments. A call that was queued is answered with that same operation and is never run twice.'
+      'On a service rate limit (429, default 60 messages/minute per IP), wait Retry-After before retrying the rejected request unchanged. After a 502 or dropped connection, read a known operation_id here. For a lost submission receipt, repeat only the same tool with the same session_id and arguments to retrieve the same operation. Without a session_id, report the unknown write outcome instead of replaying it.'
     ),
     described.description
   );

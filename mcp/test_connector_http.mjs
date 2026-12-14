@@ -981,6 +981,13 @@ test(
       const over = await post(batchOf(8, 'blues'));
       assert.equal(over.status, 429, 'a batch counts once per message');
       assert.match(over.headers.get('retry-after') || '', /^\d+$/);
+      const { error } = await over.json();
+      assert.match(error.message, /20\/minute/);
+      assert.ok(
+        error.message.endsWith(
+          `Nothing dispatched. Wait ${over.headers.get('retry-after')}s, then retry this identical request.`
+        )
+      );
     } finally {
       try {
         await stopHTTP(child, exited, () => output);
@@ -1248,7 +1255,8 @@ exec "$PLAN_DIES_PYTHON" "$@"
       const stopped = await revise(seed, sent);
       const verdict = JSON.parse(said(stopped.result));
       assert.equal(verdict.exit_code, 1, said(stopped.result).slice(0, 2000));
-      assert.match(verdict.meaning, /^CRASHED/);
+      assert.match(verdict.meaning, /^CRASHED.*Do not retry.*Tell the person/);
+      assert.deepEqual(verdict.outcome, { kind: 'unknown', by: 'writer', call: null });
       assert.match(verdict.stderr, /fixture: the plan step died/);
       assert.equal(verdict.plan_sha256, undefined);
       assert.deepEqual(stopped.ran, ['plan']);

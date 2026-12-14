@@ -237,6 +237,10 @@ try {
   nearLimit.retained_metadata = 'x'.repeat(1040 * 1024);
   const capacity = verdict(await call({ state: encodeState(nearLimit), answer: proposed[0] }));
   assert.equal(capacity.status, 'journal_capacity');
+  assert.match(
+    capacity.meaning,
+    /cannot resume.*person chooses.*new_run: true.*max_rounds: 1.*Keep all song requirements/
+  );
   assert.equal(capacity.new_run_required, true);
   assert.equal(capacity.resumable, false);
   assert.equal(capacity.certified, false);
@@ -246,7 +250,7 @@ try {
   assert.equal(artifact.pending.answer, proposed[0], 'caller answer survives capacity stop');
   const refused = await call({ state: capacity.state });
   assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /JOURNAL_CAPACITY.*cannot resume/);
+  assert.match(refused.content[0].text, /JOURNAL_CAPACITY.*cannot resume.*max_rounds: 1/);
   console.log(
     'deferred continuation: exact accepted prefix, declaration carry and state-only restart passed'
   );

@@ -152,6 +152,13 @@ try {
   });
   assert.equal(unknownResume.isError, true);
   assert.match(message(unknownResume), /may have completed.*cannot safely resume/);
+  assert.match(message(unknownResume), /Do not replay.*recover_only: true.*original checkpoint/);
+  const exported = await a.callTool({
+    name: 'lyric_revise',
+    arguments: { recover_only: true, checkpoint: uncertainCheckpoint },
+  });
+  assert.notEqual(exported.isError, true, message(exported));
+  assert.deepEqual(JSON.parse(exported.content[0].text).final_draft, TWO);
   const legacy = await a.callTool({
     name: 'lyric_revise',
     arguments: {
@@ -665,7 +672,7 @@ try {
       );
       assert.equal(uncertain.status, 'uncertain_proposal');
       assert.equal(uncertain.proposer_usage_unknown, true);
-      assert.equal(decodeState(uncertain.checkpoint).uncertain_proposal, true);
+      assert.match(uncertain.meaning, /Do not replay.*recover_only: true.*original checkpoint/);
       assert.equal(calls, 1);
       const uncertainResume = await a.callTool({
         name: 'lyric_revise',

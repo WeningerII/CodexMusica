@@ -753,7 +753,10 @@ function tooMany(res, retryAfterMs) {
   res.setHeader('Retry-After', String(secs));
   res.status(429).json({
     jsonrpc: '2.0',
-    error: { code: -32000, message: `Rate limit exceeded. Retry in ${secs}s.` },
+    error: {
+      code: -32000,
+      message: `Rate limit exceeded (${MCP_LIMITS.perIpPerMinute}/minute, ${MCP_LIMITS.perIpPerHour}/hour per IP). Nothing dispatched. Wait ${secs}s, then retry this identical request.`,
+    },
     id: null,
   });
 }
