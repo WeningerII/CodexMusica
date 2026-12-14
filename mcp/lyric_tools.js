@@ -2812,7 +2812,7 @@ export const LYRIC_TOOL_SCHEMAS = {
       .min(1)
       .max(MAX_SWEEP_SEEDS)
       .describe(
-        `How many consecutive seeds to plan (1-${MAX_SWEEP_SEEDS}); every seed in the window is planned, which is why the window is bounded. Sweeps COMPOSE exactly — under the same declarations each seed plans one fixed shape, so calling again with seed_from = next_seed_from continues the search and the counts add. This is pagination, not truncation.`
+        'How many consecutive seeds to plan. Every seed in the window is planned for the setting under consideration. The window size can change which catalog setting and seed are accepted.'
       ),
     want: z
       .array(z.string().max(MAX_WANT_CHARS))
@@ -4613,8 +4613,7 @@ export function registerLyricTools(server, tool) {
         'is NOT a predicate rejecting a shape, so with `planned 0` the predicates never ran; sweep_outcome names ' +
         'the case, planner_refusals gives each reason and whether it is about the request (another window ' +
         "refuses the same way) or that seed's own draw (another seed may plan), and held_by counts, per " +
-        `predicate, the planned seeds it held for on its own. The window is bounded at ${MAX_SWEEP_SEEDS} seeds per call and sweeps compose ` +
-        'exactly — continue from next_seed_from and add the counts. Selective wants may require more windows. ' +
+        'predicate, the planned seeds it held for on its own. Each window is bounded. The window size can affect which catalog setting and seed are accepted. Follow the call named in the outcome. ' +
         EXECUTION_CONTRACT,
       inputSchema: LYRIC_TOOL_SCHEMAS.lyric_sweep,
     },

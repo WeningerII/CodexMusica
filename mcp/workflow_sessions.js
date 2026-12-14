@@ -4,7 +4,13 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
-import { BRIEF_WIRE_SONG, admitLyricCall, vouchResumeWire } from './lyric_tools.js';
+import { sweepCount } from './lyric_form.js';
+import {
+  BRIEF_WIRE_SONG,
+  LYRIC_TOOL_SCHEMAS,
+  admitLyricCall,
+  vouchResumeWire,
+} from './lyric_tools.js';
 import { connectConnector } from './client.js';
 import { requestDigest } from './job_store.js';
 import { draftFromText, normalizeDraftLines, textRows } from './lyric_text.js';
@@ -644,6 +650,7 @@ export class WorkflowSessions {
     createBudget = createOperationBudget,
     maxActive = 16,
     drawSweepStart = () => randomInt(MAX_SWEEP_START + 1),
+    drawSweepCount = sweepCount,
   } = {}) {
     this.store = store;
     this.legacyStore = legacyStore;
@@ -652,6 +659,7 @@ export class WorkflowSessions {
     this.createBudget = createBudget;
     this.maxActive = maxActive;
     this.drawSweepStart = drawSweepStart;
+    this.drawSweepCount = drawSweepCount;
     this.active = new Map();
     // Only lyric work is queued in the background; recipe calls are awaited
     // by their own request and do not count against the lyric queue.
@@ -911,12 +919,22 @@ export class WorkflowSessions {
     // Keep the caller's action intact for duplicate matching. Journal the draw
     // alongside it so even a crash before the first worker turn is recoverable.
     let effectiveSeed;
-    if (tool === 'lyric_sweep' && args.seed_from === undefined) {
-      effectiveSeed = resumed
-        ? parent.intent.effective_seed_from
-        : (session.drawn_sweep_start ?? this.drawSweepStart());
-      session.drawn_sweep_start = effectiveSeed;
-      args = { ...args, seed_from: effectiveSeed };
+    let effectiveCount;
+    if (tool === 'lyric_sweep') {
+      effectiveSeed =
+        args.seed_from ??
+        (resumed
+          ? parent.intent.effective_seed_from
+          : (session.drawn_sweep_start ?? this.drawSweepStart()));
+      if (args.seed_from === undefined) session.drawn_sweep_start = effectiveSeed;
+      // Older interrupted sweeps had a required count in the original action.
+      effectiveCount = resumed
+        ? (parent.intent.effective_count ?? args.count)
+        : !session.swept && args.count !== undefined
+          ? args.count
+          : this.drawSweepCount(effectiveSeed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count);
+      session.swept = true;
+      args = { ...args, seed_from: effectiveSeed, count: effectiveCount };
     }
     // A receipt written by an earlier release is copied here unchanged, so the
     // single-successor rule holds for it in the store that admits the
@@ -931,7 +949,9 @@ export class WorkflowSessions {
           ...(parent ? { continuation_id: sessionId } : {}),
           integration: INTEGRATION,
           action,
-          ...(effectiveSeed !== undefined ? { effective_seed_from: effectiveSeed } : {}),
+          ...(tool === 'lyric_sweep'
+            ? { effective_seed_from: effectiveSeed, effective_count: effectiveCount }
+            : {}),
         },
         this.build,
         {
