@@ -3,7 +3,7 @@ import copy
 import unittest
 
 import lyric_harness as lh
-from quality.catalog_grading import count_readers, _reading
+from quality.catalog_grading import _count_readers, _reading
 from quality.pronunciation import pin_readings
 
 
@@ -14,7 +14,7 @@ class CatalogCountReadings(unittest.TestCase):
 
     def readers(self, text, n, lex=None, **extra):
         form = {"lineRequirements": [{"line": 1, "syllables": n, **extra}]}
-        return list(count_readers(lex or self.lex, [text], {"song_form": form}))
+        return list(_count_readers(lex or self.lex, [text], {"song_form": form}))
 
     def test_edge_key_and_marked_letter_rule_are_distinct(self):
         for word in ("’cause", "'em"):
@@ -52,7 +52,7 @@ class CatalogCountReadings(unittest.TestCase):
     def test_count_choices_cannot_combine_incompatible_accents(self):
         form = {"lineRequirements": [{"line": 1, "syllables": 2},
                                      {"line": 2, "syllables": 1}]}
-        readers = list(count_readers(self.lex, ["higher", "fire"], {"song_form": form}))
+        readers = list(_count_readers(self.lex, ["higher", "fire"], {"song_form": form}))
         self.assertTrue(readers)
         for reader in readers:
             self.assertTrue(lh.accents_agree((reader, r["word"], r["phones"])
@@ -62,7 +62,7 @@ class CatalogCountReadings(unittest.TestCase):
         lex = copy.copy(self.lex)
         lh._catalog_creation(["brief", "--catalog-form=nonet"], lex)
         lines = ["cat"] * 8 + ["fire"]
-        readers = list(count_readers(lex, lines, None))
+        readers = list(_count_readers(lex, lines, None))
         self.assertTrue(readers)
         for reader in readers:
             self.assertEqual(_reading(reader, lines[-1])["syllables"], 1)

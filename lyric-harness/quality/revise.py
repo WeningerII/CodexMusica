@@ -4599,9 +4599,9 @@ class Reviser:
         """
         if (getattr(self.lex, "catalog_selection", None)
                 or isinstance(blueprint, dict) and blueprint.get("song_form")):
-            from quality.catalog_grading import count_readers
+            from quality.catalog_grading import _count_readers
             best = None
-            for reader in count_readers(self.lex, lines, blueprint):
+            for reader in _count_readers(self.lex, lines, blueprint):
                 # Never reuse scores cached under another pronunciation.
                 trial = Reviser(reader, self.decl, self.rdecl, self.floor, self.writing)
                 trial._pronunciation_origin = self._pronunciation_origin

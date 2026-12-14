@@ -51,7 +51,7 @@ def _count_choices(lex, text, requirement):
             and mask.count("/") == requirement.get("stresses", mask.count("/"))]
 
 
-def count_readers(lex, lines, blueprint):
+def _count_readers(lex, lines, blueprint):
     """Scope a witness before native grading so rhyme and meter see it too."""
     from itertools import islice, product
     from quality.pronunciation import pin_readings
