@@ -8,6 +8,76 @@ import lyric_harness as lh
 from quality.catalog_word_roles import measure_word_roles
 
 
+def _count_choices(lex, text, requirement):
+    """Whole occurrence choices, never independent sets of counts and stresses."""
+    target = requirement["syllables"]
+    words = lh._meter_words(lex, text)
+    tokens = lh._form_word_tokens(lex, text)
+    if not tokens or not words or len(words) > target:
+        return []
+    scoped = lex.for_line(text)
+    stress = any(k in requirement for k in ("stress", "stresses", "stressEnding"))
+    states = [("", ())]
+    for row in words:
+        if row["source"] not in ("dictionary", "declared", "rule"):
+            return []
+        token, word = row["token"], row["word"]
+        reader = scoped.for_token(token - 1)
+        variants = reader.pronunciation_variants(word)
+        weak = lh.weak_token(reader, word, phrase_final=token == len(tokens))
+        options = [("".join("." if weak or d == "0" else "/"
+                            for d in lh._stress_digits(phones)), phones)
+                   for phones in variants]
+        # A single stream needs no declaration. Leave derived pieces and
+        # same-length alternatives available to the ordinary reader.
+        if len({m if stress else len(m) for m, _ in options}) <= 1:
+            options = [("".join("." if d == "0" else "/" for d in row["stream"]), None)]
+        elif word != tokens[token - 1] or weak:
+            # A declaration binds a whole token and suppresses weak demotion.
+            return []
+        else:
+            options = [(mask, phones) for mask, phones in options
+                       if lh._reading_provenance(reader, word, phones, False, alternative=True)[0]
+                       in ("dictionary", "rule")]
+        states = [(prefix + mask, pins if phones is None else
+                   pins + ((text, token, word, phones),))
+                  for prefix, pins in states for mask, phones in options
+                  if mask and len(prefix + mask) <= target
+                  and requirement.get("stress", prefix + mask).startswith(prefix + mask)]
+        if len(states) > 4096:
+            return []  # No partial search can certify a missing witness.
+    return [pins for mask, pins in states if pins and len(mask) == target
+            and mask.endswith(requirement.get("stressEnding", ""))
+            and mask.count("/") == requirement.get("stresses", mask.count("/"))]
+
+
+def count_readers(lex, lines, blueprint):
+    """Scope a witness before native grading so rhyme and meter see it too."""
+    from itertools import islice, product
+    from quality.pronunciation import pin_readings
+
+    form = blueprint.get("song_form", {}) if isinstance(blueprint, dict) else {}
+    requirements = form.get("lineRequirements", getattr(lex, "catalog_line_requirements", ()))
+    choices = {}
+    for row in requirements:
+        n = row["line"]
+        if "syllables" in row and 1 <= n <= len(lines):
+            text = lines[n - 1]
+            if text not in choices:
+                options = _count_choices(lex, text, row)
+                if options:
+                    choices[text] = options
+    if not choices:
+        return
+    # Each trial runs the complete native inspection. Bound work on a draft
+    # with many alternatives; never combine verdicts from separate trials.
+    for combination in islice(product(*choices.values()), 16):
+        pinned = pin_readings(lex, (p for line in combination for p in line),
+                              "catalog exact count")
+        if pinned is not None:
+            yield pinned
+
+
 def _reading(lex, text, *, caesura=False, syllable_rimes=False, alliteration=False):
     words = lh._meter_words(lex, text) or []
     cut = lh.reader_line(text, lex.strip_parens, "v2")

@@ -5869,9 +5869,10 @@ def _stress_digits(phones):
     return "".join(ph[-1] for ph in phones if ph[-1:] in ("0", "1", "2"))
 
 
-def _reading_provenance(reader, piece, phones, is_oov):
+def _reading_provenance(reader, piece, phones, is_oov, *, alternative=False):
     """-> (source, detail) for the reading `reader.transcribe_word(piece)`
-    returned. `source` is one of dictionary / rule / guessed / declared /
+    returned (or another listed variant when requested).
+    `source` is one of dictionary / rule / guessed / declared /
     unknown, or `unclassified` when the reader took a path this function
     cannot reproduce exactly -- every branch below re-derives the phones it
     attributes and claims nothing on a mismatch, EXCEPT `guessed`: that one
@@ -5888,13 +5889,26 @@ def _reading_provenance(reader, piece, phones, is_oov):
                 if hasattr(reader, "pronunciation_variants") else [])
     v2 = _scheme_of(reader) == "v2"
     w = fold_apostrophes(normalise_word(piece) if v2 else piece).lower()
-    w = w.strip("'\"“”‘’.,;:!?()[]")
+    raw = w.strip('"“”.,;:!?()[]')
+    w = raw.strip("'")
     entries = getattr(reader, "entries", {})
-    if variants and list(variants[0]) == phones:
-        rows = [list(r) for r in entries.get(w, ())]
-        if phones in rows:
+    if variants and (list(variants[0]) == phones or alternative and phones in variants):
+        # Mirror pronunciation_variants: the first eligible marked entry,
+        # then the bare spelling. Never credit a spelling by letters alone.
+        keys = [w]
+        if v2 and raw != w:
+            for key in (raw, raw.rstrip("'"), raw.lstrip("'")):
+                if key != w and key in entries and not (key.endswith("s'") and w in entries):
+                    keys.insert(0, key)
+                    break
+        for key in keys:
+            rows = [list(r) for r in entries.get(key, ())]
+            if phones not in rows:
+                continue
             detail = {"index": rows.index(phones), "readings": len(variants)}
-            src = (reader.reading_source(w, phones)
+            if raw != w:
+                detail["key"] = key
+            src = (reader.reading_source(key, phones)
                    if hasattr(reader, "reading_source") else None)
             # "accent-derived" only for a reading `derive_accent_readings`
             # wrote (it is in `reading_rules` under that rule's name). A
@@ -5903,7 +5917,7 @@ def _reading_provenance(reader, piece, phones, is_oov):
             # reading, so it is named by its source and not given a family
             # it does not belong to.
             accent = getattr(reader, "reading_rules", {}).get(
-                (w, tuple(phones)))
+                (key, tuple(phones)))
             detail["reading"] = (
                 "cmudict" if src == "cmudict" else
                 f"accent-derived ({accent})"
@@ -5912,6 +5926,14 @@ def _reading_provenance(reader, piece, phones, is_oov):
                 if src and src.startswith("rule:") else
                 "lexicon")
             return "dictionary", detail
+        if v2 and phones in Lexicon.marked_letter_readings(reader, piece):
+            plain, marks = _mark_split(w)
+            for suffix in ("'s", "s"):
+                at = len(plain) - len(suffix) - 1
+                if plain.endswith(suffix) and any(i == at for i, _ in marks):
+                    plain = plain[:at + 1]
+                    break
+            return "rule", {"rule": MARKED_LETTER_RULE, "from": plain}
         # Not a row: `pronunciation_variants` reduced `-ing` to `-in'`.
         # Re-derive that reduction exactly, or claim nothing.
         if w.endswith("in"):
@@ -9075,7 +9097,9 @@ def _catalog_creation(args, lex):
                 selection["counts"] = json.loads(selected["--catalog-counts"])
     except (ValueError, RecursionError) as error:
         _refuse(f"invalid catalog selection: {error}")
-    lex.catalog_selection, contract = _resolve_catalog(selection, seeded=seeded, supplied=supplied)
+    lex.catalog_line_requirements = []
+    lex.catalog_selection, contract = _resolve_catalog(
+        selection, seeded=seeded, supplied=supplied, line_requirements=lex.catalog_line_requirements)
     from quality.grid import setting_roles
     lex.catalog_placement_roles = setting_roles(contract)
     return rest, contract if seeded else None
@@ -9087,7 +9111,7 @@ def _contract_selector(contract):
     return {key: contract[key] for key in ("id", "variant", "counts")}
 
 
-def _resolve_catalog(selection, *, seeded, supplied=None):
+def _resolve_catalog(selection, *, seeded, supplied=None, line_requirements=None):
     import subprocess
     compiler = os.path.join(os.path.dirname(HERE), "scripts", "song_forms.mjs")
     try:
@@ -9102,6 +9126,10 @@ def _resolve_catalog(selection, *, seeded, supplied=None):
         _refuse("catalog form unavailable for this operation",
                 detail=[json.dumps(diagnostic, ensure_ascii=False)], machine={"catalog_selection": diagnostic})
     if not seeded:
+        # A positioned line can have an exact count without a section map.
+        if line_requirements is not None:
+            line_requirements.extend(dict(r, line=r["index"]) for r in result["lines"]
+                                     if r.get("positionKnown") and "syllables" in r)
         # Pasted scores can declare a form without carrying a seeded plan. Only
         # a completely positioned catalog section sequence may qualify placement.
         placement = result if result["coverage"]["sections"] == "complete" else None
@@ -9123,6 +9151,7 @@ def _bind_blueprint_catalog(lex, blueprint):
     if previous is not None and previous != selection:
         _refuse("the blueprint and command line select different catalog forms, variants or counts")
     lex.catalog_selection = selection
+    lex.catalog_line_requirements = contract.get("lineRequirements", ())
     from quality.grid import setting_roles
     lex.catalog_placement_roles = setting_roles(contract)
 
