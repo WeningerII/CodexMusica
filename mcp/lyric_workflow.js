@@ -1787,7 +1787,7 @@ export function outcomeOf(tool, v, args = {}) {
     if (code === 4) return choose('writer', callOf('lyric_revise', run));
     if (code === 5 || v.status === 'interrupted') return takeOn(callOf('lyric_revise', run));
     if (code === 0)
-      return v.status === 'finished_clean'
+      return v.status === 'finished_clean' && v.certified === true
         ? { kind: 'finished' }
         : choose(declarationOnly(v) ? 'person' : 'writer', callOf(regrade));
     // Stopped with something open. At exit 3 the run takes a rewritten draft;

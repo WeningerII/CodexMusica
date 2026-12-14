@@ -260,6 +260,57 @@ export function verdictOf(result) {
   return null;
 }
 
+// Use the session's actual outcome, including any change of actor by the gate.
+// Keep this in the receipt so short and detailed reads leave draft blocks intact.
+function creationNote(receipt, outcome) {
+  const { tool, status } = receipt;
+  if (!['lyric_sweep', 'lyric_plan', 'lyric_screen', 'lyric_grade', 'lyric_revise'].includes(tool))
+    return;
+  const gate =
+    'Show only after lyric_revise returns finished_clean, exit_code 0 and certified true.';
+  const beforeGrade = ['lyric_sweep', 'lyric_plan', 'lyric_screen'].includes(tool);
+  if (status === 'pending')
+    return `${beforeGrade ? 'Not graded. ' : ''}${tool} pending. Poll get_operation after retry_after_seconds. ${gate}`;
+  if (status !== 'completed' || receipt.successor_id) return;
+  const v = verdictOf(receipt.tool_result);
+  if (!outcome) outcome = v?.outcome;
+  if (!outcome) return;
+  if (
+    tool === 'lyric_revise' &&
+    !receipt.tool_error &&
+    v?.status === 'finished_clean' &&
+    v.exit_code === 0 &&
+    v.certified === true &&
+    outcome.kind === 'finished'
+  )
+    return 'Finished. Present the first lyric_revise block exactly.';
+  const graded = tool === 'lyric_revise' || v?.measurement_status === 'graded';
+  const state = receipt.tool_error
+    ? 'Refused, not finished'
+    : graded
+      ? 'Graded, not finished'
+      : 'Not graded';
+  const next = outcome.call?.tool;
+  let move;
+  if (outcome.kind === 'unknown') move = 'Read only if a recovery call is given. Do not resubmit.';
+  else if (outcome.by === 'person')
+    move = 'Stop and ask the person before acting on this decision.';
+  else if (next === 'lyric_grade')
+    move =
+      tool === 'lyric_screen'
+        ? 'Write the complete draft and call lyric_grade.'
+        : 'Address the blockers and call lyric_grade with the complete corrected draft.';
+  else if (next === 'lyric_revise' && v?.exit_code === 4)
+    move = 'Answer the pending question with lyric_revise.';
+  else if (next === 'lyric_revise' && tool === 'lyric_revise' && v?.exit_code === 3)
+    move = 'Resolve the open flags and send the full draft to lyric_revise.';
+  else if (next === 'lyric_revise' && tool === 'lyric_grade')
+    move = 'Call lyric_revise on the recorded draft without changing it.';
+  else if (next) move = `Follow outcome.call for ${next} with the requested inputs.`;
+  else move = 'Report the blocker.';
+  return `${state}. ${move} ${gate}`;
+}
+
 // The store refused a finished result as larger than one receipt keeps. The
 // tool ran; nothing it produced was kept but a grade's finding that the plan
 // changed (resultNotKeptSession), and the same call returns the same result,
@@ -1252,6 +1303,10 @@ export class WorkflowSessions {
       ),
     };
     const outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
+    if (session.task.phase === 'create') {
+      const note = creationNote(receipt, outcome);
+      if (note) receipt.note = note;
+    }
     return outcome ? { ...receipt, outcome } : receipt;
   }
 

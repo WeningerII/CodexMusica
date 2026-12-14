@@ -299,7 +299,7 @@ const CASES = [
   [
     'a finished revise',
     'lyric_revise',
-    { exit_code: 0, status: 'finished_clean', ...RUN },
+    { exit_code: 0, status: 'finished_clean', certified: true, ...RUN },
     { kind: 'finished' },
   ],
   [
@@ -472,7 +472,9 @@ test('a clean grade or check is never finished; a verdict-less result has no out
   assert.equal(outcomeOf('lyric_grade', { refusal: '<text>' }), null);
   // The verdict block gets the field; the song block and a refusal's text do not change.
   const song = { type: 'text', text: '<song>' };
-  const verdict = { exit_code: 0, status: 'finished_clean' };
+  const verdict = { exit_code: 0, status: 'finished_clean', certified: true };
+  for (const certified of [false, undefined])
+    assert.notEqual(outcomeOf('lyric_revise', { ...verdict, certified })?.kind, 'finished');
   const out = withOutcome('lyric_revise', {
     content: [song, { type: 'text', text: JSON.stringify(verdict) }],
   });
@@ -1285,6 +1287,10 @@ test('a running operation is read again and never sent again; a dropped connecti
   // Followed while it runs: admitted, and it says the same again.
   const reading = receiptOf(await follow(client, queued));
   assert.equal(reading.status, 'pending');
+  assert.match(
+    reading.note,
+    /pending.*Poll get_operation.*finished_clean.*exit_code 0.*certified true/
+  );
   assert.deepEqual(reading.outcome, poll);
   // The connection drops; the operation finishes; the named read still works.
   await client.close();
@@ -1300,7 +1306,17 @@ test('a running operation is read again and never sent again; a dropped connecti
   // operation. (Not the session guide: a host shows its first 4,096
   // characters, and they are full.) The step is the same call again. It is
   // that operation, finished or not, and the work is not run a second time.
-  const described = (await client.listTools()).tools.find((x) => x.name === 'get_operation');
+  const tools = (await client.listTools()).tools;
+  const described = tools.find((x) => x.name === 'get_operation');
+  for (const text of [client.getInstructions(), described.description]) {
+    assert.match(text, /outcome.by is person, stop and ask/);
+    assert.match(text, /outcome.by is writer, resolve decisions/);
+    assert.match(text, /finished_clean, exit_code 0 and certified true/);
+  }
+  assert.match(
+    tools.find((x) => x.name === 'lyric_grade').description,
+    /session restores the recorded plan declarations.*Without a session repeat/
+  );
   assert.ok(
     described.description.includes(
       'When the host fails a call in transport (a 502 answer, a dropped connection), nothing says whether it was queued: send the same call again with the same session_id and arguments. A call that was queued is answered with that same operation and is never run twice.'
@@ -1563,6 +1579,7 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
     })
   );
   assert.equal(left.tool_error, true);
+  assert.match(left.note, /Stop and ask the person/);
   assert.deepEqual(left.outcome, {
     kind: 'decision',
     by: 'person',
@@ -1635,6 +1652,7 @@ test('a call refused in a new-song session names the call its gate admits', asyn
   const read = await send(client, 'get_operation', { operation_id: refused.operation_id });
   assert.equal(read.status, 'completed');
   assert.equal(read.tool_error, true);
+  assert.match(read.note, /Refused, not finished.*lyric_sweep/);
   // Nothing is on record yet, so the gate's next call is the sweep.
   assert.deepEqual(read.outcome, {
     kind: 'next_call',
