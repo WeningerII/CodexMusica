@@ -64,7 +64,9 @@ const fail = (code, message, receipt) =>
 // the same call to retry, keeping the store's `code` and `status` so
 // storeRefused() and a recipe's NOT SAVED path still recognise it. Nothing was
 // queued, adopted, linked or retired: the store decides before it writes.
-const storeAdmissionRefusal = (error, maxRecords, domain) => {
+const storeAdmissionRefusal = (error, maxRecords, domain, admission) => {
+  if (error?.code === 'JOB_PERSISTENCE_UNAVAILABLE' && admission)
+    return Object.assign(error, { failedAdmission: admission });
   // A record over the per-record cap is refused the same way however much
   // room is free, so it is never told to wait.
   if (error?.code === 'JOB_CAPACITY' && error.oversize)
@@ -732,7 +734,7 @@ export class WorkflowSessions {
         }
       );
     } catch (error) {
-      throw storeAdmissionRefusal(error, this.store.maxRecords, domain);
+      throw storeAdmissionRefusal(error, this.store.maxRecords, domain, 'open');
     }
     this.store.complete(id, 200, { session, result: { content: [] } });
     return this.status(id, domain);
@@ -932,7 +934,12 @@ export class WorkflowSessions {
         { adopt }
       );
     } catch (error) {
-      throw storeAdmissionRefusal(error, this.store.maxRecords, domain);
+      throw storeAdmissionRefusal(
+        error,
+        this.store.maxRecords,
+        domain,
+        resumed ? 'resume' : sessionId ? 'submit' : null
+      );
     }
     if (domain === 'lyrics') this.queued.add(id);
     const promise = new Promise((resolve) => setImmediate(resolve))

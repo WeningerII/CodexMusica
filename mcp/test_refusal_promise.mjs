@@ -936,6 +936,28 @@ row({
   },
 });
 
+test('only failed admissions identify a pre-dispatch storage failure', () => {
+  const store = new JobStore(null);
+  const sessions = new WorkflowSessions({ store, execute: () => assert.fail() });
+  const { session_id } = sessions.open('lyrics');
+  const operation = interrupted({ sessions, store }, 'lyric_sweep', (s) => s);
+  const before = [...store.records.keys()];
+  store.failure = new Error().name;
+  const code = 'JOB_PERSISTENCE_UNAVAILABLE';
+  assert.throws(() => sessions.open('lyrics'), { code, failedAdmission: 'open' });
+  assert.throws(() => sessions.submit(session_id, 'lyrics', 'lyric_sweep', {}), {
+    code,
+    failedAdmission: 'submit',
+  });
+  assert.throws(() => sessions.resume(operation, 'lyrics'), { code, failedAdmission: 'resume' });
+  assert.throws(
+    () => store.write(store.get(operation)),
+    (error) => error.code === code && !Object.hasOwn(error, 'failedAdmission')
+  );
+  assert.deepEqual([...store.records.keys()], before);
+  assert.equal(sessions.queued.size, 0);
+});
+
 // --- Retired receipts, in a store small enough to retire them.
 const retiring = () => ({ store: new JobStore(null, { maxPayloadRecords: 4 }) });
 async function retiredParent(r) {
