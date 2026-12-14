@@ -1338,8 +1338,7 @@ def multiword_relations(plan):
         name, schema = _schema_of(relation)
         if schema:
             for rule in schema.placement:
-                if rule.polarity and rule.kind in {
-                        "either_multiword", "both_multiword", "word_count_differs"}:
+                if rule.polarity and rule.kind in _WORD_KINDS:
                     result[name] = rule.kind
     return result
 
