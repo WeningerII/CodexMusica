@@ -2702,9 +2702,12 @@ raise ValueError("no catalog plan with a required cross-word span")
     assert.equal(plan.next_call.tool, 'lyric_screen');
     const screen = await run('lyric_screen', WORDS);
     assert.deepEqual(screen.multiword_relations, names);
+    assert.equal(screen.screen_limit, plan.screen_limit);
+    for (const name of Object.keys(names)) assert(screen.screen_limit.includes(name));
     const { withSessionOutcome } = await import('./lyric_workflow.js');
     const task = structuredClone(sessions.record(id, 'lyrics').session.native.task);
-    const { multiword_relations, ...bare } = screen;
+    const { multiword_relations, screen_limit, ...bare } = screen;
+    assert(screen_limit);
     const projected = () =>
       verdictOf(
         withSessionOutcome(task, 'lyric_screen', {

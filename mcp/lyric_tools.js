@@ -1264,6 +1264,12 @@ const HARNESS_VERB_TOOL = {
   verify: 'lyric_verify',
   types: 'lyric_types',
 };
+export function screenLimit(placements) {
+  const names = Object.keys(placements ?? {});
+  if (!names.length) return undefined;
+  return `lyric_screen checks single words only. Screen every gradable pair. For ${names.join(', ')}, lyric_grade checks the full spans in the draft.`;
+}
+
 function publishedReport(text) {
   if (typeof text !== 'string') return text;
   return (

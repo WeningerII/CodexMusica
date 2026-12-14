@@ -20,7 +20,7 @@
 // endpoints all read it whole, and the session stores it whole, so a detail
 // read re-projects the stored result with nothing recomputed.
 import { createHash } from 'node:crypto';
-import { isStanding } from './lyric_tools.js';
+import { isStanding, screenLimit } from './lyric_tools.js';
 import { catalogSelection } from './lyric_workflow.js';
 import { findingForRow, obligationLines, unjudgedWords } from './coverage_advice.js';
 
@@ -434,6 +434,7 @@ function screenView(content, detail) {
   }
   const short = {};
   for (const key of SCREEN_KEPT) if (v[key] !== undefined) short[key] = v[key];
+  short.screen_limit = screenLimit(short.multiword_relations);
   short.pairs = v.pairs.map(pairLine);
   // The report's own counts, never recomputed here: the harness partitions
   // banned / refused / standing / none, and a second partition could differ.
@@ -513,6 +514,7 @@ function planView(content, detail) {
     ];
   const short = {};
   for (const key of PLAN_KEPT) if (v[key] !== undefined) short[key] = v[key];
+  short.screen_limit = screenLimit(short.multiword_relations);
   if (short.plan_request) short.plan_request = shortRequest(short.plan_request);
   short.detail = PLAN_DETAIL_NOTE;
   if (v.outcome && typeof v.outcome === 'object') short.outcome = v.outcome;
@@ -565,9 +567,7 @@ function sweepReasons(reasons) {
 // operation, and `detail` "refusals" returns every reason with them. Before
 // this a sweep had no detail at all, and its reason arrived cut off mid-word.
 const SWEEP_DETAIL_NOTE =
-  'Each planner reason above is the first line of that refusal. get_operation with this ' +
-  'operation_id and detail "refusals" returns every reason with its complete text; "report" ' +
-  'returns the engine report and "full" the whole verdict.';
+  'Use get_operation with this operation_id and detail "refusals" for complete reasons, "report" for the original report or "full" for the whole verdict.';
 function sweepAt(content) {
   if (content.length !== 1) return -1;
   try {
@@ -602,7 +602,10 @@ function sweepView(content, detail) {
           ''
         );
     }
-    if (reasons.length) rest.planner_refusals = sweepReasons(reasons);
+    if (reasons.length) {
+      rest.planner_refusals = sweepReasons(reasons);
+      rest.detail = SWEEP_DETAIL_NOTE;
+    }
     return [{ type: 'text', text: JSON.stringify({ ...short, ...rest, outcome }) }];
   }
   const { outcome, next_call, next, ...rest } = v;

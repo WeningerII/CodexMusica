@@ -380,6 +380,7 @@ test('a finished screen publishes one line per pair and the report’s own count
   assert.equal(short.report, undefined, 'the table stays with the operation');
   assert.equal(short.exit_code, 0);
   assert.equal(short.measurement_status, 'screened');
+  assert.equal(short.screen_limit, undefined);
   assert.deepEqual(short.pairs, [
     `${W[0]} ~ ${W[1]} 1.000 — BANNED: HOMEOTELEUTON — ASSONANCE, RHYME — schemas: perfect rhyme — 15 schema(s) undecided`,
     `${W[0]} ~ ${W[2]} 0.818 — no coarse relation — grade: the default relation remains unresolved in 3 schema(s) — 15 schema(s) undecided`,
@@ -656,7 +657,9 @@ raise ValueError("no repeated catalog line conflicts")
     const receipt = await call('get_operation', { operation_id, detail });
     assert.equal(receipt.operation_id, operation_id);
     assert.equal(receipt.status, 'completed');
-    return verdictOf(receipt.tool_result).planner_refusals;
+    const verdict = verdictOf(receipt.tool_result);
+    if (!detail) assert.match(verdict.detail, /detail "refusals"/);
+    return verdict.planner_refusals;
   };
   const groups = await read();
   const rows = await read('full');
