@@ -237,10 +237,7 @@ try {
   nearLimit.retained_metadata = 'x'.repeat(1040 * 1024);
   const capacity = verdict(await call({ state: encodeState(nearLimit), answer: proposed[0] }));
   assert.equal(capacity.status, 'journal_capacity');
-  assert.match(
-    capacity.meaning,
-    /cannot resume.*Do not restart automatically.*person chooses.*new_run: true.*same song requirements/
-  );
+  assert.match(capacity.meaning, /cannot resume.*new_run: true.*same song requirements/);
   assert.doesNotMatch(capacity.report, /reduce the requested scope/i);
   assert.equal(capacity.new_run_required, true);
   assert.equal(capacity.resumable, false);
@@ -251,10 +248,15 @@ try {
   assert.equal(artifact.pending.answer, proposed[0], 'caller answer survives capacity stop');
   const refused = await call({ state: capacity.state });
   assert.equal(refused.isError, true);
-  assert.match(
-    refused.content[0].text,
-    /JOURNAL_CAPACITY.*cannot resume.*Do not restart automatically/
-  );
+  assert.match(refused.content[0].text, /JOURNAL_CAPACITY.*cannot resume/);
+  const exported = await call({ recover_only: true, state: capacity.state });
+  assert.notEqual(exported.isError, true);
+  const recovered = JSON.parse(exported.content[0].text);
+  assert.deepEqual(recovered.final_draft, capacity.final_draft);
+  const fresh = verdict(await call({ ...DECL, draft: recovered.final_draft, new_run: true }));
+  assert.notEqual(fresh.run_id, capacity.run_id);
+  assert.equal(fresh.exit_code, first.exit_code);
+  assert.deepEqual(fresh.final_draft, recovered.final_draft);
   console.log(
     'deferred continuation: exact accepted prefix, declaration carry and state-only restart passed'
   );

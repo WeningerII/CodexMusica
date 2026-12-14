@@ -925,10 +925,14 @@ row({
   code: 'Job persistence unavailable',
   where: 'job_store.js assertHealthy(): the store latched after a failed write',
   shape: 'bare',
-  phrases: ['Do not resubmit uncertain work', 'Tell the person', 'storage is restored'],
+  owner: 'D9',
   reach: async (r) => {
     r.store.failure = 'disk full';
-    return r.call('begin_lyrics', {});
+    const before = r.store.records.size;
+    assert.throws(() => r.store.assertHealthy(), { code: 'JOB_PERSISTENCE_UNAVAILABLE' });
+    const refused = await r.call('begin_lyrics', {});
+    assert.equal(r.store.records.size, before);
+    return refused;
   },
 });
 

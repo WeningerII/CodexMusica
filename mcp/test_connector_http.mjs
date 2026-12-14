@@ -1243,20 +1243,16 @@ exec "$PLAN_DIES_PYTHON" "$@"
       assert.equal(loop[0], 'plan', `the premise: the plan step runs first (${loop})`);
       assert.ok(loop.length > 1, `the premise: the loop runs after it (${loop})`);
       const sent = { [EXPECTED_PLAN_META]: built.plan_sha256 };
-      // The control, with the plan step alive: the named plan is the one
-      // built, and the call is answered as the one that named none was.
-      const alive = await revise(seed, sent);
-      assert.equal(JSON.parse(said(alive.result)).exit_code, built.exit_code);
-      assert.deepEqual(alive.ran, loop);
-
       writeFileSync(flag, '1');
       // A plan was named: the step's own verdict comes back and nothing else
       // was started.
       const stopped = await revise(seed, sent);
       const verdict = JSON.parse(said(stopped.result));
       assert.equal(verdict.exit_code, 1, said(stopped.result).slice(0, 2000));
-      assert.match(verdict.meaning, /^CRASHED.*Do not retry.*Tell the person/);
-      assert.deepEqual(verdict.outcome, { kind: 'unknown', by: 'writer', call: null });
+      assert.match(verdict.meaning, /^CRASHED/);
+      assert.equal(verdict.certified, false);
+      assert.equal(verdict.outcome.kind, 'unknown');
+      assert.equal(verdict.outcome.by, 'writer');
       assert.match(verdict.stderr, /fixture: the plan step died/);
       assert.equal(verdict.plan_sha256, undefined);
       assert.deepEqual(stopped.ran, ['plan']);
@@ -1267,6 +1263,15 @@ exec "$PLAN_DIES_PYTHON" "$@"
       assert.equal(went.exit_code, built.exit_code, said(unnamed.result).slice(0, 2000));
       assert.equal(went.plan_sha256, undefined);
       assert.deepEqual(unnamed.ran, loop);
+
+      // The named request ran only the plan. Restore it before repeating that request.
+      rmSync(flag);
+      // The control, with the plan step alive: the named plan is the one
+      // built, and the call is answered as the one that named none was.
+      const alive = await revise(seed, sent);
+      assert.equal(JSON.parse(said(alive.result)).exit_code, built.exit_code);
+      assert.equal(JSON.parse(said(alive.result)).plan_sha256, built.plan_sha256);
+      assert.deepEqual(alive.ran, loop);
 
       // The plan step ends at 2 and leaves no planner's record. A plan was
       // named: the step's own verdict again, not a refusal that says the

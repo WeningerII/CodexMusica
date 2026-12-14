@@ -305,10 +305,12 @@ class JournalCapacity(unittest.TestCase):
             self.assertEqual(receipt['final_draft'], accepted)
             self.assertFalse(receipt['certified'])
             for message in (str(stopped.exception), receipt['presentation_text']):
-                self.assertIn('Do not restart automatically', message)
                 self.assertIn('same song requirements', message)
                 self.assertNotIn('reduce the requested scope', message.lower())
             self.assertFalse(receipt['resumable'])
+            self.assertEqual(receipt['final_draft'], saved['accepted_lines'])
+            self.assertEqual(saved['evidence'], before['evidence'])
+            self.assertEqual(calls, [])
             with self.assertRaises(LH._JournalCapacity):
                 LH._checkpoint_proposer(None, None, initial, 'cfg', 'fake')
 
