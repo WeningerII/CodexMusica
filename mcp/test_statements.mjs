@@ -603,7 +603,8 @@ test("every STATEABLE field's description says what a new-song session's sweep n
       );
     for (const t of holders) {
       const d = t.inputSchema.properties[row.field].description;
-      const at = d.indexOf("A new-song session's lyric_sweep needs ");
+      const omission = 'A new-song sweep uses the catalog setting or draws an omitted choice.';
+      const at = d.indexOf(omission + ' To specify it, send ');
       if (row.field === 'form') {
         // #902: the raw, low-level boundary, refused on a new song's sweep.
         assert.match(d, /for raw, low-level callers and songs planned before/, t.name);
@@ -612,7 +613,7 @@ test("every STATEABLE field's description says what a new-song session's sweep n
         continue;
       }
       assert.ok(at >= 0, `${t.name} ${row.field}: ${d}`);
-      const clause = /^[^]*?\.(?= |$)/.exec(d.slice(at))[0];
+      const clause = /^[^]*?\.(?= |$)/.exec(d.slice(at + omission.length))[0];
       assert.match(clause, /this field's value/, `${t.name} ${row.field}`);
       for (const k of row.wants)
         assert.ok(clause.includes(label(k)), `${t.name} ${row.field}: ${k}`);
@@ -622,12 +623,11 @@ test("every STATEABLE field's description says what a new-song session's sweep n
         row.draw,
         `${t.name} ${row.field}: ${clause}`
       );
-      // A sentence on leaving the field out says it holds outside a new-song
-      // session.
+      // Other omission rules remain confined to the raw tools.
       for (const sentence of d.split(/(?<=\.) /).filter((x) => /\b(omit|leaves it out)/i.test(x)))
         assert.match(
           sentence,
-          /^Outside a new-song session\b/,
+          /^(Outside a new-song session\b|A new-song sweep uses the catalog setting or draws an omitted choice\.$)/,
           `${t.name} ${row.field}: ${sentence}`
         );
     }
