@@ -376,7 +376,13 @@ function screenAt(content) {
   }
 }
 
-const SCREEN_KEPT = ['multiword_relations', 'exit_code', 'meaning', 'measurement_status', 'refusal'];
+const SCREEN_KEPT = [
+  'multiword_relations',
+  'exit_code',
+  'meaning',
+  'measurement_status',
+  'refusal',
+];
 const SCREEN_DETAIL_NOTE =
   'The rest of this screen is kept with the operation: get_operation with this operation_id and ' +
   'detail "pairs" (every pair in full: its schemas, the schemas undecided at the pair and the ' +
