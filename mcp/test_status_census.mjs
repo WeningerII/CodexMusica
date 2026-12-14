@@ -22,12 +22,12 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JobStore } from './job_store.js';
-import { WorkflowSessions } from './workflow_sessions.js';
+import { WorkflowSessions, executeNative } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { requestContext } from './execution_context.js';
 import { continuationSemanticIdentity } from './state_codec.js';
 import { LEXICON_MANIFEST } from './lexicon_basis.js';
-import { _verdictInternals, MAX_WRITE_LINES } from './lyric_tools.js';
+import { _verdictInternals, MAX_WRITE_LINES, LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { legacySession, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
@@ -1253,6 +1253,32 @@ const follow = (client, receipt, extra = {}) => {
 };
 const done = (name) => ({ content: [{ type: 'text', text: `<${name} result>` }] });
 
+function recoverySweep(tag) {
+  const { seed_from, count } = LYRIC_TOOL_SCHEMAS.lyric_sweep;
+  return JSON.parse(
+    execFileSync(
+      'python3',
+      [
+        '-B',
+        '-c',
+        `
+import json, random, sys
+from quality import corpus_lines
+rng = random.Random(f"{corpus_lines.seed()}/{sys.argv[1]}")
+bounds = json.loads(sys.argv[2])
+print(json.dumps({key: rng.randint(*span) for key, span in bounds.items()}))
+`,
+        tag,
+        JSON.stringify({
+          seed_from: [seed_from.minValue, seed_from.maxValue],
+          count: [count.minValue, count.maxValue],
+        }),
+      ],
+      { cwd: fileURLToPath(new URL('../lyric-harness/', import.meta.url)), encoding: 'utf8' }
+    )
+  );
+}
+
 test('a running operation is read again and never sent again; a dropped connection reads it too', async (t) => {
   let release;
   const gate = new Promise((resolve) => {
@@ -1269,7 +1295,7 @@ test('a running operation is read again and never sent again; a dropped connecti
   });
   let client = await sessionClient(t, sessions);
   const opened = await send(client, 'begin_lyrics', {});
-  const sweep = { session_id: opened.session_id, seed_from: 1, count: 1 };
+  const sweep = { session_id: opened.session_id, ...recoverySweep(t.name) };
   const queued = await send(client, 'lyric_sweep', sweep);
   assert.equal(queued.status, 'pending');
   const poll = {
@@ -1278,6 +1304,9 @@ test('a running operation is read again and never sent again; a dropped connecti
     call: { tool: 'get_operation', args: { operation_id: queued.operation_id } },
   };
   assert.deepEqual(queued.outcome, poll);
+  const parent = await send(client, 'get_operation', { operation_id: opened.session_id });
+  assert.deepEqual(parent.outcome, poll);
+  assert.equal(receiptOf(await follow(client, parent)).operation_id, queued.operation_id);
   // The same call sent twice is the same operation, still to be read.
   const twice = await send(client, 'lyric_sweep', sweep);
   assert.equal(twice.operation_id, queued.operation_id);
@@ -1310,6 +1339,9 @@ test('a running operation is read again and never sent again; a dropped connecti
   const again = await send(client, 'lyric_sweep', sweep);
   assert.equal(again.operation_id, queued.operation_id);
   assert.equal(again.status, 'completed');
+  const recovered = await send(client, 'get_operation', { operation_id: opened.session_id });
+  assert.deepEqual(recovered.outcome, poll);
+  assert.deepEqual(receiptOf(await follow(client, recovered)), finished);
   assert.equal(dispatched, 1, 'the work still ran once');
 });
 
@@ -1427,10 +1459,86 @@ test('an interrupted operation is resumed only when that is safe', async (t) => 
   assert.equal(record.outcome.kind, 'unknown');
 });
 
-// Stage 0, two runs: the server was killed for memory while one long grade
-// ran; the agent resumed it as told; the resume was killed the same way. The
-// receipt said "interrupted, resumable" both times.
-test('an operation cut by a process restart says how many in a row; after two, resuming is the person’s choice', async (t) => {
+test('an interrupted sweep crosses engines with only the submitted inputs', async (t) => {
+  const { store, directory } = storeFor(t);
+  const original = new WorkflowSessions({ store, execute: () => new Promise(() => {}) });
+  const client = await sessionClient(t, original);
+  const opened = await send(client, 'begin_lyrics', {});
+  const args = recoverySweep(t.name);
+  const op = await send(client, 'lyric_sweep', { session_id: opened.session_id, ...args });
+  const record = store.get(op.operation_id);
+  const before = record.checkpoint.session;
+  before.semantic_identity = sha(before.semantic_identity);
+  const [setting] = await automaticFormCandidates(args);
+  recordCreation(before.native.task, 'lyric_sweep', args, {
+    exit_code: 0,
+    accepted_shown: [args.seed_from],
+    catalog_selection: catalogSelection({ song_form: setting }),
+  });
+  assert.ok(before.native.task.workflow.sweeps.length);
+  store.write(record);
+  const seen = [];
+  const current = new WorkflowSessions({
+    store: new JobStore(directory),
+    execute: async (session, name, input) => {
+      seen.push({ session, name, input });
+      return executeNative(session, name, input);
+    },
+  });
+  const after = await sessionClient(t, current);
+  const read = await send(after, 'get_operation', { operation_id: op.operation_id });
+  assert.equal(read.resumable, false);
+  assert.deepEqual(read.outcome, nextCall(call('lyric_sweep', args)));
+  const changed = await after.callTool({
+    name: 'lyric_sweep',
+    arguments: { session_id: read.session_id, ...stated(args) },
+  });
+  assert.equal(changed.isError, true);
+  assert.match(changed.content[0].text, /CONTINUATION_MIGRATION_REQUIRED/);
+  const replacement = receiptOf(await follow(after, read));
+  assert.equal(receiptOf(await follow(after, read)).operation_id, replacement.operation_id);
+  await current.wait(replacement.operation_id);
+  const completed = receiptOf(await follow(after, replacement));
+  assert.equal(completed.status, 'completed');
+  assert.equal(completed.tool_error, undefined);
+  const result = JSON.parse(completed.tool_result.content.at(-1).text);
+  assert.equal(result.exit_code, 0);
+  assert.equal(result.window.seed_from, args.seed_from);
+  assert.equal(result.window.count, args.count);
+  assert.deepEqual(seen, [{ session: current.fresh('lyrics'), name: 'lyric_sweep', input: args }]);
+});
+
+test('a crash with no authenticated result or checkpoint names a fresh session in the same phase', async (t) => {
+  const sessions = new WorkflowSessions({
+    store: storeFor(t).store,
+    execute: async (session, name) => {
+      const verdict = _verdictInternals.verdictOf({ code: 1, stdout: '', stderr: '' });
+      return {
+        session,
+        result: withOutcome(name, { content: [{ type: 'text', text: JSON.stringify(verdict) }] }),
+      };
+    },
+  });
+  const client = await sessionClient(t, sessions);
+  const opened = await send(client, 'begin_lyrics', {});
+  const op = await send(client, 'lyric_sweep', {
+    session_id: opened.session_id,
+    ...recoverySweep(t.name),
+  });
+  await sessions.wait(op.operation_id);
+  const read = await send(client, 'get_operation', { operation_id: op.operation_id });
+  assert.equal(
+    read.note,
+    "No result from the failed call was kept. Call begin_lyrics in the same phase and continue from the person's original request."
+  );
+  assert.deepEqual(read.outcome, nextCall(call('begin_lyrics', { phase: 'create' })));
+  assert.deepEqual(JSON.parse(read.tool_result.content.at(-1).text).outcome, read.outcome);
+  const again = receiptOf(await follow(client, read));
+  assert.notEqual(again.session_id, opened.session_id);
+  assert.deepEqual(sessions.record(again.session_id, 'lyrics').session, sessions.fresh('lyrics'));
+});
+
+test('a resumable operation stays with the writer through repeated process restarts', async (t) => {
   const { store, directory } = storeFor(t);
   const never = () => new Promise(() => {});
   let sessions = new WorkflowSessions({ store, execute: never });
@@ -1438,8 +1546,7 @@ test('an operation cut by a process restart says how many in a row; after two, r
   const opened = await send(client, 'begin_lyrics', {});
   const queued = await send(client, 'lyric_sweep', {
     session_id: opened.session_id,
-    seed_from: 1,
-    count: 1,
+    ...recoverySweep(t.name),
   });
   assert.equal(queued.status, 'pending');
   assert.equal(queued.restarts_in_a_row, undefined);
@@ -1465,14 +1572,10 @@ test('an operation cut by a process restart says how many in a row; after two, r
   assert.equal(twice.status, 'interrupted');
   assert.equal(twice.resumable, true);
   assert.equal(twice.restarts_in_a_row, 2);
-  // Two in a row: the same work has not survived twice, so going on is the
-  // person's choice. The call that takes the answer is still the resume.
-  assert.deepEqual(twice.outcome, {
-    kind: 'decision',
-    by: 'person',
-    call: { tool: 'resume_operation', args: { operation_id: resumed.operation_id } },
-  });
-  // And when the person says yes, the resume works: admitted, run once, finished.
+  assert.deepEqual(
+    twice.outcome,
+    nextCall(call('resume_operation', { operation_id: resumed.operation_id }))
+  );
   const third = receiptOf(await follow(client, twice));
   assert.equal(third.status, 'pending');
   await sessions.wait(third.operation_id);
@@ -1508,7 +1611,7 @@ test('a retired id is followed to its successor, or the workflow is opened again
   });
   const client = await sessionClient(t, sessions);
   // No successor: three sessions opened, the store keeps two.
-  const first = sessions.open('lyrics');
+  const first = sessions.open('lyrics', { phase: 'edit' });
   sessions.open('lyrics');
   sessions.open('lyrics');
   const gone = await send(client, 'get_operation', { operation_id: first.session_id });
@@ -1516,10 +1619,15 @@ test('a retired id is followed to its successor, or the workflow is opened again
   assert.deepEqual(gone.outcome, {
     kind: 'next_call',
     by: 'writer',
-    call: { tool: 'begin_lyrics', args: {} },
+    call: { tool: 'begin_lyrics', args: { phase: 'edit' } },
   });
   const reopened = receiptOf(await follow(client, gone));
   assert.equal(reopened.status, 'completed');
+  assert.equal(sessions.record(reopened.session_id, 'lyrics').session.task.phase, 'edit');
+  const stub = store.get(first.session_id);
+  assert.equal(stub.lyric_phase, 'edit');
+  for (const key of ['intent', 'checkpoint', 'progress', 'proposer_usage', 'response'])
+    assert.equal(stub[key], null);
   // A successor: the session advanced before its saved state was retired.
   const parent = sessions.open('lyrics');
   const child = sessions.submit(parent.session_id, 'lyrics', 'lyric_sweep', { seed_from: 1 });

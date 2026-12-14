@@ -4,7 +4,13 @@
 import { randomBytes } from 'node:crypto';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
-import { BRIEF_WIRE_SONG, admitLyricCall, vouchResumeWire } from './lyric_tools.js';
+import { z } from 'zod';
+import {
+  BRIEF_WIRE_SONG,
+  LYRIC_TOOL_SCHEMAS,
+  admitLyricCall,
+  vouchResumeWire,
+} from './lyric_tools.js';
 import { connectConnector } from './client.js';
 import { requestDigest } from './job_store.js';
 import { draftFromText, normalizeDraftLines, textRows } from './lyric_text.js';
@@ -25,6 +31,8 @@ import {
   nextCreationCall,
   planChanged,
   sameDeclaration,
+  sweepRefusal,
+  withOutcome,
 } from './lyric_workflow.js';
 
 // Persisted namespace from the first release: keep existing capabilities recoverable.
@@ -140,6 +148,38 @@ const storeAdmissionRefusal = (error, maxRecords, domain) => {
 //   says to put lines back and grade that draft first, so it is the writer's
 //   decision, and its call the one the gate admits for that grade.
 const act = (kind, tool, args = {}) => ({ kind, by: 'writer', call: { tool, args } });
+const NO_RESULT =
+  "No result from the failed call was kept. Call begin_lyrics in the same phase and continue from the person's original request.";
+const reopen = (phase) => act('next_call', 'begin_lyrics', { phase });
+const sweepInputs = z.object(LYRIC_TOOL_SCHEMAS.lyric_sweep).strict();
+
+// Only an interrupted sweep with no plan or later work can cross engines.
+// Read the submitted action, never a sweep result with its resolved draws.
+function interruptedSweep(record, session) {
+  const task = session.native?.task;
+  if (
+    record.state !== 'interrupted' ||
+    record.intent.action?.tool !== 'lyric_sweep' ||
+    session.task.domain !== 'lyrics' ||
+    session.task.phase !== 'create' ||
+    session.writer !== 'interview' ||
+    session.uncertain ||
+    session.recovery ||
+    session.native?.continuation ||
+    task?.plan ||
+    task?.workflow?.plan ||
+    task?.workflow?.first_plan ||
+    record.checkpoint?.accepted_lines ||
+    record.uncertain_proposal ||
+    record.progress ||
+    record.proposer_usage ||
+    session.semantic_identity === continuationSemanticIdentity()
+  )
+    return null;
+  const parsed = sweepInputs.safeParse(record.intent.action.arguments);
+  return parsed.success && !sweepRefusal(parsed.data) ? parsed.data : null;
+}
+
 const briefRefused = (receipt) =>
   receipt.tool === 'lyric_revise' &&
   (receipt.tool_result?.content || []).some(
@@ -147,6 +187,8 @@ const briefRefused = (receipt) =>
   );
 export function receiptOutcome(receipt, session, domain, args = null) {
   const id = receipt.operation_id;
+  if (receipt.successor_id && session?.task?.domain === 'lyrics')
+    return act('next_call', 'get_operation', { operation_id: receipt.successor_id });
   if (receipt.status === 'pending') return act('next_call', 'get_operation', { operation_id: id });
   if (receipt.status === 'retired') {
     if (receipt.successor_id)
@@ -158,15 +200,6 @@ export function receiptOutcome(receipt, session, domain, args = null) {
         : { kind: 'decision', by: 'writer' };
   }
   if (receipt.status === 'interrupted') {
-    // Cut by a process restart twice in a row, the operation and its resume:
-    // the same work has not survived twice, so a third try is the person's
-    // choice. The call that takes the answer is still the resume.
-    if (receipt.resumable && receipt.restarts_in_a_row >= 2)
-      return {
-        kind: 'decision',
-        by: 'person',
-        call: { tool: 'resume_operation', args: { operation_id: id } },
-      };
     if (receipt.resumable) return act('next_call', 'resume_operation', { operation_id: id });
     if (receipt.uncertain_proposal || receipt.tool !== 'lyric_revise' || !receipt.session_id)
       return act('unknown', 'get_operation', { operation_id: id });
@@ -860,8 +893,14 @@ export class WorkflowSessions {
           );
         // It cannot resume, so nothing of it replays: new work starts from the
         // session as it was before this operation, without its pending run.
-        session = clone(original);
-        session.native.continuation = null;
+        const inputs =
+          tool === 'lyric_sweep' && !this.store.failure && interruptedSweep(parent, original);
+        if (inputs && requestDigest(inputs) === requestDigest(args)) {
+          session = this.fresh('lyrics');
+        } else {
+          session = clone(original);
+          session.native.continuation = null;
+        }
       } else {
         session = clone(original);
       }
@@ -1205,6 +1244,8 @@ export class WorkflowSessions {
         expires_at: found.updated_at + this.store.ttlMs,
         uncertain_proposal: false,
       };
+      if (!retired.successor_id && found.lyric_phase && domain !== 'recipe' && !this.store.failure)
+        return { ...retired, note: NO_RESULT, outcome: reopen(found.lyric_phase) };
       return { ...retired, outcome: receiptOutcome(retired, null, domain) };
     }
     const { record, session } = this.record(id, domain);
@@ -1251,6 +1292,44 @@ export class WorkflowSessions {
         record.proposer_usage?.accounting_unknown
       ),
     };
+    if (
+      !receipt.successor_id &&
+      !this.store.failure &&
+      session.task.domain === 'lyrics' &&
+      session.writer === 'interview' &&
+      !receipt.uncertain_proposal
+    ) {
+      const inputs = interruptedSweep(record, session);
+      if (inputs) return { ...receipt, outcome: act('next_call', 'lyric_sweep', inputs) };
+      const verdict =
+        receipt.status === 'completed' &&
+        ['lyric_sweep', 'lyric_plan', 'lyric_revise', 'lyric_check', 'lyric_recover'].includes(
+          receipt.tool
+        )
+          ? verdictOf(result)
+          : null;
+      if (
+        verdict?.exit_code === 1 &&
+        verdict.measurement_status === 'no_authenticated_verdict' &&
+        !verdict.uncertain_proposal &&
+        !verdict.checkpoint &&
+        !verdict.state &&
+        !verdict.final_draft &&
+        !session.recovery &&
+        !session.native?.continuation &&
+        !accepted
+      ) {
+        const outcome = reopen(session.task.phase);
+        return {
+          ...receipt,
+          note: NO_RESULT,
+          outcome,
+          tool_result: withOutcome(receipt.tool, receipt.tool_result, {}, (_, v) =>
+            v?.exit_code === 1 ? outcome : null
+          ),
+        };
+      }
+    }
     const outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
     return outcome ? { ...receipt, outcome } : receipt;
   }

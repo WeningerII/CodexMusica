@@ -60,7 +60,7 @@ const resultShape = {
     .number()
     .optional()
     .describe(
-      'On an operation interrupted by a process restart: how many restarts in a row cut it and the operations it was resumed from. At 2 or more the same work has not survived twice, and `outcome` gives the choice to resume again to the person.'
+      'On an operation interrupted by a process restart: how many restarts in a row cut it and the operations it was resumed from. For a new song, call resume_operation whenever resumable is true, including after repeated restarts.'
     ),
   resumable: z.boolean(),
   durable: z.boolean(),

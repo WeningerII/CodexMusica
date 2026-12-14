@@ -121,6 +121,9 @@ function retiredStub(record, now) {
   const stub = {};
   for (const key of Object.keys(record))
     stub[key] = PAYLOAD_FIELDS.includes(key) ? null : record[key];
+  const task = record.response?.body?.session?.task ?? record.checkpoint?.session?.task;
+  if (task?.domain === 'lyrics' && ['create', 'edit'].includes(task.phase))
+    stub.lyric_phase = task.phase;
   return Object.assign(stub, {
     state: 'retired',
     intent: null,
