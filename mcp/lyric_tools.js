@@ -401,7 +401,7 @@ export const probeReaderSchemeOfWorker = () =>
 export const _workerInternals = bridge.internals;
 
 const JOURNAL_LIMIT =
-  'This run cannot resume. Keep the accepted draft and journal. An identical restart may hit the same limit. Only if the person chooses independent work, call lyric_revise with new_run: true, the accepted draft and a smaller revision budget (for example, max_rounds: 1 if previously unlimited). Keep all song requirements.';
+  'This run cannot resume. Keep the accepted draft and journal. An identical restart may hit the same limit. Only if the person chooses independent work, call lyric_revise with new_run: true, the accepted draft and a smaller revision budget. If rounds were unlimited, max_rounds: 1 caps them at one. Keep all song requirements.';
 const UNCERTAIN_REQUEST =
   'The last provider request may have completed and incurred a charge. It cannot safely resume. Do not replay it. To export accepted edits, call lyric_revise with only recover_only: true and the original checkpoint.';
 
