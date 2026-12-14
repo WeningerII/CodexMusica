@@ -3122,7 +3122,9 @@ function reviseDescription({ kitchen = false } = {}) {
     'stop is not finished; its note names the next call. ' +
     'Budget fields (max_rounds, attempts, backtrack) are declared once per run; a ' +
     `moved declaration is refused. Every sung line, in the draft and in each answer, is at most ${MAX_LINE_CHARS} characters. ` +
-    'A journal_capacity stop preserves the exact journal and accepted draft and cannot resume. ';
+    'A journal_capacity stop preserves ' +
+    'the exact journal and accepted draft and cannot resume; reduce the requested scope before independent ' +
+    'new_run work. ';
   const interview =
     "YOU WRITE EVERY LINE. A suspended call returns [AWAITING PROPOSAL] and the writer's brief for ONE " +
     'question as its first text block — which lines and what they must answer — and no song. Answer by calling lyric_revise again with only `answer` (exactly one ' +
