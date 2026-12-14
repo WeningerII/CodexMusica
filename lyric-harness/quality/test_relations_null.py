@@ -175,8 +175,9 @@ def _rhyming(n, tag):
 # from the fixed-seed redeal of their word bag rather than from a property
 # of their words, so a draw for it would have been chosen by the verdict
 # under test.~~ §4 now draws its four lines (`_leonine`): plain sung lines
-# of 6 to 12 words, each holding a word inside the line (neither its first
-# nor its last) that rhymes with the last word by the dictionary's rhyme
+# of 6 to 12 words, each holding a word before the last (~~neither its first
+# nor its last~~ -- the first word too since 2026-12-11, see `_leonine`)
+# that rhymes with the last word by the dictionary's rhyme
 # key, both words on one reading and neither demoted from stress
 # (`_leonine_pairs`), so the searched caesura has a stressed rhyme pair to
 # observe in every line, stated from cmudict phones, `CL.end_key` and the
@@ -187,8 +188,9 @@ def _rhyming(n, tag):
 # unresolved readings, whichever ones they are.
 def _leonine_pairs(line):
     """-> the line's LEONINE PAIRS by the dictionary: (word, last word) for
-    each word INSIDE the line (neither its first word nor its last),
-    spelled otherwise than the last word, whose rhyme key
+    each word BEFORE the last (~~inside the line, neither its first word
+    nor its last~~ -- the first word counts since 2026-12-11, see
+    `_leonine`), spelled otherwise than the last word, whose rhyme key
     (`CL.end_key`, the phones from the last primary-stressed vowel on) is
     the last word's, where both words are SURE: one dictionary reading
     (`DB.one_reading`), one reading in the reader's lexicon, accent
@@ -209,7 +211,7 @@ def _leonine_pairs(line):
     key = CL.end_key(line, "rhyme")
     if not ws or key is None or not sure(ws[-1]):
         return []
-    return [(w, ws[-1]) for w in ws[1:-1]
+    return [(w, ws[-1]) for w in ws[:-1]
             if w != ws[-1] and CL.end_key(w, "rhyme") == key and sure(w)]
 
 
@@ -220,15 +222,28 @@ def _leonine(n, tag):
     cut whose two halves end on two stressed words that rhyme, neither of
     them on a reading the reader leaves unresolved.
 
-    INSIDE THE LINE, NOT ITS FIRST WORD. A half that begins at the line head
-    and one that runs to its end are read as WHOLE halves, which must meet
-    at one cut (`relations` `at_caesura`), so a first-word partner pairs
-    only when it is the whole first half and its rhyme opens the second
-    half. Measured 2026-12-11 over the whole pool this rule keeps (1,082
-    distinct lines; without the first-word exclusion it keeps 1,165): a
-    one-line stream under `caesura:searched` confirms a leonine witness on
-    every one of the 1,082, while 76 of the 1,165, each with no partner but
-    its first word, confirmed none. Nothing else in the line is narrowed."""
+    ~~INSIDE THE LINE, NOT ITS FIRST WORD. A half that begins at the line
+    head and one that runs to its end are read as WHOLE halves, which must
+    meet at one cut (`relations` `at_caesura`), so a first-word partner
+    pairs only when it is the whole first half and its rhyme opens the
+    second half. Measured 2026-12-11 over the whole pool this rule keeps
+    (1,082 distinct lines; without the first-word exclusion it keeps
+    1,165): a one-line stream under `caesura:searched` confirms a leonine
+    witness on every one of the 1,082, while 76 of the 1,165, each with no
+    partner but its first word, confirmed none.~~
+
+    THE FIRST WORD COUNTS (2026-12-11, r2/leonine-first-word). The
+    exclusion above worked around `at_caesura` reading a WHOLE half from
+    POSITION, so a leonine member on the first word was refused unless its
+    partner opened the second half. It now reads a whole half from the
+    schema's span rule (leonine's members are sub-spans), and the
+    exclusion is gone. Measured over the whole pool this rule keeps (1,165
+    distinct lines, the 1,082 plus the 83 whose only partner is the first
+    word): a one-line stream under `caesura:searched` confirms a leonine
+    witness on 1,162. The other 3 each carry a spaced enclitic (`land 's`,
+    `I 'd`, `beauty 's`) that the reader joins to the word before it, so
+    the dictionary's word is not the stream's token; none of the 3 rests
+    on its first word. Nothing else in the line is narrowed."""
     plain = CL.filter_from("6-12", plain=True, is_readable=True, keyed=True)
     return CL.lines(n, tag, lambda line: (
         plain(line) and bool(_leonine_pairs(line))))
@@ -624,7 +639,7 @@ def s4_prepare_per_replicate():
     lines = _leonine(4, "relations_null/leonine")
     pairs = [_leonine_pairs(line) for line in lines]
     check("PREMISE: §4 draws four lines, each holding a leonine pair by "
-          "the dictionary (a word inside the line, spelled otherwise than "
+          "the dictionary (a word before the last, spelled otherwise than "
           "the last word, on its rhyme key, both sure)",
           len(lines) == 4 and all(pairs),
           f"{CL.said()}; lines {lines}; pairs {pairs}")
