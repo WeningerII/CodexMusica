@@ -925,12 +925,28 @@ row({
   code: 'Job persistence unavailable',
   where: 'job_store.js assertHealthy(): the store latched after a failed write',
   shape: 'bare',
-  owner: 'D9',
+  phrases: [
+    '. No session was opened. Once storage is restored, retry begin_lyrics with the same arguments.',
+  ],
   reach: async (r) => {
+    const session_id = r.seed('lyrics');
+    const operation_id = interrupted(r, 'lyric_sweep', (s) => s);
     r.store.failure = 'disk full';
     const before = r.store.records.size;
     assert.throws(() => r.store.assertHealthy(), { code: 'JOB_PERSISTENCE_UNAVAILABLE' });
     const refused = await r.call('begin_lyrics', {});
+    const submitted = await r.call('lyric_revise', { session_id });
+    assert.ok(
+      submitted.text.endsWith(
+        '. Once storage is restored, repeat the same call with the same session_id and arguments.'
+      )
+    );
+    assert.doesNotMatch(submitted.text, /retry begin_lyrics|Call get_operation/);
+    const resumed = await r.call('resume_operation', { operation_id });
+    assert.ok(
+      resumed.text.endsWith('. Call get_operation with the operation_id to read the saved receipt.')
+    );
+    assert.doesNotMatch(resumed.text, /retry begin_lyrics|repeat the same call/);
     assert.equal(r.store.records.size, before);
     return refused;
   },

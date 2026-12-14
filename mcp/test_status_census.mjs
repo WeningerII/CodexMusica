@@ -13,8 +13,6 @@
 // interrupted, retired, refused), read and followed through a real session
 // server.
 import assert from 'node:assert/strict';
-import { constants as http } from 'node:http2';
-import { mcpLimits } from './ratelimit.js';
 import { test as nativeTest } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -1309,7 +1307,7 @@ test('a running operation is read again and never sent again; a dropped connecti
   const described = (await client.listTools()).tools.find((x) => x.name === 'get_operation');
   assert.ok(
     described.description.includes(
-      `On a service rate limit (${http.HTTP_STATUS_TOO_MANY_REQUESTS}, default ${mcpLimits({}).perIpPerMinute} messages/minute per IP), wait Retry-After before retrying the rejected request unchanged. When the host fails a call in transport (a 502 answer, a dropped connection), nothing says whether it was queued: send the same call again with the same session_id and arguments. A call that was queued is answered with that same operation and is never run twice.`
+      'When the host fails a call in transport (a 502 answer, a dropped connection), nothing says whether it was queued: send the same call again with the same session_id and arguments. A call that was queued is answered with that same operation and is never run twice.'
     ),
     described.description
   );

@@ -1263,6 +1263,9 @@ exec "$PLAN_DIES_PYTHON" "$@"
       assert.equal(verdict.outcome.by, 'writer');
       assert.match(verdict.stderr, /fixture: the plan step died/);
       assert.equal(verdict.plan_sha256, undefined);
+      const planRetry =
+        ' The plan step failed before revision began. Once planning is available, retry lyric_revise with the same arguments and plan hash.';
+      assert.ok(verdict.meaning.endsWith(planRetry));
       assert.deepEqual(stopped.ran, ['plan']);
       // No plan was named: the loop goes ahead as it did before, and its
       // verdict names no plan, since none was built to name.
@@ -1270,6 +1273,7 @@ exec "$PLAN_DIES_PYTHON" "$@"
       const went = JSON.parse(said(unnamed.result));
       assert.equal(went.exit_code, built.exit_code, said(unnamed.result).slice(0, 2000));
       assert.equal(went.plan_sha256, undefined);
+      assert.ok(!went.meaning.includes(planRetry));
       assert.deepEqual(unnamed.ran, loop);
 
       // The named request ran only the plan. Restore it before repeating that request.
@@ -1293,6 +1297,7 @@ exec "$PLAN_DIES_PYTHON" "$@"
       assert.equal(bare.plan_refusal, undefined);
       assert.equal(bare.plan_sha256, undefined);
       assert.doesNotMatch(said(unsaid.result), /PLAN_CHANGED|planner refuses/);
+      assert.ok(!bare.meaning.includes(planRetry));
       assert.deepEqual(unsaid.ran, ['plan']);
       // And with no plan named the loop goes ahead, as above.
       const onward = await revise(seed, null);

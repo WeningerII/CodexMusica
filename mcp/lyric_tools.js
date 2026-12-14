@@ -1315,9 +1315,6 @@ function verdictOf(r) {
     ...verificationEvidenceOf(r),
     ...resumeEvidenceOf(r),
   };
-  // A saved revision has its own explicit resume or export instructions.
-  if (r.code === 1 && !Array.isArray(r.checkpoint?.accepted_lines))
-    v.meaning += ' Do not retry. Tell the person the service failed and the outcome is unknown.';
   if (r.code === 1 && r.stderr) {
     v.stderr = String(r.stderr).slice(-8000);
     v.stderr_truncated = String(r.stderr).length > 8000;
@@ -4007,7 +4004,12 @@ export function registerLyricTools(server, tool) {
                   if (named && expected !== planSha256) throw refuse(planChangedRefusal(a.seed));
                 } else if (named) {
                   const stopped = verdictOf(built);
-                  if (!stopped.plan_refusal) return stopped;
+                  if (!stopped.plan_refusal) {
+                    if (built.code === 1)
+                      stopped.meaning +=
+                        ' The plan step failed before revision began. Once planning is available, retry lyric_revise with the same arguments and plan hash.';
+                    return stopped;
+                  }
                   const reason = String(stopped.refusal ?? '')
                     .split('\n')[0]
                     .trim();
