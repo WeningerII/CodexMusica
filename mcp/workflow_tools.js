@@ -122,11 +122,11 @@ function response(value, { toolError = false } = {}) {
 }
 
 const newSongGuide =
-  "For a new song, read the verdict's outcome (the receipt's on refusal). " +
-  'If outcome.kind is unknown, use only the recovery read if given. Never resend work. Otherwise follow outcome.by. ' +
-  'If outcome.by is person, stop and ask before using the call that takes their answer. ' +
-  'If outcome.by is writer, resolve decisions yourself within the user’s constraints, supply any requested draft or answer, ' +
-  'send outcome.call with the latest session_id and poll. Keep going in this turn. ' +
+  "New songs use the verdict's outcome (receipt's on refusal). " +
+  'Unknown outcome.kind allows recovery reads only. Otherwise: ' +
+  'If outcome.by is person, stop and ask before calling. ' +
+  'If outcome.by is writer, resolve decisions within user constraints, supply draft or answer as needed, ' +
+  'send outcome.call with the latest session_id and poll this turn. ' +
   'Show the song only on completed lyric_revise with finished_clean, exit_code 0 and certified true. Copy its first block exactly.';
 
 function sessionGuide(domains, compatibility) {
@@ -148,10 +148,10 @@ function sessionGuide(domains, compatibility) {
     recipe && lyrics
       ? "Codex Musica serves recording recipes and lyrics on this one connection. A session refuses the other family's tools (SESSION_SCOPE); keep each workflow's latest session_id separately."
       : `Codex Musica ${recipe ? 'recording recipes' : 'lyrics'}, with sessions kept by the server.`,
-    `SESSIONS. ${opens} and return a session_id; pass the latest session_id to that workflow's next call. The server carries what the engine guidance below has a caller-managed client thread by hand — ${carried} — so never send those with a session_id.`,
-    "Every call that opens a session or takes a session_id, and get_operation, ends its content with a receipt (a JSON object) holding the next session_id; an immediate refusal has none. Every block before the receipt is the tool's own output with private state withheld (workspace" +
+    `SESSIONS. ${opens} and return a session_id; pass the latest session_id to that workflow's next call. The server carries ${carried}. Never send those with a session_id.`,
+    'Session calls and get_operation end with a receipt holding the next session_id; an immediate refusal has none. Tool blocks come first with private state withheld (workspace' +
       (compatibility && recipe ? ", except start_recipe's," : ',') +
-      ' run state and ids are removed from its JSON, and a continue footnote is rewritten for the session); the original song, plan or recipe text is exact. Reproduce requested results exactly when ready to present.',
+      ' run state and ids). Continue notes reflect the session. Preserve exact text when presenting results.',
     lyrics
       ? 'A completed lyric_grade or lyric_revise is published with a SHORT verdict: exit_code, meaning, certified, status and stop fields, `blocking` (what stands, one line each, and each line a requested obligation could not be judged on, with the words there that have more than one reading), a count of notes with `notes_by_code`, and `not_checked` (the coverage layers the request did not ask). Where the guidance below says to read findings, report, coverage, pronunciation_options or pronunciations, read them with get_operation and `detail` (optionally `lines`). A finished lyric_check is published with the same SHORT verdict and no song block. A finished lyric_screen is published as one line per pair (the ban, the coarse relations, the schemas it stands in, the declared relation\'s answer) and the report\'s own counts; `detail` "pairs" returns every pair in full.'
       : null,

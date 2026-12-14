@@ -865,6 +865,7 @@ test("F4: a new song's order, its length and how to continue sit inside the guid
     const { text } = await guideOf(t, build);
     for (const phrase of [
       "begin_lyrics phase 'create' is for a new song",
+      'finished_clean, exit_code 0 and certified true',
       'lyric_sweep, lyric_plan, lyric_screen, write every line, lyric_grade on that exact draft, lyric_revise',
       'A length is `lines`, a `lines` want or a draw of it.',
       'continue from the session_id in the completed receipt, even when the tool refused; a refusal without one names its own next step.',
