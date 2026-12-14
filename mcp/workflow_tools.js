@@ -209,7 +209,7 @@ const SESSION_RESTART =
 function sessionDescription(name, text, compatibility) {
   if (name === 'lyric_sweep')
     return text.replace(
-      'The window size can affect which catalog setting and seed are accepted. Follow the call named in the outcome.',
+      'The window size can affect which catalog setting and seed are accepted.',
       compatibility
         ? 'In a session, follow the call named in the outcome.'
         : 'Follow the call named in the outcome.'

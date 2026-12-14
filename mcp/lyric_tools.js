@@ -4613,7 +4613,7 @@ export function registerLyricTools(server, tool) {
         'is NOT a predicate rejecting a shape, so with `planned 0` the predicates never ran; sweep_outcome names ' +
         'the case, planner_refusals gives each reason and whether it is about the request (another window ' +
         "refuses the same way) or that seed's own draw (another seed may plan), and held_by counts, per " +
-        'predicate, the planned seeds it held for on its own. Each window is bounded. The window size can affect which catalog setting and seed are accepted. Follow the call named in the outcome. ' +
+        'predicate, the planned seeds it held for on its own. Each window is bounded. The window size can affect which catalog setting and seed are accepted. ' +
         EXECUTION_CONTRACT,
       inputSchema: LYRIC_TOOL_SCHEMAS.lyric_sweep,
     },

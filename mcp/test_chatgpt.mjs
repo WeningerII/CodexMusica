@@ -2035,10 +2035,21 @@ test('automatic sweep journals one start before dispatch and resumes the origina
   assert.equal(await sweep(c, args), operation_id);
   const repeat = async ({ session_id }) => finish(await sweep(c, { session_id }), firstStart);
   const nextArgs = await repeat(next);
-  const carried = starts.map(countFor).find((size) => size !== countFor(nextArgs.seed_from));
-  const advanced = await finish(await sweep(c, { ...nextArgs, count: carried }), next.seed_from);
-  assert.deepEqual(counted, [firstStart, firstStart, next.seed_from]);
-  await repeat(advanced);
+  const automatic = await finish(await sweep(c, nextArgs), nextArgs.seed_from);
+  assert.deepEqual(counted, [firstStart, firstStart, nextArgs.seed_from]);
+  // Even a value equal to the previous draw is a given count when explicitly sent.
+  const given = { ...automatic, count: countFor(nextArgs.seed_from) };
+  const id = await sweep(c, given);
+  assert.equal(await sweep(c, given), id);
+  const later = await finish(id, given.seed_from, given.count);
+  assert.equal(await sweep(c, given), id);
+  const kept = await finish(await sweep(c, later), later.seed_from, given.count);
+  const changed = starts.map(countFor).find((size) => size !== given.count);
+  assert.ok(legal.has(changed));
+  const replacement = { ...kept, count: changed };
+  const replaced = await finish(await sweep(c, replacement), kept.seed_from, changed);
+  await finish(await sweep(c, replaced), replaced.seed_from, changed);
+  assert.deepEqual(counted, [firstStart, firstStart, nextArgs.seed_from]);
   const fresh = async () => ({
     session_id: data(await call(c, 'begin_lyrics', {})).session_id,
     count,
@@ -2048,13 +2059,13 @@ test('automatic sweep journals one start before dispatch and resumes the origina
     minimum,
     count
   );
-  await finish(await sweep(c, { session_id: zero.session_id }), independent);
+  await finish(await sweep(c, { session_id: zero.session_id }), independent, count);
   const end = await finish(
     await sweep(c, { ...(await fresh()), seed_from: fields.seed_from.maximum }),
     fields.seed_from.maximum,
     count
   );
-  await finish(await sweep(c, end), end.seed_from);
+  await finish(await sweep(c, end), end.seed_from, count);
   const shared = await connectShared(t, sessions);
   const raw = await call(shared, 'lyric_sweep', { seed_from: firstStart });
   assert.equal(raw.isError, true);

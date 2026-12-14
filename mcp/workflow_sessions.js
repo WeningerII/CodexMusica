@@ -615,8 +615,10 @@ export async function executeNative(session, name, input) {
       session: next.native,
       verifySurface: false,
     });
-    const result = await withExecutionContext(childExecutionContext({ hostDraft }), () =>
-      client.call(name, args)
+    const drawnSweepCount = name === 'lyric_sweep' && session.given_sweep_count === undefined;
+    const result = await withExecutionContext(
+      childExecutionContext({ hostDraft, drawnSweepCount }),
+      () => client.call(name, args)
     );
     // The client drops a stopped run's continuation itself: a stop's archived
     // journal is provenance, not another pending question.
@@ -927,13 +929,12 @@ export class WorkflowSessions {
           ? parent.intent.effective_seed_from
           : (session.drawn_sweep_start ?? this.drawSweepStart()));
       if (args.seed_from === undefined) session.drawn_sweep_start = effectiveSeed;
+      if (args.count !== undefined) session.given_sweep_count = args.count;
       // Older interrupted sweeps had a required count in the original action.
       effectiveCount = resumed
         ? (parent.intent.effective_count ?? args.count)
-        : !session.swept && args.count !== undefined
-          ? args.count
-          : this.drawSweepCount(effectiveSeed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count);
-      session.swept = true;
+        : (session.given_sweep_count ??
+          this.drawSweepCount(effectiveSeed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count));
       args = { ...args, seed_from: effectiveSeed, count: effectiveCount };
     }
     // A receipt written by an earlier release is copied here unchanged, so the
