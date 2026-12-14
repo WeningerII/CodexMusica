@@ -554,8 +554,7 @@ export function statementsOf(args, wantKey = 'want') {
 export const isAutomaticForm = (args) => args.form === undefined && args.catalog_form === undefined;
 
 export const MAX_SWEEP_START = 2147483000;
-export const onlySeedRefusals = (reasons) =>
-  reasons.length > 0 && reasons.every((g) => g?.scope === 'seed');
+export const nextSweepStart = (next) => next % (MAX_SWEEP_START + 1);
 
 export function automaticSweepArgs(args) {
   if (!isAutomaticForm(args)) return args;
@@ -1726,12 +1725,11 @@ export function outcomeOf(tool, v, args = {}) {
     // (sessionOutcome).
     if (
       v.sweep_outcome === 'planner refused every seed' &&
-      onlySeedRefusals(reasons) &&
+      (!reasons.length || reasons.some((g) => g?.scope !== 'request')) &&
       Number.isInteger(from) &&
-      from >= 0 &&
-      from <= MAX_SWEEP_START
+      from >= 0
     )
-      return takeOn(callOf('lyric_sweep', { seed_from: from }));
+      return takeOn(callOf('lyric_sweep', { seed_from: nextSweepStart(from) }));
     return choose(
       v.sweep_outcome === 'arguments refused' ? 'writer' : 'person',
       callOf('lyric_sweep')

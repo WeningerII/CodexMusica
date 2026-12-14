@@ -478,11 +478,7 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
         if (compatibility)
           shape[key] = schema.optional().describe(CALLER_MANAGED + (schema.description ?? ''));
       } else if (tool.name === 'lyric_sweep' && key === 'seed_from') {
-        shape[key] = schema
-          .optional()
-          .describe(
-            'Omit to draw once on the first automatic session sweep or reuse the latest automatic start. Set seed_from to next_seed_from to continue, or supply an explicit start (including 0). Required with a named form or without session_id.'
-          );
+        shape[key] = schema.optional().describe(schema.description);
       } else if (SESSION_PARAMETERS[key]) {
         shape[key] = schema.describe(
           SESSION_PARAMETERS[key] +

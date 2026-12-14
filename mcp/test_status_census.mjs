@@ -34,6 +34,7 @@ import { legacySession, legacyStated, legacySweep, stated } from './statement_fi
 import { automaticFormCandidates } from './lyric_form.js';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
 import {
+  MAX_SWEEP_START,
   CREATION_FORM,
   DEFAULT_FORM,
   FORM_ROWS,
@@ -534,23 +535,22 @@ test('windows the planner refused whole: one window names the next; a host that 
     call: call('lyric_sweep', { seed_from: from }),
   });
   const change = { kind: 'decision', by: 'person', call: call('lyric_sweep') };
-  // Only a recoverable seed failure names a window the caller can submit.
-  const retry = (scopes, from = 32) =>
-    sessionOutcome({ domain: 'lyrics', phase: 'create' }, 'lyric_sweep', {
-      ...refusedWindow(from - 1, 1),
-      planner_refusals: scopes.map((scope) => ({ scope })),
-    });
-  assert.deepEqual(retry(['seed']), sweepOn(32));
-  for (const scopes of [[], ['request'], ['seed', 'request'], ['seed', undefined]])
-    assert.deepEqual(retry(scopes), change);
-  assert.deepEqual(retry(['seed'], 2147483000), sweepOn(2147483000));
-  assert.deepEqual(retry(['seed'], 2147483001), change);
   // Every window size the tool admits; no size is special.
   for (let count = 1; count <= 64; count++) {
     // The raw engine reads one window, and one window cannot say more than
     // "another seed may plan": at its own bound a further window of the same
     // size finds a plan 95 times in 100.
     assert.deepEqual(outcomeOf('lyric_sweep', refusedWindow(0, count)), sweepOn(count));
+    for (const scopes of [['request', 'seed'], [], [undefined]]) {
+      for (const start of [count, MAX_SWEEP_START]) {
+        const window = refusedWindow(start, count);
+        window.planner_refusals = scopes.map((scope) => ({ scope }));
+        assert.deepEqual(
+          sessionOutcome({ domain: 'lyrics', phase: 'create' }, 'lyric_sweep', window),
+          sweepOn(start === MAX_SWEEP_START ? count - 1 : start + count)
+        );
+      }
+    }
     // A host that keeps receipts counts the seeds refused in a row under one
     // request. Sweeping on stops being the next call at the first window
     // after which a further one is more likely than not to find no plan

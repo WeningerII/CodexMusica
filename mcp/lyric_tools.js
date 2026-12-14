@@ -83,7 +83,7 @@ import {
   sweepNextLine,
   sweepNextCall,
   MAX_SWEEP_START,
-  onlySeedRefusals,
+  nextSweepStart,
   isAutomaticForm,
   automaticSweepArgs,
   noneKeptMeaning,
@@ -2048,7 +2048,7 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
   else if (legacy) Object.assign(v, legacy);
   if (recorded || legacy) {
     Object.assign(v, extractAcceptedList(stdout));
-    v.window = { seed_from: from, count: n, next_seed_from: from + n };
+    v.window = { seed_from: from, count: n, next_seed_from: nextSweepStart(from + n) };
     // What emptied the window, as the planner and the predicates said.
     const reasons = Array.isArray(sweep?.planner_refusals) ? sweep.planner_refusals : [];
     // What "no seed planned" says about the next seed: the harness records
@@ -2057,7 +2057,7 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
     const bound = typeof sweep?.plan_share_bound === 'number' ? sweep.plan_share_bound : null;
     if (bound != null) v.plan_share_bound = bound;
     if (v.planned === 0)
-      v.window_meaning = onlySeedRefusals(reasons)
+      v.window_meaning = reasons.some((g) => g.scope === 'seed')
         ? "the planner refused every seed in this window, and at least one reason is about that seed's own draw, so another seed under the same declaration may plan; the predicates never ran." +
           (bound != null
             ? ` None of the ${v.swept} seed(s) planned, so at most ${(100 * bound).toFixed(1)}% of seeds plan under this request (95% bound).`

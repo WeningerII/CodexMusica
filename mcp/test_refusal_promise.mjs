@@ -212,14 +212,6 @@ const lyrics =
 // source (asserted in another file; judged on its source text) or website.
 const ROWS = [];
 const row = (spec) => ROWS.push(spec);
-row({
-  code: 'SEED_REQUIRED',
-  where: 'workflow_sessions.js submit(): a named form sweep without a starting seed',
-  shape: 'bare',
-  phrases: ['lyric_sweep', 'seed_from'],
-  reach: (r) =>
-    r.call('lyric_sweep', { session_id: r.seed('lyrics'), count: 1, catalog_form: catalogForm }),
-});
 
 // --- The creation gate (lyric_workflow.js), through the real client.
 row({
@@ -1273,8 +1265,7 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // recorded settings the planner now refuses.
   // REPINNED 2026-11-30: bare ~~24~~ 25. One row joined the table: a resume
   // of an operation whose saved progress another engine wrote.
-  // A named sweep without seed_from now reaches admission for a bare refusal.
-  assert.deepEqual(shapes, { receipt: 34, bare: 26 });
+  assert.deepEqual(shapes, { receipt: 34, bare: 25 });
 });
 
 test('every coded refusal in the source has a row, and the gate has 19 texts', () => {

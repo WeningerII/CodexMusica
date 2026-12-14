@@ -115,6 +115,7 @@ Connector:
 | CONNECTOR_ATTEMPTS | 1 | `../mcp/lyric_tools.js` |
 | KITCHEN_ATTEMPTS | 3 | `../mcp/lyric_tools.js` |
 | REFUSAL_HEADLINE_MAX | 400 | `../mcp/lyric_tools.js` |
+| MAX_SWEEP_START | 2,147,483,000 | `../mcp/lyric_workflow.js` |
 | ADMISSION_MAX_LINES | 463 | `../mcp/meter_admission.js` |
 | ADMISSION_MAX_LINE_CHARS | 512 | `../mcp/meter_admission.js` |
 | REQUEST_BUDGET_LINE_CHARS | 200 | `../mcp/meter_admission.js` |

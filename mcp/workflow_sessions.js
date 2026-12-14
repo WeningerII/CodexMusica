@@ -21,7 +21,7 @@ import { HTTP_REQUEST_BYTES, jsonBytes } from './payload_limits.js';
 import { sessionView, verdictShape, DETAIL_FOR, LINE_PARTS, LINE_TOOLS } from './verdict_view.js';
 import {
   PLAN_FIELDS,
-  isAutomaticForm,
+  MAX_SWEEP_START,
   droppedOf,
   nextCreationCall,
   planChanged,
@@ -643,7 +643,7 @@ export class WorkflowSessions {
     execute = executeNative,
     createBudget = createOperationBudget,
     maxActive = 16,
-    drawSweepStart = () => randomInt(2 ** 30),
+    drawSweepStart = () => randomInt(MAX_SWEEP_START + 1),
   } = {}) {
     this.store = store;
     this.legacyStore = legacyStore;
@@ -912,21 +912,12 @@ export class WorkflowSessions {
     // alongside it so even a crash before the first worker turn is recoverable.
     let effectiveSeed;
     if (tool === 'lyric_sweep' && args.seed_from === undefined) {
-      if (isAutomaticForm(args))
-        effectiveSeed = resumed
-          ? parent.intent.effective_seed_from
-          : (session.automatic_sweep_start ?? this.drawSweepStart());
-      if (effectiveSeed === undefined)
-        throw fail(
-          'SEED_REQUIRED',
-          'Call lyric_sweep with seed_from. Only a fresh automatic sweep can draw a start.'
-        );
+      effectiveSeed = resumed
+        ? parent.intent.effective_seed_from
+        : (session.drawn_sweep_start ?? this.drawSweepStart());
+      session.drawn_sweep_start = effectiveSeed;
       args = { ...args, seed_from: effectiveSeed };
     }
-    // An explicit window (including zero) becomes the new automatic start.
-    // Omitting it later repeats that window, never a silent reroll.
-    if (tool === 'lyric_sweep' && isAutomaticForm(args))
-      session.automatic_sweep_start = args.seed_from;
     // A receipt written by an earlier release is copied here unchanged, so the
     // single-successor rule holds for it in the store that admits the
     // successor; the store adopts it in the same admission as the new record.
