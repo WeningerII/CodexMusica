@@ -9,6 +9,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, SESSION_STORE_LIMITS, publicToolResult } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
+import { _verdictInternals } from './lyric_tools.js';
 import { automaticFormCandidates } from './lyric_form.js';
 import { stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
@@ -1000,8 +1001,10 @@ test('tool refusals keep their code and abnormal harness exits have a separate l
   const lines = fixed.sections.reduce((total, section) => total + section.lines, 0);
   const refusal = await call(client, 'lyric_plan', { seed, lines, draw: ['lines'] });
   assert.match(refusal.content[0].text, /^Error: STATEMENT_CONFLICT:/);
+  const exits = Object.keys(_verdictInternals.EXIT_MEANING).map(Number);
   for (const result of [
     refusal,
+    ...exits.map((exit_code) => lyricResult(LINES[0], { exit_code })),
     ...[-1, 137].map((exit_code) => lyricResult(LINES[0], { exit_code })),
   ]) {
     const sessions = new WorkflowSessions({
@@ -1016,6 +1019,7 @@ test('tool refusals keep their code and abnormal harness exits have a separate l
     log.mock.calls.map((c) => c.arguments),
     [
       ['[lyric_step] {"tool":"lyric_plan","refusal_code":"STATEMENT_CONFLICT"}'],
+      ...exits.map((code) => [`[lyric_step] {"tool":"lyric_plan","exit_code":${code}}`]),
       ['[lyric_step] {"tool":"lyric_plan","exit_code":"HARNESS_FAILURE"}'],
       ['[lyric_step] {"tool":"lyric_plan","exit_code":"HARNESS_FAILURE"}'],
     ]

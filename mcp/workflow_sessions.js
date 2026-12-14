@@ -7,6 +7,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import {
   LYRIC_TOOL_SCHEMAS,
+  _verdictInternals,
   BRIEF_WIRE_SONG,
   admitLyricCall,
   vouchResumeWire,
@@ -27,6 +28,8 @@ import { HTTP_REQUEST_BYTES, jsonBytes } from './payload_limits.js';
 import { sessionView, verdictShape, DETAIL_FOR, LINE_PARTS, LINE_TOOLS } from './verdict_view.js';
 import {
   PLAN_FIELDS,
+  PLAN_CHANGED,
+  CREATION_FORM,
   droppedOf,
   nextCreationCall,
   planChanged,
@@ -640,7 +643,7 @@ export async function executeNative(session, name, input) {
 
 const refusalCodes = new Set([
   'CREATION_ORDER',
-  'CREATION_FORM',
+  CREATION_FORM.split(':', 1)[0],
   'CREATION_STATEMENT',
   'CREATION_PLAN',
   'CREATION_GRADE',
@@ -650,7 +653,7 @@ const refusalCodes = new Set([
   'STATEMENT_CONFLICT',
   'CONTINUATION_INVALID',
   'SESSION_CONTINUATION',
-  'PLAN_CHANGED',
+  PLAN_CHANGED,
   'SESSION_RESULT_NOT_KEPT',
 ]);
 let catalogIds;
@@ -659,7 +662,8 @@ function logLyricStep(tool, args, { result, session }) {
   if (session.task.domain !== 'lyrics' || !Object.hasOwn(LYRIC_TOOL_SCHEMAS, tool)) return;
   const verdict = verdictOf(result);
   const event = { tool };
-  if ([0, 1, 2, 3, 4, 5].includes(verdict?.exit_code)) event.exit_code = verdict.exit_code;
+  if (verdict && Object.hasOwn(_verdictInternals.EXIT_MEANING, verdict.exit_code))
+    event.exit_code = verdict.exit_code;
   else if (verdict) event.exit_code = 'HARNESS_FAILURE';
   else {
     const prefix = /^(?:Error: )?([A-Z_]+):/.exec(result?.content?.[0]?.text)?.[1];
