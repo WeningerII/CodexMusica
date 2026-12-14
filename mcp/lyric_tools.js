@@ -4901,12 +4901,15 @@ export function registerLyricTools(server, tool) {
         'not the paste. ' +
         'A declaration is REQUIRED: nothing declared means ' +
         'nothing mandated, and "nothing flagged" about that would be a vacuous pass. FLAGS are defects with line ' +
-        'numbers; everything else is reported as notes, which are measurements. The exit code is the verdict, as on ' +
+        'numbers; everything else is reported as notes, which are measurements. A clean requested check is complete. ' +
+        'In a session read blocking, certified and not_checked. Use get_operation with the same operation_id ' +
+        'and detail findings, coverage or pronunciations for specifics. For all fields below use detail full. ' +
+        'The exit code is the verdict, as on ' +
         'lyric_grade: 0 when nothing stands, 3 when a FLAG stands, 2 when coverage is incomplete; at 3 and at 2 `next` ' +
-        'says what to do. A clean requested check is complete. In a session read `blocking`, `certified` and `not_checked`. ' +
-        'Use get_operation with the same operation_id and detail "findings", "coverage" or "pronunciations" for specifics, ' +
-        'or "full" for the raw `flags`, `whole_flags`, `coverage`, `unreadable` count and `unreadable_findings`. ' +
-        '`schema_instance_evidence` is left out unless ' +
+        'says what to do. Read `flags` and `whole_flags` for ' +
+        'what stands, `certified` and `coverage` for whether every declared pair and requested layer was judged ' +
+        '(coverage.refused_obligations names what was not), and `unreadable` (a count) with `unreadable_findings` ' +
+        '(the findings) for what the lexicon could not read. `schema_instance_evidence` is left out unless ' +
         '`evidence` is true. ' +
         EXECUTION_CONTRACT,
       inputSchema: LYRIC_TOOL_SCHEMAS.lyric_check,
