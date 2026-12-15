@@ -611,7 +611,10 @@ test('the documents name exactly the wants and the length ways STATEABLE gives',
   const oldOrder = tracked.filter((path) => /sweep\/screen\/plan/.test(read(path)));
   assert.deepEqual(oldOrder, [], 'texts that name sweep, screen, plan in that order');
   const steps = read('docs/connector-directory-submission.md').replace(/\s+/g, ' ');
-  assert.ok(steps.includes(`Leave ${list(DRAWABLE.map(tick), 'and')} out.`));
+  const fields = ['seed_from', 'count', 'catalog_form', ...DRAWABLE];
+  assert.ok(
+    steps.includes(`Send ${list(fields.map(tick), 'or')} only where the person gave that value.`)
+  );
   const sweep = steps.slice(steps.indexOf('`begin_lyrics` → `lyric_sweep`')).split('Poll')[0];
   assert.ok(sweep);
   noSuggestedValue(sweep);

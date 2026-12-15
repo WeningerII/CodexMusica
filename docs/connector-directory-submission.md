@@ -141,10 +141,11 @@ listed under **Read / write** above.
      → the re-rendered recipe and the next `session_id`.
    - `render_recipe` with the latest `session_id` and `format: "prose"`.
    - `lyric_types` with `word_a` and `word_b` set to any two words of your own → answers at once.
-   - `begin_lyrics` → `lyric_sweep` with that `session_id`, `seed_from: 0`, `count: 12` and
-     `catalog_form: "nonet"`. Leave `lines`, `functions` and `melody` out. The sweep uses
-     the form's nine lines and draws the remaining choices without asking. Poll
-     `get_operation` with the returned `operation_id` until it is completed.
+   - `begin_lyrics` → `lyric_sweep` with that `session_id`. Send `seed_from`, `count`,
+     `catalog_form`, `lines`, `functions` or `melody` only where the person gave that
+     value. With nothing given, send only the `session_id`. The program draws everything
+     not given by seed. Poll `get_operation` with the returned `operation_id` until it is
+     completed.
 
 Lookups are side-effect-free. Session tools write only the caller's own session;
 repeating a call with the same `session_id` and arguments returns the same operation.
