@@ -1958,6 +1958,21 @@ export async function seededPlanArgs(a) {
   return [...planArgs(a), ...(contract ? [`--catalog-contract=${JSON.stringify(contract)}`] : [])];
 }
 
+function declarationArgs(args, a) {
+  if (a.group_types?.length) args.push(groupTypesArg(a.group_types));
+  if (a.functions) args.push(`--functions=${a.functions}`);
+  // The `=` spelling is mandatory here and not a style choice: the harness's
+  // `--title X` form takes exactly ONE argv token, so a multi-word title is
+  // only reachable through `--title=`. Guarded on truthiness like its two
+  // neighbours -- an empty string must not emit a bare `--title=`, which the
+  // harness reads back as `""`, which is what NOBODY DECLARED already means.
+  if (a.title) args.push(`--title=${a.title}`);
+  // `--narrative=` mirrors `--title=`: guarded on truthiness, and `off` is
+  // a legal value the CLI reads as "silence the layer" (M-189).
+  if (a.melody !== undefined) args.push(`--melody=${a.melody}`);
+  if (a.narrative) args.push(`--narrative=${a.narrative}`);
+}
+
 function planArgs(a) {
   const args = [`--seed=${a.seed}`];
   // No form named: the planner draws a catalog shape by the seed (owner's
@@ -1982,18 +1997,7 @@ function planArgs(a) {
   // coordinate off the tool call while groups and returns come off the plan
   // artifact -- a second statement of the mandate (doctrine 1).
   if (a.relation) args.push(`--relation=${a.relation}`);
-  if (a.group_types?.length) args.push(groupTypesArg(a.group_types));
-  if (a.functions) args.push(`--functions=${a.functions}`);
-  // The `=` spelling is mandatory here and not a style choice: the harness's
-  // `--title X` form takes exactly ONE argv token, so a multi-word title is
-  // only reachable through `--title=`. Guarded on truthiness like its two
-  // neighbours -- an empty string must not emit a bare `--title=`, which the
-  // harness reads back as `""`, which is what NOBODY DECLARED already means.
-  if (a.title) args.push(`--title=${a.title}`);
-  // `--narrative=` mirrors `--title=`: guarded on truthiness, and `off` is
-  // a legal value the CLI reads as "silence the layer" (M-189).
-  if (a.melody !== undefined) args.push(`--melody=${a.melody}`);
-  if (a.narrative) args.push(`--narrative=${a.narrative}`);
+  declarationArgs(args, a);
   if (a.wants?.length) args.push(`--want=${a.wants.join(';')}`);
   return args;
 }
@@ -2833,6 +2837,9 @@ export const LYRIC_TOOL_SCHEMAS = {
     form: formField,
     lines: linesField,
     functions: functionsField,
+    group_types: groupTypesField,
+    title: titleField,
+    narrative: narrativeField,
     melody: melodyField,
     draw: drawField('Repeats are read once.'),
   },
@@ -4656,9 +4663,8 @@ export function registerLyricTools(server, tool) {
       if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
       if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
       if (a.lines != null) args.push(`--lines=${a.lines}`);
-      if (a.functions) args.push(`--functions=${a.functions}`);
       if (a.relation) args.push(`--relation=${a.relation}`);
-      if (a.melody !== undefined) args.push(`--melody=${a.melody}`);
+      declarationArgs(args, a);
       // Raw engine: a value and a draw for one field refuse; nothing is
       // required when the form and seed can supply it.
       const conflict = statementConflict(statementsOf(a).conflict, 'STATEMENT_CONFLICT');

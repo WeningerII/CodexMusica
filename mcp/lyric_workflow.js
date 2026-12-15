@@ -113,9 +113,8 @@ export const PLAN_FIELDS = [
   'melody',
   'wants',
 ];
-// What a plan declares that no sweep carries: kept when a stale plan is
-// planned again (nextCreationCall).
-const PLAN_ONLY_KEPT = ['title', 'narrative', 'group_types'];
+// These declarations can first arrive at either the sweep or the plan.
+const OPTIONAL_DECLARATIONS = ['title', 'narrative', 'group_types'];
 export const READING_FIELDS = [
   'catalog_function_readings',
   'pronunciations',
@@ -401,7 +400,11 @@ function leftSong(w) {
 }
 // ~~A relation counted only when the sweep stated or drew one~~: relation is
 // no longer a coordinate (above).
-const coordinatesOf = () => [...SWEEP_COORDINATES, ...CATALOG_FIELDS];
+const coordinatesOf = (s) => [
+  ...SWEEP_COORDINATES,
+  ...CATALOG_FIELDS,
+  ...OPTIONAL_DECLARATIONS.filter((k) => hasValue(s.args, k)),
+];
 // A relation as the planner reads it: the namespace and the name each
 // matched without case or outer spaces (`rhyme_types.resolve_relation`; no
 // namespace holds two names that differ only in case, checked by
@@ -447,9 +450,8 @@ const sameDeclared = (key, sent, recorded) => {
 export const sameDeclaration = (key, sent, run) =>
   same(sent, run) || (PLAN_FIELDS.includes(key) && sameDeclared(key, sent, run));
 
-// `anyForm`: a plan that leaves its form out takes the form of the newest
-// sweep that matches it otherwise.
-function sweepFor(w, args, { anyForm = false } = {}) {
+// Only admission can restore omitted declarations from the matching sweep.
+function sweepFor(w, args, { restore = false } = {}) {
   return [...w.sweeps]
     .reverse()
     .find(
@@ -457,7 +459,10 @@ function sweepFor(w, args, { anyForm = false } = {}) {
         s.accepted.includes(args.seed) &&
         coordinatesOf(s).every(
           (k) =>
-            (anyForm && args[k] === undefined && (k === 'form' || CATALOG_FIELDS.includes(k))) ||
+            (restore &&
+              args[k] === undefined &&
+              ((args.form === undefined && (k === 'form' || CATALOG_FIELDS.includes(k))) ||
+                OPTIONAL_DECLARATIONS.includes(k))) ||
             sameField(k, args[k], s.args[k])
         ) &&
         same(list(args.wants), sweepWants(s))
@@ -601,7 +606,7 @@ export function statementConflict(fields, code = 'CREATION_STATEMENT') {
 // ONE FORM MECHANISM (#902). A new song's form is a catalog form: named in
 // catalog_form, or chosen by the sweep when both form fields are left out
 // (isAutomaticForm). The native `form` stays for raw, low-level callers and
-// for a job whose recorded sweep already holds one (sweepFor's `anyForm` and
+// for a job whose recorded sweep already holds one (sweepFor's `restore` and
 // the plan restore in creationRefusal), so only a new-song sweep refuses it.
 export const CREATION_FORM =
   "CREATION_FORM: a new song's form is a catalog form. Name it with catalog_form, or leave out form and catalog_form and the sweep chooses an executable catalog setting. `form` remains for raw, low-level callers and for songs planned before. Nothing ran.";
@@ -876,7 +881,7 @@ export function creationRefusal(task, name, args, lyric = null) {
   if (name === 'lyric_plan') {
     const conflict = statementConflict(statementsOf(args, 'wants').conflict);
     if (conflict) return conflict;
-    const s = sweepFor(w, args, { anyForm: args.form === undefined });
+    const s = sweepFor(w, args, { restore: true });
     if (!s)
       return (
         `CREATION_PLAN: plan a seed an accepted lyric_sweep returned, with that sweep's ${joined(SWEEP_COORDINATES)}, and its \`want\` list as \`wants\`. ` +
@@ -886,7 +891,7 @@ export function creationRefusal(task, name, args, lyric = null) {
     // it out plans the sweep's form) and its `draw`, a sweep-time statement:
     // the plan's record says what the sweep drew, whatever the plan sends.
     // Neither changes a plan byte.
-    for (const key of ['form', ...CATALOG_FIELDS])
+    for (const key of ['form', ...CATALOG_FIELDS, ...OPTIONAL_DECLARATIONS])
       if (args[key] === undefined && s.args[key] !== undefined)
         args[key] = planArgument(key, s.args[key]);
     const drawn = drawList(s.args.draw);
@@ -1510,7 +1515,7 @@ export function nextCreationCall(task, carried, name, args = null) {
   if (!w.plan || name === 'lyric_plan' || stale) {
     const s = own || w.sweeps[w.sweeps.length - 1];
     const args = { seed: own ? w.plan.request.seed : s.accepted[0] };
-    for (const key of ['form', ...CATALOG_FIELDS])
+    for (const key of ['form', ...CATALOG_FIELDS, ...OPTIONAL_DECLARATIONS])
       if (s.args[key] != null) args[key] = planArgument(key, s.args[key]);
     if (s.args.lines != null) args.lines = planArgument('lines', s.args.lines);
     if (list(s.args.functions).length) args.functions = planArgument('functions', s.args.functions);
@@ -1525,16 +1530,13 @@ export function nextCreationCall(task, carried, name, args = null) {
     if (declared)
       args.melody =
         typeof s.args.melody === 'string' ? s.args.melody : planArgument('melody', s.args.melody);
-    // A stale plan is the person's: what it declared that no sweep carries
-    // (its title, narrative and per-group types) goes in the call too, so
-    // planning it again changes none of their choices. The group types name
-    // the old seed's groups, so under another seed they are not carried, and
-    // the call says so.
+    // A stale plan may have introduced declarations after its sweep.
     const kept = [];
     const dropped = [];
     if (stale) {
       const r = w.plan.request;
-      for (const key of PLAN_ONLY_KEPT) {
+      for (const key of OPTIONAL_DECLARATIONS) {
+        if (hasValue(s.args, key)) continue;
         if (unset(r[key] ?? null) || r[key] === false) continue;
         if (key === 'group_types' && !own) {
           dropped.push(key);

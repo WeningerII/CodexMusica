@@ -38,7 +38,12 @@ import {
   formatNextCall,
   withNextCall,
 } from './lyric_workflow.js';
-import { _argvInternals, _verdictInternals, lyricInstructions } from './lyric_tools.js';
+import {
+  LYRIC_TOOL_SCHEMAS,
+  _argvInternals,
+  _verdictInternals,
+  lyricInstructions,
+} from './lyric_tools.js';
 import { LEXICON_MANIFEST } from './lexicon_basis.js';
 import { buildServer } from './tools.js';
 import { connectConnector } from './client.js';
@@ -1322,6 +1327,63 @@ async function sampledSweeps() {
     await close();
   }
 }
+
+test('sweep and plan share declarations and preserve the first call that carries them', async () => {
+  const { lyric_plan: plan, lyric_sweep: sweep } = LYRIC_TOOL_SCHEMAS;
+  for (const key of ['title', 'narrative', 'group_types']) assert.equal(sweep[key], plan[key]);
+  assert.ok(!('seed' in sweep) && !('seed_from' in plan) && !('relation' in sweep));
+  const { fixed } = await sampledSweeps();
+  const server = buildServer({ task: { domain: 'lyrics' } });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  const c = await connectConnector({ task: 'lyrics', transport: b });
+  try {
+    const first = verdictOf(await c.call('lyric_sweep', fixed.args));
+    assert.equal(first.exit_code, 0, first.report);
+    const args = first.outcome.call.args;
+    const original = verdictOf(await c.call('lyric_plan', args));
+    assert.equal(original.exit_code, 0, original.report);
+    const { atoms, junctions } = original.plan.narrative;
+    const groups = original.plan.choices.relations.groups;
+    const group = pick(rng(args.seed), groups);
+    const words = drawBatch({
+      title: { n: PLAN_FIELDS.length, tag: 'statements/title', wordList: true },
+    }).title.words;
+    const declarations = {
+      title: pick(rng(args.seed), words).word,
+      narrative: atoms
+        .map((row, i) => (i ? `${row.at(-1)}/${junctions[i - 1].at(-1)}` : row.at(-1)))
+        .join(','),
+      group_types: [{ group: groups.indexOf(group) + 1, type: P.registry.indexOf(group.type) }],
+    };
+    const late = verdictOf(await c.call('lyric_plan', { ...args, ...declarations }));
+    assert.equal(late.exit_code, 0, late.report);
+    assert.equal(c.snapshot().task.workflow.plan.sha256, late.plan_sha256);
+    const early = verdictOf(await c.call('lyric_sweep', { ...fixed.args, ...declarations }));
+    assert.equal(early.exit_code, 0, early.report);
+    const next = early.outcome.call.args;
+    assert.ok(early.accepted_shown.includes(next.seed));
+    for (const [key, value] of Object.entries(declarations)) {
+      assert.deepEqual(next[key], value);
+      const task = fresh();
+      recordCreation(task, 'lyric_sweep', { ...fixed.args, ...declarations }, early);
+      assert.match(
+        creationRefusal(task, 'lyric_plan', { ...next, [key]: key === 'group_types' ? [] : '' }),
+        /^CREATION_PLAN/
+      );
+    }
+    const restored = { ...next };
+    for (const key of Object.keys(declarations)) delete restored[key];
+    const result = verdictOf(await c.call('lyric_plan', restored));
+    assert.equal(result.exit_code, 0, result.report);
+    assert.equal(c.snapshot().task.workflow.plan.sha256, result.plan_sha256);
+    for (const key of Object.keys(declarations))
+      assert.deepEqual(result.plan_request[key], late.plan_request[key]);
+  } finally {
+    await c.close();
+    await server.close();
+  }
+});
 
 test('a named draw preserves variants and repeat counts through the SDK plan', async () => {
   const server = buildServer({ task: { domain: 'lyrics' } });
