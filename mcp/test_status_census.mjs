@@ -683,12 +683,11 @@ test('a window that kept no seed says each count, and offers only what was not d
   }
 });
 
-test('a session adds up the windows that kept no seed, and stops offering another', () => {
+test('a session adds up the windows that kept no seed and continues with the next window', () => {
   for (let count = 1; count <= 64; count++) {
     const task = { domain: 'lyrics', phase: 'create' };
     const args = { form: '<form>', lines: 12, want: ['<predicate>'] };
     let seeds = 0;
-    let stopped = null;
     const publish = (from, sent = args) => {
       const v = {
         exit_code: 2,
@@ -713,14 +712,13 @@ test('a session adds up the windows that kept no seed, and stops offering anothe
         ).content[0].text
       );
     };
-    for (let k = 1; k <= 8 && stopped == null; k++) {
+    for (let k = 1; k <= 8; k++) {
       const out = publish(seeds);
       seeds += count;
-      const spent = 1 - (1 - planShareBound(seeds)) ** count < 0.5;
       const bound = Math.round(planShareBound(seeds) * 1e4) / 1e4;
       assert.deepEqual(
         out.unkept_in_a_row,
-        { seeds, accept_share_bound: bound, spent },
+        { seeds, accept_share_bound: bound },
         `${count} seed(s) a window, window ${k}`
       );
       assert.deepEqual(out.outcome, {
@@ -728,7 +726,7 @@ test('a session adds up the windows that kept no seed, and stops offering anothe
         by: 'writer',
         call: call('lyric_sweep', { ...args, count, seed_from: out.window.next_seed_from }),
       });
-      // The second window on states the sum; a spent run stops offering another.
+      assert.ok(!Object.hasOwn(out.unkept_in_a_row, 'spent'));
       assert.equal(
         out.window_meaning.includes(
           `Across the windows swept in a row under this request, none of the ${seeds} seeds was kept: at most ${(100 * bound).toFixed(1)}% of seeds are kept (95% bound).`
@@ -736,15 +734,12 @@ test('a session adds up the windows that kept no seed, and stops offering anothe
         k > 1,
         out.window_meaning
       );
-      assert.equal(out.window_meaning.includes('continue from next_seed_from'), !spent);
-      assert.equal(out.window_meaning.includes('sweeping on is not offered'), spent);
+      assert.equal(out.window_meaning.includes('continue from next_seed_from'), true);
+      assert.equal(out.window_meaning.includes('sweeping on is not offered'), false);
       // `lines` was declared on every call, so it is never advised.
       assert.equal(out.window_meaning.includes('`lines`'), false, out.window_meaning);
       assert.deepEqual(Object.keys(out).slice(-2), ['outcome', 'next']);
-      if (spent) stopped = k;
     }
-    // The same number of windows whatever their size, as for refused windows.
-    assert.equal(stopped, 5, `${count} seed(s) a window`);
     // A changed request starts the count again.
     assert.equal(publish(0, { ...args, lines: 13 }).unkept_in_a_row.seeds, count);
     // So does a window that kept a seed.

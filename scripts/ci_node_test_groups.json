@@ -690,7 +690,7 @@
           "group": "remaining"
         },
         {
-          "name": "a session adds up the windows that kept no seed, and stops offering another",
+          "name": "a session adds up the windows that kept no seed and continues with the next window",
           "group": "remaining"
         },
         {

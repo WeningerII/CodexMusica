@@ -1196,18 +1196,6 @@ const sweepRequest = (args) => {
 };
 // The 95% bound on the share of seeds that plan, when none of `seeds` did.
 export const planShareBound = (seeds) => 1 - 0.05 ** (1 / seeds);
-// "Sweep again" stops being the next call when, even at that bound, a further
-// window of `count` seeds is more likely than not to find no plan:
-// 1 - (1 - bound)^count < 1/2, which is 1 - 0.05^(count / seeds) < 1/2. The
-// test is the same for every window size: it is first true after the fifth
-// refused window. (Counting expected plans instead, bound x count < 1, is
-// true after ONE seed for a window of one.)
-const sweepingIsSpent = (seeds, count) =>
-  Number.isInteger(seeds) &&
-  seeds > 0 &&
-  Number.isInteger(count) &&
-  count > 0 &&
-  1 - 0.05 ** (count / seeds) < 0.5;
 
 // WHAT A WINDOW THAT KEPT NO SEED SAYS (writer plan, stage 2). The paragraph
 // was one fixed string: it told a caller who had declared `lines` to declare
@@ -1219,8 +1207,7 @@ const sweepingIsSpent = (seeds, count) =>
 //   or a draw, and for the length a pinning want: noneKeptDeclared; a
 //   length the person drew under a cap is a question for the person);
 // - `row`, from a host that keeps receipts: the windows swept in a row under
-//   this request, and whether a further one is more likely than not to keep
-//   none. Then sweeping on is no longer offered.
+//   this request and their measured bound.
 const orList = (xs) =>
   xs.length < 3 ? xs.join(' or ') : `${xs.slice(0, -1).join(', ')}, or ${xs[xs.length - 1]}`;
 export function noneKeptMeaning(v, declared = {}, row = null) {
@@ -1240,7 +1227,7 @@ export function noneKeptMeaning(v, declared = {}, row = null) {
       'declare a target length in `lines` (a length the planner is not sent is drawn long, so a length cap rarely holds)'
     );
   if (!declared.functions) advice.push('declare the section roster in `functions`');
-  if (!row?.spent) advice.push('continue from next_seed_from');
+  advice.push('continue from next_seed_from');
   return (
     'no seed in THIS WINDOW satisfies every predicate.' +
     (held ? ` Each predicate held on its own, of the ${v.planned} planned: ${held}.` : '') +
@@ -1249,9 +1236,6 @@ export function noneKeptMeaning(v, declared = {}, row = null) {
       : '') +
     (row && row.seeds > v.swept
       ? ` Across the windows swept in a row under this request, none of the ${row.seeds} seeds was kept: at most ${pct(row.bound)} of seeds are kept (95% bound).`
-      : '') +
-    (row?.spent
-      ? ' A further window of this size is more likely than not to keep none, so sweeping on is not offered.'
       : '') +
     (advice.length
       ? ` Before dropping a predicate: ${orList(advice)}.`
@@ -1883,13 +1867,9 @@ function withRefusedInARow(task, name, result, args = {}) {
       return block;
     }
     if (!v || !Number.isInteger(v.swept)) return block;
-    // A window that planned and kept no seed: its paragraph is rebuilt with
-    // the windows swept in a row, and stops offering a further window once
-    // one is more likely than not to keep none.
     if (unkept && v.sweep_outcome === 'no seed kept') {
       changed = true;
       const bound = Math.round(planShareBound(unkept.seeds) * 1e4) / 1e4;
-      const spent = sweepingIsSpent(unkept.seeds, v.window?.count);
       const { outcome, next_call, next, ...rest } = v;
       return {
         ...block,
@@ -1898,9 +1878,8 @@ function withRefusedInARow(task, name, result, args = {}) {
           window_meaning: noneKeptMeaning(v, noneKeptDeclared(args), {
             seeds: unkept.seeds,
             bound,
-            spent,
           }),
-          unkept_in_a_row: { seeds: unkept.seeds, accept_share_bound: bound, spent },
+          unkept_in_a_row: { seeds: unkept.seeds, accept_share_bound: bound },
           ...(outcome !== undefined ? { outcome } : {}),
           ...(next_call !== undefined ? { next_call } : {}),
           ...(next !== undefined ? { next } : {}),
