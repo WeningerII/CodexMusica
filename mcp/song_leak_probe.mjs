@@ -51,10 +51,12 @@ const out = {};
 for (const song of plan.songs) {
   const record = (out[song.name] = []);
   if (song.via === 'raw') {
-    // A revision needs the draft's check first (the brief), as in a session.
+    // The raw calls are the positive control. Run the real revision assessment
+    // without requesting writer proposals: a suspended interview hides the
+    // memo disclosure, even when the worker populated its shared caches.
     for (const [name, args] of [
       ['lyric_check', { lines: song.lines, scheme: song.scheme }],
-      ['lyric_revise', { draft: song.lines, scheme: song.scheme, writer: 'interview', ...BUDGET }],
+      ['lyric_revise', { draft: song.lines, scheme: song.scheme, ...BUDGET, attempts: 0 }],
     ]) {
       const r = await client.callTool({ name, arguments: args }, undefined, { timeout: 600_000 });
       record.push({
