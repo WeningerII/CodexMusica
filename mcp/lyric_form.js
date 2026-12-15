@@ -37,6 +37,10 @@ function seededInts(seed) {
   };
 }
 
+export function sweepCount(seed, { minValue, maxValue }) {
+  return minValue + seededInts(`count:${seed}`)(maxValue - minValue + 1);
+}
+
 function shuffled(values, next) {
   const result = [...values];
   for (let i = result.length - 1; i > 0; i--) {

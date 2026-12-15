@@ -34,6 +34,7 @@ import { legacySession, legacyStated, legacySweep, stated } from './statement_fi
 import { automaticFormCandidates } from './lyric_form.js';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
 import {
+  MAX_SWEEP_START,
   CREATION_FORM,
   DEFAULT_FORM,
   FORM_ROWS,
@@ -548,6 +549,16 @@ test('windows the planner refused whole: one window names the next; a host that 
     // "another seed may plan": at its own bound a further window of the same
     // size finds a plan 95 times in 100.
     assert.deepEqual(outcomeOf('lyric_sweep', refusedWindow(0, count)), sweepOn(count));
+    for (const scopes of [['request', 'seed'], [], [undefined]]) {
+      for (const start of [count, MAX_SWEEP_START]) {
+        const window = refusedWindow(start, count);
+        window.planner_refusals = scopes.map((scope) => ({ scope }));
+        assert.deepEqual(
+          sessionOutcome({ domain: 'lyrics', phase: 'create' }, 'lyric_sweep', window),
+          sweepOn(start === MAX_SWEEP_START ? count - 1 : start + count)
+        );
+      }
+    }
     // A host that keeps receipts counts the seeds refused in a row under one
     // request. The counts do not change the next call.
     const task = { domain: 'lyrics', phase: 'create' };
