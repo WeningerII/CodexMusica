@@ -8,7 +8,8 @@
 // the real harness (sweeps of one seed and single plans, about a minute).
 
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import nativeTest from 'node:test';
+import groupRegistry from '../scripts/ci_node_test_groups.js';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -62,6 +63,9 @@ import {
 import { describeForm, realizeForm } from '../src/song-forms.mjs';
 import { projectSongFormCreation } from '../src/song-form-creation.mjs';
 import { automaticFormCandidates } from './lyric_form.js';
+
+const groupedTests = groupRegistry.createRegistrar(nativeTest, 'mcp/test_statements.mjs');
+const test = groupedTests.test;
 
 // ── The planner's own tables, read once ─────────────────────────────────────
 const HARNESS = new URL('../lyric-harness/', import.meta.url).pathname;
@@ -2150,3 +2154,5 @@ test('the instructions say what a section said in one row of the brief is', asyn
   ])
     assert.match(plan, sentence);
 });
+
+groupedTests.complete();
