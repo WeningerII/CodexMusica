@@ -136,7 +136,7 @@ const SHAPES = {
 
 // The sweep's NEXT before any sweep, and the form a stated shape names.
 const SWEEP_LINE =
-  "NEXT: lyric_sweep with the requested options. Name a form with catalog_form or omit both form fields. The sweep derives fixed choices and draws the rest; the plan repeats the sweep's form, lines, functions, melody and `want`.";
+  "NEXT: lyric_sweep with what the person gave and nothing else. The program draws the rest from the catalog by seed; the plan repeats the sweep's form, lines, functions, melody and `want`.";
 const FORM = JSON.stringify(SHAPES.none.sweep.form);
 
 function planReceipt(shape, seed) {

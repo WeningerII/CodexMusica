@@ -596,7 +596,7 @@ export const sweepNeeds = (field) => {
     ...(r.wants.length ? [`a \`want\` on ${joined(r.wants.map(wantLabel), 'or')}`] : []),
     ...(r.draw ? [`\`${r.field}\` in \`draw\``] : []),
   ];
-  return `A new-song sweep uses the catalog setting or draws an omitted choice. To specify it, send ${ways.length < 2 ? ways[0] : `one of these: ${ways.join('; ')}`}.`;
+  return `A new-song sweep uses the catalog setting or draws an omitted choice from the catalog by seed. Send it only when the person gave it: ${ways.length < 2 ? ways[0] : `one of these: ${ways.join('; ')}`}.`;
 };
 // -> the refusal of a value and a draw for the same field, or null.
 export function statementConflict(fields, code = 'CREATION_STATEMENT') {
@@ -1239,7 +1239,7 @@ export function noneKeptMeaning(v, declared = {}, row = null) {
       : '') +
     (advice.length
       ? ` Before dropping a predicate: ${orList(advice)}.`
-      : ' What is left is to change or drop a predicate.')
+      : ' What is left is to change or remove a predicate.')
   );
 }
 export function recordCreation(task, name, args, verdict, isError = false) {
@@ -1576,7 +1576,7 @@ export function formatNextCall(next) {
     if (next.conflict?.length)
       return `NEXT: lyric_sweep with ${without ? `${without}, and ` : ''}${joined(next.conflict)} as a value or in \`draw\`, not both; ${plan}.`;
     if (without) return `NEXT: lyric_sweep with ${without}; ${plan}.`;
-    return `NEXT: lyric_sweep with the requested options. Name a form with catalog_form or omit both form fields. The sweep derives fixed choices and draws the rest; ${plan}.`;
+    return `NEXT: lyric_sweep with what the person gave and nothing else. The program draws the rest from the catalog by seed; ${plan}.`;
   }
   if (tool === 'lyric_plan') {
     const quiet = new Set(['melody', ...(next.kept || [])]);
@@ -1678,8 +1678,9 @@ export function outcomeOf(tool, v, args = {}) {
       Number.isInteger(from)
     )
       return takeOn(callOf('lyric_sweep', { seed_from: from }));
-    // A reason about a seed's own draw leaves open that another seed plans,
-    // so the next window is the next call. One window cannot say more: with
+    // A fully refused window with a recorded next start names the writer's next sweep.
+    // That does not establish that a request-level refusal can be resolved by another seed.
+    // One window cannot say more: with
     // no plan in N seeds the share of seeds that plan is under
     // 1 - 0.05^(1/N) (95%), and at that share a further window of the same
     // size finds a plan 95 times in 100. The verdict states the bound

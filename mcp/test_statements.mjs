@@ -227,7 +227,24 @@ test('catalog instructions and refusal templates suggest no values', async () =>
       ],
       [
         'mcp/lyric_tools.js',
-        ['Name a form with catalog_form', 'No setting in the automatic catalog draw'],
+        [
+          'Name a form with catalog_form',
+          'A named form is a catalog_form.',
+          'No setting in the automatic catalog draw',
+          'On lyric_sweep the group is the N-th group',
+        ],
+      ],
+      [
+        'mcp/lyric_workflow.js',
+        [
+          'ask the person whether to state a length',
+          'declare a target length',
+          'declare the section roster',
+          'continue from next_seed_from',
+          'no seed in THIS WINDOW satisfies every predicate.',
+          'Before dropping a predicate:',
+          'What is left is to change or remove a predicate.',
+        ],
       ],
       ['mcp/workflow_tools.js', ['Who acts next when this receipt']],
       ['docs/connector.md', ['| `lyric_sweep` |']],
@@ -241,7 +258,7 @@ test('catalog instructions and refusal templates suggest no values', async () =>
       }
     }
     const agents = read('AGENTS.md');
-    const start = agents.indexOf('Pass a named form as');
+    const start = agents.indexOf('Pass a form the person named as');
     assert.ok(start >= 0);
     noSuggestedValue(agents.slice(start).split('\n').slice(0, 3).join(' '));
   } finally {
@@ -669,8 +686,9 @@ test("every STATEABLE field's description says what a new-song session's sweep n
       );
     for (const t of holders) {
       const d = t.inputSchema.properties[row.field].description;
-      const omission = 'A new-song sweep uses the catalog setting or draws an omitted choice.';
-      const at = d.indexOf(omission + ' To specify it, send ');
+      const omission =
+        'A new-song sweep uses the catalog setting or draws an omitted choice from the catalog by seed.';
+      const at = d.indexOf(omission + ' Send it only when the person gave it: ');
       if (row.field === 'form') {
         // #902: the raw, low-level boundary, refused on a new song's sweep.
         assert.match(d, /for raw, low-level callers and songs planned before/, t.name);
@@ -693,7 +711,7 @@ test("every STATEABLE field's description says what a new-song session's sweep n
       for (const sentence of d.split(/(?<=\.) /).filter((x) => /\b(omit|leaves it out)/i.test(x)))
         assert.match(
           sentence,
-          /^(Outside a new-song session\b|A new-song sweep uses the catalog setting or draws an omitted choice\.$)/,
+          /^(Outside a new-song session\b|A new-song sweep uses the catalog setting or draws an omitted choice from the catalog by seed\.$)/,
           `${t.name} ${row.field}: ${sentence}`
         );
     }

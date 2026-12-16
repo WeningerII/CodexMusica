@@ -2186,13 +2186,15 @@ const drawField = (role) =>
     .optional()
     .describe(
       `Fields the planner draws, named here instead of given a value: ${joinedNames([...DRAWABLE])}. ` +
-        `The sweep uses the form's fixed choices and draws the rest unless you specify a value, ` +
+        `The sweep uses the form's fixed choices and draws the rest from the catalog by seed. Send a value, ` +
         `a \`want\` (${STATEABLE.filter((r) => r.wants.length)
           .map(
             (r) =>
               `${r.wants.map((k) => (k.endsWith('.*') ? `${k.slice(0, -1)}F` : k)).join(' or ')} for ${r.field}`
           )
-          .join(', ')}), or its name here. A value and its name here together refuse. ` +
+          .join(
+            ', '
+          )}) or its name here only when the person gave it. A value and its name here together refuse. ` +
         role +
         ` Not stateable yet: ${joinedNames(NOT_STATEABLE_YET.map((r) => r.thing))}.`
     );
@@ -2249,7 +2251,7 @@ const groupTypesField = z
   .max(MAX_LINES)
   .optional()
   .describe(
-    "One type per group, each written {group, type}: the group is judged by that type alone, and a member with no written place is judged where that type places it. On lyric_plan, lyric_grade and a planned song's lyric_revise the group is the plan's N-th group and its type is kept, never drawn; a type the planner cannot plan for the song's language is refused with its reason. On lyric_check, lyric_verify and a pasted song's lyric_revise the group is the N-th group written in `groups`, a repeated group counted again, and two groups on the same lines with different types are two requirements, both judged; it is refused beside a letter `scheme`. A whole number only: anything else is refused, never rounded. Carry it unchanged from plan to grade and revise."
+    "One type per group, each written {group, type}: the group is judged by that type alone, and a member with no written place is judged where that type places it. On lyric_sweep the group is the N-th group of each seed's plan, and the type the person gave for it is kept, never drawn. On lyric_plan, lyric_grade and a planned song's lyric_revise the group is the plan's N-th group and its type is kept, never drawn; a type the planner cannot plan for the song's language is refused with its reason. On lyric_check, lyric_verify and a pasted song's lyric_revise the group is the N-th group written in `groups`, a repeated group counted again, and two groups on the same lines with different types are two requirements, both judged; it is refused beside a letter `scheme`. A whole number only: anything else is refused, never rounded. Carry it unchanged from plan to grade and revise."
   );
 
 const functionsField = z
@@ -5107,7 +5109,7 @@ export function lyricInstructions({ kitchen = false } = {}) {
       ? "the service's writer answering every question, so ONE call returns the stop condition. "
       : 'the loop asking one question per suspended call (`answer`, or `answers` for a batch or group) until it stops. ') +
     'For a new song with no named form, omit the form fields. The sweep selects a compatible catalog setting and draws omitted dimensions. Carry forward the recorded selection. Preserve all explicit user choices. ' +
-    'Name a form with catalog_form alone. Keep supplied options and let the sweep choose compatible variants, counts and other omitted choices without asking. A new-song session refuses `form` on lyric_sweep (CREATION_FORM); it remains for raw, low-level callers and songs planned before. ' +
+    'A named form is a catalog_form. Send what the person gave and nothing else. The program draws every other choice from the catalog by seed. A new-song session refuses `form` on lyric_sweep (CREATION_FORM); it remains for raw, low-level callers and songs planned before. ' +
     "The sweep's NEXT line, a grade verdict's `next` and each CREATION_* refusal name the next call; a create " +
     'session refuses any other (CREATION_*). The first text block of a lyric_grade result, and of a lyric_revise ' +
     'result at a stop condition, is the deliverable: the song under its bracket headers ([NAME — N lines — B bars ' +

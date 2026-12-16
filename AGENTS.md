@@ -102,9 +102,9 @@ pipeline plans and grades songs whose every line you write; no connector call re
   a form declaration chooses a compatible catalog setting and draws omitted dimensions.
   Carry the recorded catalog selection forward. A new song's form is a catalog form: a sweep
   that sends `form` is refused before anything runs (`CREATION_FORM`); `form` remains for raw,
-  low-level callers and for songs planned before. Pass a named form as `catalog_form`. Keep
-  supplied variants, counts, length (`lines`), sections (`functions`) and time (`melody`).
-  The sweep derives fixed choices and draws compatible omissions without asking.
+  low-level callers and for songs planned before. Pass a form the person named as `catalog_form`. Keep
+  the variants, counts, length (`lines`), sections (`functions`) and time (`melody`) the person gave,
+  and send nothing the person did not give. The program derives fixed choices and draws the rest from the catalog by seed.
   A new song takes no one rhyme kind for the whole song (`relation`): the seed draws each rhyme's
   kind, one that rhymes at both line ends for a rhyme the shape sets at line ends, any eligible
   kind for every other rhyme. A `want` on `lines`, on `sections`, `sections.F`, `uses` or `before`,
