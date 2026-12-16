@@ -1448,7 +1448,16 @@ export class WorkflowSessions {
       expires_at: record.updated_at + this.retentionOf(record),
       uncertain_proposal: unresolvedWrite(record, session),
     };
-    if (!receipt.successor_id && session.task.domain === 'lyrics' && receipt.status !== 'pending') {
+    const done =
+      deliver && detail === undefined && !lines?.length
+        ? this.finalVerdict(record, session, result)
+        : null;
+    if (
+      !done &&
+      !receipt.successor_id &&
+      session.task.domain === 'lyrics' &&
+      receipt.status !== 'pending'
+    ) {
       const interrupted = receipt.status === 'interrupted';
       const verdict =
         !interrupted && Object.hasOwn(LYRIC_TOOL_SCHEMAS, receipt.tool) ? verdictOf(result) : null;
@@ -1514,10 +1523,6 @@ export class WorkflowSessions {
     }
     const outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
     const read = outcome ? { ...receipt, outcome } : receipt;
-    const done =
-      deliver && detail === undefined && !lines?.length
-        ? this.finalVerdict(record, session, result)
-        : null;
     if (!done) return read;
     this.deleteSong(record, session, done);
     const { session_id: _gone, successor_id: _next, ...rest } = read;
