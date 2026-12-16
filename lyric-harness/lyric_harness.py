@@ -12274,6 +12274,29 @@ def _request_scoped_reader_scheme(fn):
     return wrapper
 
 
+def _request_scoped_memos(fn):
+    """Run one request under its song's own memos (quality/memo_scope.py).
+
+    The connector names the song a lyric session call belongs to in
+    `LYRIC_MEMO_SCOPE` (mcp/python_bridge.js). On the warm worker the
+    process-wide memos would otherwise carry one song's pairs, scores and
+    replay runs into the next song's run and its printed report; under a
+    scope each song sees only what it stored itself, and the connector
+    deletes that when the song finishes. No scope keeps the shared memos.
+    """
+    @functools.wraps(fn)
+    def wrapper(*a, **kw):
+        from quality import memo_scope
+        scope = os.environ.get("LYRIC_MEMO_SCOPE") or None
+        memo_scope.enter(scope)
+        try:
+            return fn(*a, **kw)
+        finally:
+            memo_scope.leave()
+    return wrapper
+
+
+@_request_scoped_memos
 @_request_scoped_reader_scheme
 def main():
     # One worker process serves many requests: a record emitted before this

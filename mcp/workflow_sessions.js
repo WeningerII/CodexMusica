@@ -1,7 +1,7 @@
 // Clients own short capabilities; the service owns exact workspaces and receipts.
 // JobStore's single-successor admission makes a retried submission observe the
 // same operation. A process restart never silently redispatches paid work.
-import { randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import { sweepCount } from './lyric_form.js';
@@ -10,8 +10,12 @@ import {
   BRIEF_WIRE_SONG,
   LYRIC_TOOL_SCHEMAS,
   admitLyricCall,
+  forgetSong as forgetSongData,
+  touchSong as touchSongData,
+  sweepIdleSongs,
   vouchResumeWire,
 } from './lyric_tools.js';
+import { SONG_IDLE_MS, songScopeOf } from './song_scope.js';
 import { connectConnector } from './client.js';
 import { requestDigest } from './job_store.js';
 import { draftFromText, normalizeDraftLines, textRows } from './lyric_text.js';
@@ -33,6 +37,7 @@ import {
   failedScreenNote,
   retainedDraftCall,
   nextCreationCall,
+  outcomeOf,
   planChanged,
   sameDeclaration,
   sweepRefusal,
@@ -54,11 +59,30 @@ export const SESSION_STORE_LIMITS = Object.freeze({
   maxBytes: 64 * 1024 * 1024,
 });
 
+// A LYRIC SESSION LIVES ONLY AS LONG AS ITS SONG (owner's ruling, 2026-12-14).
+// Every receipt of a lyric session carries this idle limit, so a song with no
+// activity for an hour is deleted from the store (a recipe session keeps the
+// store's own retention). A song whose final result, exit 0 and certified, is
+// delivered is deleted at once, with everything it stored elsewhere
+// (song_scope.js, WorkflowSessions.status).
+export const SESSION_IDLE_MS = SONG_IDLE_MS;
+// What is left of a deleted song: only that its id finished, the tool and the
+// exit code, for an hour, so a later read says the song finished instead of
+// "never issued". Keyed by a digest of the id, in memory only.
+const FINISHED_KEPT_MS = SONG_IDLE_MS;
+// How long a finished song's own final result stays readable, in memory, by
+// its own operation id: long enough to read its findings and coverage with
+// get_operation `detail` (and to read it again if the delivery was lost). It
+// is never a session: nothing continues from it, and no engine path reads it.
+const RESULT_KEPT_MS = 10 * 60 * 1000;
+const FINISHED_CAP = 4096;
+
 // How often a pending operation is read again, and so how often a call the
 // store had no room for is sent again while work is running.
 const PENDING_POLL_SECONDS = 5;
 
 const capability = () => randomBytes(32).toString('hex');
+const idDigest = (id) => createHash('sha256').update(String(id)).digest('hex').slice(0, 32);
 const definedArgs = (args) =>
   Object.fromEntries(Object.entries(args || {}).filter(([, v]) => v !== undefined));
 const clone = (value) => structuredClone(value);
@@ -727,7 +751,22 @@ export class WorkflowSessions {
     maxActive = 16,
     drawSweepStart = () => randomInt(MAX_SWEEP_START + 1),
     drawSweepCount = sweepCount,
+    // Deletes what a song stored outside its receipts (lyric_tools.js).
+    forgetSong = forgetSongData,
+    touchSong = touchSongData,
+    sweepSongs = sweepIdleSongs,
+    now = Date.now,
+    log = console.error,
   } = {}) {
+    this.forgetSong = forgetSong;
+    this.touchSong = touchSong;
+    this.sweepSongs = sweepSongs;
+    this.now = now;
+    this.log = log;
+    // id digest -> { tool, exit_code, at }: songs finished and deleted.
+    this.finished = new Map();
+    // operation id digest -> a finished song's final result, for its own reads.
+    this.results = new Map();
     this.store = store;
     this.legacyStore = legacyStore;
     this.build = build;
@@ -758,10 +797,15 @@ export class WorkflowSessions {
         'SESSION_RETIRED',
         `This id's saved state was retired: its retention ended, or newer work needed the space. ${restartStep(domain)}`
       );
+    if (!record && this.finishedSong(id))
+      throw fail(
+        'SESSION_FINISHED',
+        `This song finished: its result (exit 0, certified) was delivered, and everything its session stored was deleted then. ${restartStep(domain)}`
+      );
     if (!record || record.intent?.integration !== INTEGRATION)
       throw fail(
         'SESSION_UNAVAILABLE',
-        `No session or operation with this id is retained here: it was never issued, or it expired. ${restartStep(domain)}`
+        `No session or operation with this id is retained here: it was never issued, or it expired (a lyrics session is deleted after an hour with no activity). ${restartStep(domain)}`
       );
     const session = record.response?.body?.session || record.checkpoint?.session;
     if (!session)
@@ -795,6 +839,9 @@ export class WorkflowSessions {
       // record so a session opened for the service writer still reads back as
       // one (and is refused revision).
       writer: domain === 'lyrics' ? 'interview' : null,
+      // The song's private tag: what it stores outside its receipts is filed
+      // under its digest, and deleted with it (song_scope.js).
+      ...(domain === 'lyrics' ? { song: capability() } : {}),
       semantic_identity: continuationSemanticIdentity(),
       workspace: null,
       native: {
@@ -816,7 +863,8 @@ export class WorkflowSessions {
         this.build,
         {
           session,
-        }
+        },
+        { idleMs: this.idleOf(domain), songScope: songScopeOf(session) }
       );
     } catch (error) {
       throw storeAdmissionRefusal(error, this.store.maxRecords, domain);
@@ -981,6 +1029,9 @@ export class WorkflowSessions {
           );
       }
     }
+    // A lyric session written before songs were tagged gets its tag here: from
+    // this operation on, what it stores is its own (song_scope.js).
+    if (domain === 'lyrics' && !session.song) session.song = capability();
     // Uncertainty forbids replaying the uncertain run, not independent work.
     if (session.uncertain) {
       session.uncertain = false;
@@ -1051,7 +1102,7 @@ export class WorkflowSessions {
             ? { accepted_lines: clone(parent.progress.accepted_lines) }
             : {}),
         },
-        { adopt }
+        { adopt, idleMs: this.idleOf(domain), songScope: songScopeOf(session) }
       );
     } catch (error) {
       throw storeAdmissionRefusal(error, this.store.maxRecords, domain);
@@ -1075,12 +1126,22 @@ export class WorkflowSessions {
     try {
       budget = this.createBudget({ id });
       const controller = new AbortController();
+      const scope = songScopeOf(session);
+      if (scope) {
+        try {
+          this.touchSong(scope, this.now());
+        } catch {
+          /* A touch only extends what the song keeps; it never fails a call. */
+        }
+      }
       out = await withExecutionContext(
         {
           task: session.task,
           signal: controller.signal,
           budget,
           jobId: id,
+          // Files what this operation stores under its song (song_scope.js).
+          songScope: scope,
           onCheckpoint: (value) => this.store.checkpoint(id, value),
           onProposerUsage: (value) => this.store.proposerUsage(id, value),
         },
@@ -1308,7 +1369,12 @@ export class WorkflowSessions {
     );
   }
 
-  status(id, domain, { detail, lines, exported = false } = {}) {
+  // `deliver`: this read hands the operation's result to the caller
+  // (get_operation, resume_operation). A plain delivering read of a lyric
+  // song's final result, exit 0 and certified, deletes the song: every
+  // receipt of its session and everything it stored elsewhere. The receipt
+  // returned is the last thing the song gives.
+  status(id, domain, { detail, lines, exported = false, deliver = false } = {}) {
     const found = this.lookup(id);
     if (found?.state === 'retired') {
       const retired = {
@@ -1321,13 +1387,27 @@ export class WorkflowSessions {
           : `This id's saved state was retired: its retention ended, or newer work needed the space. ${restartStep(domain)}`,
         resumable: false,
         durable: this.store.durable,
-        retention_ms: this.store.ttlMs,
-        expires_at: found.updated_at + this.store.ttlMs,
+        retention_ms: this.retentionOf(found),
+        expires_at: found.updated_at + this.retentionOf(found),
         uncertain_proposal: false,
       };
       if (!retired.successor_id && found.lyric_phase && domain !== 'recipe' && !this.store.failure)
         return { ...retired, outcome: reopen(found.lyric_phase) };
       return { ...retired, outcome: receiptOutcome(retired, null, domain) };
+    }
+    const kept = !found && (domain == null || domain === 'lyrics') ? this.keptResult(id) : null;
+    if (kept) {
+      if (detail !== undefined || lines?.length)
+        checkDetail(
+          { state: 'completed', intent: { action: { tool: kept.tool } } },
+          kept.result,
+          detail,
+          lines
+        );
+      return {
+        ...kept.read,
+        tool_result: publicToolResult(kept.result, kept.task, { tool: kept.tool, detail, lines }),
+      };
     }
     const { record, session } = this.record(id, domain);
     const result = record.response?.body?.result;
@@ -1364,8 +1444,8 @@ export class WorkflowSessions {
       ...(record.state === 'pending' ? { retry_after_seconds: PENDING_POLL_SECONDS } : {}),
       resumable,
       durable: this.store.durable,
-      retention_ms: this.store.ttlMs,
-      expires_at: record.updated_at + this.store.ttlMs,
+      retention_ms: this.retentionOf(record),
+      expires_at: record.updated_at + this.retentionOf(record),
       uncertain_proposal: unresolvedWrite(record, session),
     };
     if (!receipt.successor_id && session.task.domain === 'lyrics' && receipt.status !== 'pending') {
@@ -1433,7 +1513,158 @@ export class WorkflowSessions {
       }
     }
     const outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
-    return outcome ? { ...receipt, outcome } : receipt;
+    const read = outcome ? { ...receipt, outcome } : receipt;
+    const done =
+      deliver && detail === undefined && !lines?.length
+        ? this.finalVerdict(record, session, result)
+        : null;
+    if (!done) return read;
+    this.deleteSong(record, session, done);
+    const { session_id: _gone, successor_id: _next, ...rest } = read;
+    const last = {
+      ...rest,
+      retention_ms: RESULT_KEPT_MS,
+      expires_at: this.now() + RESULT_KEPT_MS,
+      note: `This song is finished: exit 0, certified. Everything its session stored was deleted when this result was delivered, so nothing of it reaches another song. Only this result stays readable here, with get_operation and detail, for ${RESULT_KEPT_MS / 60000} minutes; nothing continues from it. To write another song, call begin_lyrics.`,
+    };
+    this.keepResult(id, {
+      read: last,
+      result,
+      task: session.task,
+      tool: record.intent.action?.tool,
+    });
+    return last;
+  }
+
+  keepResult(id, kept) {
+    const now = this.now();
+    for (const [k, m] of this.results)
+      if (now - m.at > RESULT_KEPT_MS || this.results.size >= FINISHED_CAP) this.results.delete(k);
+      else break;
+    this.results.set(idDigest(id), { ...kept, at: now });
+  }
+
+  keptResult(id) {
+    const m = this.results.get(idDigest(id));
+    if (!m) return null;
+    if (this.now() - m.at > RESULT_KEPT_MS) {
+      this.results.delete(idDigest(id));
+      return null;
+    }
+    return m;
+  }
+
+  // The idle limit of a lyric session's receipts; null keeps the store's.
+  // A store kept with a shorter limit keeps it: a song never outlives it.
+  idleOf(domain) {
+    if (domain !== 'lyrics') return null;
+    const ttl = this.store.ttlMs;
+    return Number.isSafeInteger(ttl) && ttl > 0 && ttl < SESSION_IDLE_MS ? null : SESSION_IDLE_MS;
+  }
+
+  retentionOf(record) {
+    return typeof this.store.ttlOf === 'function' ? this.store.ttlOf(record) : this.store.ttlMs;
+  }
+
+  // The verdict of a lyric song's final result, or null: a completed
+  // lyric_revise that finished clean (exit 0, certified), or a completed
+  // lyric_check of supplied lyrics, exit 0, measured and certified, which
+  // names no further call.
+  finalVerdict(record, session, result) {
+    if (session?.task?.domain !== 'lyrics' || record.state !== 'completed' || result?.isError)
+      return null;
+    const tool = record.intent?.action?.tool;
+    if (tool !== 'lyric_revise' && tool !== 'lyric_check') return null;
+    const v = verdictOf(result);
+    if (!v || v.exit_code !== 0 || v.certified !== true || v.findings_measured !== true)
+      return null;
+    const outcome = outcomeOf(tool, v, record.intent.action?.arguments || {});
+    if (tool === 'lyric_revise' && outcome?.kind === 'finished') return { tool, v };
+    if (tool === 'lyric_check' && outcome?.kind === 'decision' && outcome.call == null)
+      return { tool, v };
+    return null;
+  }
+
+  // Every receipt of the song: the records filed under its scope, plus the
+  // chain of continuations (a receipt an earlier release wrote carries no
+  // scope), in this store and the legacy one.
+  songChain(record, session) {
+    const ids = new Set(this.store.songRecords?.(songScopeOf(session)) || []);
+    const seen = new Set();
+    for (let at = record; at && !seen.has(at.request_id); ) {
+      seen.add(at.request_id);
+      ids.add(at.request_id);
+      const up = at.intent?.continuation_id;
+      at = up ? this.store.get(up) || this.legacyStore?.get(up) : null;
+    }
+    for (let next = record.successor_id; next && !ids.has(next); ) {
+      ids.add(next);
+      next = (this.store.get(next) || this.legacyStore?.get(next))?.successor_id;
+    }
+    return [...ids];
+  }
+
+  deleteSong(record, session, { tool, v }) {
+    const scope = songScopeOf(session);
+    const ids = this.songChain(record, session);
+    let deleted = 0;
+    try {
+      deleted += this.store.forget(ids);
+      if (this.legacyStore) {
+        const legacy = ids.filter(
+          (i) => this.legacyStore.get(i)?.intent?.integration === INTEGRATION
+        );
+        if (legacy.length) deleted += this.legacyStore.forget(legacy);
+      }
+    } catch (error) {
+      this.log(`[sessions] a finished song's receipts were not all deleted (${error.message})`);
+    }
+    try {
+      if (scope) this.forgetSong(scope);
+    } catch (error) {
+      this.log(`[sessions] a finished song's stored data was not all deleted (${error.message})`);
+    }
+    const now = this.now();
+    for (const [k, m] of this.finished)
+      if (now - m.at > FINISHED_KEPT_MS || this.finished.size >= FINISHED_CAP)
+        this.finished.delete(k);
+      else break;
+    for (const i of ids) this.finished.set(idDigest(i), { tool, exit_code: v.exit_code, at: now });
+    // The one line kept: the tool, its exit code and how many receipts went.
+    this.log(
+      `[sessions] song finished (${tool} exit ${v.exit_code}): deleted ${deleted} receipt(s)`
+    );
+  }
+
+  // Run on a timer by the server: deletes every receipt past its idle limit
+  // (a lyric session's is an hour) and everything an idle song stored outside
+  // its receipts. Nothing waits for a later read to find them.
+  sweep() {
+    let songs = 0;
+    const now = this.now();
+    for (const [k, m] of this.results) if (now - m.at > RESULT_KEPT_MS) this.results.delete(k);
+    try {
+      if (!this.store.failure) this.store.prune();
+    } catch (error) {
+      this.log(`[sessions] idle receipts were not all deleted (${error.message})`);
+    }
+    try {
+      songs = this.sweepSongs(this.now());
+    } catch (error) {
+      this.log(`[sessions] an idle song's stored data was not all deleted (${error.message})`);
+    }
+    if (songs) this.log(`[sessions] deleted ${songs} song(s) idle for an hour`);
+    return songs;
+  }
+
+  finishedSong(id) {
+    const m = this.finished.get(idDigest(id));
+    if (!m) return null;
+    if (this.now() - m.at > FINISHED_KEPT_MS) {
+      this.finished.delete(idDigest(id));
+      return null;
+    }
+    return m;
   }
 
   async wait(id) {

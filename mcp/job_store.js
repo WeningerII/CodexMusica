@@ -401,8 +401,10 @@ export class JobStore {
     let earliest = null;
     for (const r of this.records.values()) {
       if (r.state === 'pending') running++;
-      else if (r.state === 'interrupted' && (earliest == null || r.updated_at < earliest))
-        earliest = r.updated_at;
+      else if (r.state === 'interrupted') {
+        const expires = r.updated_at + this.ttlOf(r);
+        if (earliest == null || expires < earliest) earliest = expires;
+      }
     }
     return Object.assign(
       new Error(
@@ -412,7 +414,7 @@ export class JobStore {
         code: 'JOB_CAPACITY',
         status: 503,
         running,
-        ...(running || earliest == null ? {} : { retry_at: earliest + this.ttlMs }),
+        ...(running || earliest == null ? {} : { retry_at: earliest }),
       }
     );
   }
@@ -421,15 +423,17 @@ export class JobStore {
   // so with only pending work there is no known time, and none is given.
   recordsFull() {
     let earliest = null;
-    for (const r of this.records.values())
-      if (r.state !== 'pending' && (earliest == null || r.updated_at < earliest))
-        earliest = r.updated_at;
+    for (const r of this.records.values()) {
+      if (r.state === 'pending') continue;
+      const expires = r.updated_at + this.ttlOf(r);
+      if (earliest == null || expires < earliest) earliest = expires;
+    }
     return Object.assign(
       new Error('Recovery store is full; retry after existing receipts expire'),
       {
         code: 'JOB_RECORDS_FULL',
         status: 503,
-        ...(earliest == null ? {} : { retry_at: earliest + this.ttlMs }),
+        ...(earliest == null ? {} : { retry_at: earliest }),
       }
     );
   }
@@ -447,7 +451,9 @@ export class JobStore {
     const now = this.now();
     for (const [id, record] of this.records) {
       // Never expire active work: expiration must not become permission to replay.
-      if (record.state === 'pending' || now - record.updated_at < this.ttlMs) continue;
+      // A record may carry its own idle limit (a lyric session's song is
+      // deleted after an hour with no activity: workflow_sessions.js).
+      if (record.state === 'pending' || now - record.updated_at < this.ttlOf(record)) continue;
       if (this.directory) {
         try {
           fs.unlinkSync(path.join(this.directory, `${id}.json`));
@@ -468,6 +474,60 @@ export class JobStore {
     }
   }
 
+  // Deletes these records outright, file and all: no stub is left, so the id
+  // reads as never issued. Used for a lyric song once its exit 0 result is
+  // delivered (workflow_sessions.js). Pending records are never deleted.
+  // Returns how many were deleted.
+  forget(ids) {
+    this.assertHealthy();
+    let count = 0;
+    for (const id of ids) {
+      const record = this.records.get(id);
+      if (!record || record.state === 'pending') continue;
+      if (this.directory) {
+        try {
+          fs.rmSync(path.join(this.directory, `${id}.json`), { force: true });
+        } catch (err) {
+          this.failure = err.message;
+          throw err;
+        }
+      }
+      this.bytes -= this.sizeOf(id);
+      this.records.delete(id);
+      this.sizes.delete(id);
+      count++;
+    }
+    if (count && this.directory) {
+      try {
+        const fd = fs.openSync(this.directory, 'r');
+        try {
+          fs.fsyncSync(fd);
+        } finally {
+          fs.closeSync(fd);
+        }
+      } catch (err) {
+        this.failure = err.message;
+        throw err;
+      }
+    }
+    return count;
+  }
+
+  // The ids of every record filed under this song, read from metadata only.
+  songRecords(songScope) {
+    if (typeof songScope !== 'string' || !songScope) return [];
+    const ids = [];
+    for (const [id, record] of this.records) if (record.song_scope === songScope) ids.push(id);
+    return ids;
+  }
+
+  // The idle limit of one record: its own, else the store's.
+  ttlOf(record) {
+    return Number.isSafeInteger(record?.idle_ms) && record.idle_ms > 0
+      ? record.idle_ms
+      : this.ttlMs;
+  }
+
   get(id) {
     if (!ID.test(id)) return null;
     if (!this.failure) this.prune();
@@ -477,7 +537,13 @@ export class JobStore {
 
   // `adopt` is a finished receipt from another store that `body` continues;
   // it is taken in as part of this admission (see adopt()).
-  begin(id, body, build = {}, inheritedCheckpoint = null, { adopt = null } = {}) {
+  begin(
+    id,
+    body,
+    build = {},
+    inheritedCheckpoint = null,
+    { adopt = null, idleMs = null, songScope = null } = {}
+  ) {
     this.assertHealthy();
     if (!ID.test(id))
       throw Object.assign(
@@ -532,6 +598,12 @@ export class JobStore {
       progress: null,
       proposer_usage: null,
       response: null,
+      // Metadata, kept outside the payloads (a retired stub keeps it too): the
+      // record's own idle limit, and the song it belongs to (song_scope.js).
+      ...(Number.isSafeInteger(idleMs) && idleMs > 0 ? { idle_ms: idleMs } : {}),
+      ...(typeof songScope === 'string' && /^[0-9a-f]{32}$/.test(songScope)
+        ? { song_scope: songScope }
+        : {}),
     };
     if (inheritedCheckpoint) {
       boundedPayload(inheritedCheckpoint, CHECKPOINT_BYTES, 'Inherited continuation');
