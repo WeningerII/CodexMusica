@@ -22,6 +22,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { drawBatch } from './corpus_lines.mjs';
+import { SONG_SCOPE, songScopeOf } from './song_scope.js';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, executeNative } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
@@ -1238,6 +1239,13 @@ function storeFor(t, options) {
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   return { directory, store: new JobStore(directory, options) };
 }
+function withoutSong(session) {
+  assert.ok(SONG_SCOPE(songScopeOf(session)));
+  const fields = { ...session };
+  delete fields.song;
+  return fields;
+}
+
 async function sessionClient(t, sessions) {
   const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -1477,8 +1485,8 @@ test('an interrupted operation is resumed only when that is safe', async (t) => 
   assert.deepEqual(record.outcome, nextCall(call('begin_lyrics', { phase })));
   const fresh = receiptOf(await follow(client, record));
   assert.deepEqual(
-    uncertain.record(fresh.session_id, 'lyrics').session,
-    uncertain.fresh('lyrics', { phase })
+    withoutSong(uncertain.record(fresh.session_id, 'lyrics').session),
+    withoutSong(uncertain.fresh('lyrics', { phase }))
   );
   assert.equal(uncertain.store.get(op.operation_id).successor_id, undefined);
   await t.test(
@@ -1518,7 +1526,10 @@ async function checkLatch(t) {
     nextCall(call('begin_lyrics', { phase: current.fresh('lyrics').task.phase }))
   );
   const fresh = receiptOf(await follow(after, recovered));
-  assert.deepEqual(current.record(fresh.session_id, 'lyrics').session, current.fresh('lyrics'));
+  assert.deepEqual(
+    withoutSong(current.record(fresh.session_id, 'lyrics').session),
+    withoutSong(current.fresh('lyrics'))
+  );
   assert.equal(execute.mock.callCount(), 1);
 }
 
@@ -1605,17 +1616,20 @@ test('an interrupted sweep crosses engines with only the submitted inputs', asyn
   assert.equal(result.exit_code, 0);
   assert.equal(result.window.seed_from, args.seed_from);
   assert.equal(result.window.count, args.count);
-  assert.deepEqual(seen, [
-    {
-      session: {
-        ...current.fresh('lyrics'),
-        sweep_start_origin: 'given',
-        given_sweep_count: args.count,
+  assert.deepEqual(
+    seen.map(({ session, ...rest }) => ({ ...rest, session: withoutSong(session) })),
+    [
+      {
+        session: {
+          ...withoutSong(current.fresh('lyrics')),
+          sweep_start_origin: 'given',
+          given_sweep_count: args.count,
+        },
+        name: 'lyric_sweep',
+        input: args,
       },
-      name: 'lyric_sweep',
-      input: args,
-    },
-  ]);
+    ]
+  );
   await t.test('a failed screen keeps its plan and never supplies the failed words', async (t) => {
     const plan = receiptOf(await follow(after, { ...completed, outcome: result.outcome }));
     await current.wait(plan.operation_id);
@@ -1786,8 +1800,8 @@ async function checkInterruptedReopen(t) {
     assert.equal(fresh.status, 'completed');
     assert.notEqual(fresh.operation_id, operation_id);
     assert.deepEqual(
-      current.record(fresh.session_id, 'lyrics').session,
-      current.fresh('lyrics', { phase })
+      withoutSong(current.record(fresh.session_id, 'lyrics').session),
+      withoutSong(current.fresh('lyrics', { phase }))
     );
   }
   assert.equal(execute.mock.callCount(), 0);
@@ -1966,7 +1980,10 @@ test('a bare crash reopens only when the new session draws a fresh start', async
     assert.deepEqual(verdict.outcome, read.outcome);
     const again = receiptOf(await follow(client, read));
     assert.notEqual(again.session_id, session_id);
-    assert.deepEqual(sessions.record(again.session_id, 'lyrics').session, sessions.fresh('lyrics'));
+    assert.deepEqual(
+      withoutSong(sessions.record(again.session_id, 'lyrics').session),
+      withoutSong(sessions.fresh('lyrics'))
+    );
   }
   for (const given of [true, false]) {
     const input = given ? { seed_from } : {};
