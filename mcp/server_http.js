@@ -557,6 +557,9 @@ const workflowSessions = new WorkflowSessions({
   legacyStore: jobStore,
   build: buildIdentity,
 });
+// A lyric song with no activity for an hour is deleted, receipts and all,
+// whether or not anyone reads it again (workflow_sessions.js sweep()).
+setInterval(() => workflowSessions.sweep(), 60_000).unref();
 app.use(
   createJobRouter({
     store: jobStore,
