@@ -2072,7 +2072,7 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
             ? ` None of the ${v.swept} seed(s) planned, so at most ${(100 * bound).toFixed(1)}% of seeds plan under this request (95% bound).`
             : '')
         : reasons.some((g) => g?.scope === 'request')
-          ? 'the planner refused every seed in this window for a reason about the request itself, so another window will refuse the same way until the request changes; the predicates never ran.'
+          ? 'the planner refused every seed in this window for a reason about the request itself; the predicates never ran.'
           : 'the planner refused every seed in this window; the predicates never ran.';
     else if (r.code === 2 && !unkept) {
       if (typeof sweep?.accept_share_bound === 'number')

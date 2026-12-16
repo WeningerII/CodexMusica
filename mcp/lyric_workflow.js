@@ -1671,9 +1671,6 @@ export function outcomeOf(tool, v, args = {}) {
       : null;
   if (tool === 'lyric_sweep') {
     if (code === 0) return takeOn(named ?? callOf('lyric_plan'));
-    // Nothing planned or kept. A cause in a seed's own draw is answered by
-    // the next window; a cause in the request is answered by changing it.
-    const reasons = Array.isArray(v.planner_refusals) ? v.planner_refusals : [];
     const from = v.window?.next_seed_from;
     if (
       (v.sweep_outcome === 'no seed kept' ||
@@ -1688,12 +1685,7 @@ export function outcomeOf(tool, v, args = {}) {
     // size finds a plan 95 times in 100. The verdict states the bound
     // (`plan_share_bound`); a host that keeps receipts adds the windows up
     // (sessionOutcome).
-    if (
-      v.sweep_outcome === 'planner refused every seed' &&
-      (!reasons.length || reasons.some((g) => g?.scope !== 'request')) &&
-      Number.isInteger(from) &&
-      from >= 0
-    )
+    if (v.sweep_outcome === 'planner refused every seed' && Number.isInteger(from))
       return takeOn(callOf('lyric_sweep', { seed_from: nextSweepStart(from) }));
     return choose(
       v.sweep_outcome === 'arguments refused' ? 'writer' : 'person',

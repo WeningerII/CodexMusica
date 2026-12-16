@@ -156,15 +156,13 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
     assert.match(request.window_meaning, /a reason about the request itself/);
     assert.doesNotMatch(request.window_meaning, /unbuildable/);
     assert.match(request.meaning, /^REFUSED — the planner refused all 3 seed\(s\)/);
-    // WHO ACTS NEXT FOLLOWS THE REASON'S KIND (writer plan, stage 2). A
-    // window refused for the request names no other seed: the request is the
-    // person's to change.
+    // A window refused for the request names the next window as the writer's call.
     assert.doesNotMatch(request.window_meaning, /may plan/);
     assert.doesNotMatch(request.report, /try other seeds|may plan/);
     assert.deepEqual(request.outcome, {
-      kind: 'decision',
-      by: 'person',
-      call: { tool: 'lyric_sweep', args: {} },
+      kind: 'next_call',
+      by: 'writer',
+      call: { tool: 'lyric_sweep', args: { seed_from: request.window.next_seed_from } },
     });
     // A single plan under the same request records the same kind, as data.
     // REPINNED 2026-12-07: a plan that names no form draws a catalog shape by
@@ -184,7 +182,11 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
     assert.equal(refusedPlan.exit_code, 2);
     assert.deepEqual(refusedPlan.plan_refusal, { version: 1, scope: 'request' });
     assert.match(refusedPlan.next, /^This refusal is about the request itself: every seed is/);
-    assert.deepEqual(refusedPlan.outcome, request.outcome);
+    assert.deepEqual(refusedPlan.outcome, {
+      kind: 'decision',
+      by: 'person',
+      call: { tool: 'lyric_sweep', args: {} },
+    });
 
     // A window refused for what each seed drew. The roster is found in the
     // planner's own table: the first one-function roster whose window the

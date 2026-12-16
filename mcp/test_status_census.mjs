@@ -125,9 +125,13 @@ const CASES = [
     {
       exit_code: 2,
       sweep_outcome: 'no seed kept',
-      window: { seed_from: 0, count: 10, next_seed_from: 10 },
+      window: CASES_WINDOW,
     },
-    { kind: 'decision', by: 'person', call: call('lyric_sweep') },
+    {
+      kind: 'next_call',
+      by: 'writer',
+      call: call('lyric_sweep', { seed_from: CASES_WINDOW.next_seed_from }),
+    },
   ],
   [
     'a sweep whose arguments were turned down',
