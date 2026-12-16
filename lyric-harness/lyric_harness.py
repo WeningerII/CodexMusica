@@ -16230,9 +16230,9 @@ def main():
               THE EVIDENCE  everything not rolled up, in full, flagged lines
                             first — the paragraphs that used to be first.
             """
-            briefs = rv.brief(lines, scheme, blueprint=blueprint,
-                              subdivision=subdivision, assume=assume,
-                              profile=rv_profile, include_offers=(cmd == "brief"))
+            briefs, found = rv._brief_with_inspection(
+                lines, scheme, blueprint=blueprint, subdivision=subdivision,
+                assume=assume, profile=rv_profile, include_offers=(cmd == "brief"))
             if cmd != "brief":
                 print("  ASSESSMENT: all declared findings and coverage are measured; "
                       "repair candidate menus are generated when a writer question is requested.")
@@ -16274,15 +16274,6 @@ def main():
             # reason by `LoopResult.disclosure()`. Same move here, on the
             # same grounds: the per-line half stays per-line, and the
             # thing that names no line is printed as what it is.
-            #
-            # The second `inspect()` is what `Reviser.report()` already
-            # does for exactly this reason. It is not a second grading
-            # pass in any measurable sense: `_matrix`/`_field_cache` are
-            # warm from the `brief()` call above, measured at 0.02s
-            # against that call's 11.4s on the 16-line fixture.
-            found = rv.inspect(lines, scheme, profile=rv_profile,
-                               blueprint=blueprint,
-                               subdivision=subdivision, assume=assume)
             whole = dedupe_findings(found["whole"])
             from dataclasses import asdict as _finding_dict
             _machine_findings = [_finding_dict(f)

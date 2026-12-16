@@ -7616,6 +7616,15 @@ class Reviser:
         the line back. On this repo's two songs that takes 38 undifferentiated
         "unintended rhyme" notes down to 3 that are about the writing.
         """
+        briefs, _ = self._brief_with_inspection(
+            lines, mandate, profile=profile, blueprint=blueprint,
+            subdivision=subdivision, assume=assume, include_offers=include_offers,
+            target_lines=target_lines)
+        return briefs
+
+    def _brief_with_inspection(self, lines, mandate, *, profile, blueprint,
+                               subdivision, assume, include_offers,
+                               target_lines=None):
         # Assessment and writer guidance share the complete finding set.
         # Only an actual requested question needs candidate enumeration;
         # selecting a question never restricts the underlying inspection.
@@ -7795,7 +7804,7 @@ class Reviser:
             # use or avoid. A user's own word requests and bans are part of
             # the declaration and are graded there, not here.
             briefs.append(b)
-        return briefs
+        return briefs, found
 
     # -- verification -----------------------------------------------------
 

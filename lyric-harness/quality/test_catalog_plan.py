@@ -29,6 +29,28 @@ def ends(*lines, relation=None):
 
 
 class CatalogPlannerTests(unittest.TestCase):
+    def test_brief_and_report_share_the_catalog_inspection(self):
+        import lyric_harness as lh
+        from quality import corpus_lines, fit, revise, schemes
+
+        built = plan.make_plan(corpus_lines.seed())
+        lines = corpus_lines.lines(built["total_lines"], self.id())
+        mandate = schemes.mandate(
+            [g.split(",") for g in built["groups"].split(";") if g],
+            len(lines), returns=built["returns"] or None,
+            relations=built["relations"], default_relation=built["relation"])
+        rv = revise.Reviser(lex=lh.Lexicon(), writing=True)
+        options = dict(profile=None, blueprint=plan.fill_plan(built, lines),
+                       subdivision=fit.Subdivision(built["subdivision"], source=plan.__name__),
+                       assume=None)
+        with patch.object(rv, "inspect", wraps=rv.inspect) as inspect:
+            briefs, found = rv._brief_with_inspection(
+                lines, mandate, include_offers=False, **options)
+        inspect.assert_called_once_with(lines, mandate, **options)
+        self.assertEqual([b.line_no for b in briefs], sorted(found["per_line"]))
+        for brief in briefs:
+            self.assertIs(brief.findings, found["per_line"][brief.line_no])
+
     def test_repeated_riff_and_break_are_measured_in_the_filled_score(self):
         import json
         import subprocess
