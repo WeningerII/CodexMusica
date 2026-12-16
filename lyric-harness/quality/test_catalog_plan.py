@@ -43,10 +43,16 @@ class CatalogPlannerTests(unittest.TestCase):
         options = dict(profile=None, blueprint=plan.fill_plan(built, lines),
                        subdivision=fit.Subdivision(built["subdivision"], source=plan.__name__),
                        assume=None)
-        with patch.object(rv, "inspect", wraps=rv.inspect) as inspect:
+        with (patch.object(rv, "inspect", wraps=rv.inspect) as inspect,
+              patch.object(rv, "grade", wraps=rv.grade) as grade,
+              patch.object(rv, "_group_merges", wraps=rv._group_merges) as merges):
             briefs, found = rv._brief_with_inspection(
                 lines, mandate, include_offers=False, **options)
         inspect.assert_called_once_with(lines, mandate, **options)
+        grade.assert_called_once()
+        merges.assert_called_once()
+        self.assertIs(merges.call_args.kwargs["rep"], found["grade"])
+        self.assertIs(merges.call_args.args[-1], grade.call_args.kwargs["sections"])
         self.assertEqual([b.line_no for b in briefs], sorted(found["per_line"]))
         for brief in briefs:
             self.assertIs(brief.findings, found["per_line"][brief.line_no])
