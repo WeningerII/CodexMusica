@@ -759,6 +759,16 @@ row({
 });
 row({
   code: 'CONTINUATION_UNCERTAIN',
+  where: 'workflow_sessions.js resumeSnapshot(): interrupted sweep with an unresolved write',
+  shape: 'bare',
+  phrases: ['begin_lyrics'],
+  reach: async (r) =>
+    r.call('resume_operation', {
+      operation_id: interrupted(r, 'lyric_sweep', (s) => ({ ...s, uncertain: true })),
+    }),
+});
+row({
+  code: 'CONTINUATION_UNCERTAIN',
   where: 'workflow_sessions.js resumeSnapshot(): no safe revision checkpoint',
   shape: 'bare',
   phrases: ['lyric_grade', 'new_run: true'],
@@ -1298,9 +1308,11 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // recorded settings the planner now refuses.
   // REPINNED 2026-11-30: bare ~~24~~ 25. One row joined the table: a resume
   // of an operation whose saved progress another engine wrote.
+  // REPINNED 2026-12-14: bare ~~25~~ 26. Resume refuses an interrupted
+  // non-revision call while a write remains unresolved.
   // REPINNED 2026-12-14: bare ~~25~~ 26. One row joined the table: a call on
   // a song deleted when its final result was delivered (SESSION_FINISHED).
-  assert.deepEqual(shapes, { receipt: 34, bare: 26 });
+  assert.deepEqual(shapes, { receipt: 34, bare: 27 });
 });
 
 test('every coded refusal in the source has a row, and the gate has 19 texts', () => {

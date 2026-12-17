@@ -340,3 +340,86 @@ test('get_operation delivers: the read that returns the final result deletes the
   );
   assert.equal(forgot.length, 1);
 });
+
+test('delivery deletes a certified song regardless of its stored writer', async (t) => {
+  const { INTEGRATION, WorkflowSessions } = await import('./workflow_sessions.js');
+  const { _verdictInternals } = await import('./lyric_tools.js');
+  const { buildWorkflowServer } = await import('./workflow_tools.js');
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+  for (const legacy of [false, true]) {
+    const dir = temp(t);
+    const saved = new JobStore(dir);
+    const source = new WorkflowSessions({ store: saved });
+    const cases = [];
+    const current = source.fresh('lyrics').writer;
+    const variants = [
+      ...[..._verdictInternals.WRITERS, undefined].map((writer) => ({ writer })),
+      { writer: current, uncertain: true },
+      { writer: current, uncertain: true, certified: false },
+    ];
+    for (const { writer, uncertain, certified = FINAL.certified } of variants) {
+      for (const tool of ['lyric_revise', 'lyric_check']) {
+        const check = tool === 'lyric_check';
+        const session = source.fresh('lyrics', check ? { phase: 'edit' } : {});
+        session.writer = writer;
+        if (uncertain) session.uncertain = true;
+        const id = hex(32);
+        const action = { tool, arguments: {} };
+        saved.begin(id, { request_id: id, integration: INTEGRATION, action }, {}, { session });
+        const verdict = { ...FINAL, certified, ...(check ? {} : { status: 'finished_clean' }) };
+        const result = { content: [{ type: 'text', text: JSON.stringify(verdict) }] };
+        saved.complete(id, 200, { session, result });
+        cases.push({
+          operation_id: id,
+          writer,
+          tool,
+          uncertain,
+          certified,
+          phase: session.task.phase,
+        });
+      }
+    }
+    const loaded = new JobStore(dir);
+    const sessions = new WorkflowSessions({
+      store: legacy ? new JobStore(null) : loaded,
+      legacyStore: legacy ? loaded : null,
+      log: quiet(),
+    });
+    const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+    const client = new Client({ name: 'song-deletion', version: '1' }, { capabilities: {} });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(st), client.connect(ct)]);
+    t.after(() => client.close());
+    for (const { operation_id, writer, tool, uncertain, certified, phase } of cases) {
+      const label = uncertain ? `unknown write, certified=${certified}` : (writer ?? 'missing');
+      await t.test(`${legacy ? 'legacy' : 'active'} ${tool} ${label}`, async () => {
+        const call = (name) => client.callTool({ name, arguments: { operation_id } });
+        const read = (await call('get_operation')).structuredContent;
+        assert.ok(read.tool_result);
+        if (uncertain) assert.equal(read.uncertain_proposal, true);
+        if (!certified) {
+          assert.deepEqual(read.outcome, {
+            kind: 'next_call',
+            by: 'writer',
+            call: { tool: 'begin_lyrics', args: { phase } },
+          });
+          assert.equal(read.session_id, operation_id);
+          assert.ok(loaded.get(operation_id));
+          assert.ok(fs.existsSync(path.join(dir, `${operation_id}.json`)));
+          return;
+        }
+        assert.equal(read.session_id, undefined);
+        assert.equal(loaded.get(operation_id), null);
+        assert.equal(fs.existsSync(path.join(dir, `${operation_id}.json`)), false);
+        assert.deepEqual(
+          (await call('get_operation')).structuredContent.tool_result,
+          read.tool_result
+        );
+        const refused = await call('resume_operation');
+        assert.equal(refused.isError, true);
+        assert.match(refused.content[0].text, /SESSION_FINISHED.*begin_lyrics/);
+      });
+    }
+  }
+});

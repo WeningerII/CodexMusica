@@ -19,7 +19,7 @@ import { expectedSurface } from './surface_contract.js';
 import { executeNative, publicToolResult } from './workflow_sessions.js';
 import { DETAIL_PARTS } from './verdict_view.js';
 import { OUTCOME_ACTORS } from './lyric_workflow.js';
-import { CONNECTOR_VERSION } from './contract_version.js';
+import { CONNECTOR_VERSION, LYRIC_PHASES } from './contract_version.js';
 
 // /mcp is the endpoint the discovery card and server.json describe, so it
 // reports the same version they do.
@@ -60,7 +60,7 @@ const resultShape = {
     .number()
     .optional()
     .describe(
-      'On an operation interrupted by a process restart: how many restarts in a row cut it and the operations it was resumed from. At 2 or more the same work has not survived twice, and `outcome` gives the choice to resume again to the person.'
+      'On an operation interrupted by a process restart: how many restarts in a row cut it and the operations it was resumed from. For a new song, call resume_operation whenever resumable is true, including after repeated restarts.'
     ),
   resumable: z.boolean(),
   durable: z.boolean(),
@@ -363,7 +363,7 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
           "Open a private Codex Musica lyrics session and return its session_id. Phase 'create' (the default) is for a new song: the session enforces sweep → plan → screen → exact-draft grade → revise from receipts the server records. Phase 'edit' is for lyrics the user supplied: it skips those receipts and refuses lyric_sweep, lyric_plan and a seeded lyric_grade or lyric_revise. The phase is fixed for the session. You write every line; the service plans and grades, and lyric_revise asks you each question it needs answered. No lyric call reaches a model provider or spends money.",
         inputSchema: z.object({
           phase: z
-            .enum(['create', 'edit'])
+            .enum(LYRIC_PHASES)
             .default('create')
             .describe(
               "'create' (default) for a new song; 'edit' only for lyrics the user supplied. Fixed for the session."
@@ -554,7 +554,9 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
               `recover_only exports what the session holds; send only session_id, recover_only and optional recovery_part (not ${extra.join(', ')}).`
             );
           const exported = sessions.recover(session_id, taskDomain, args);
-          const { tool_error: _refused, ...read } = sessions.status(session_id, taskDomain);
+          const { tool_error: _refused, ...read } = sessions.status(session_id, taskDomain, {
+            exported: true,
+          });
           return response({
             ...read,
             tool: 'lyric_revise',
