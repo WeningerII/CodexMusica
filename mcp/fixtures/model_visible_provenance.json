@@ -29,19 +29,11 @@
     {
       "literal": "certified",
       "category": "field-or-value",
-      "at": [
-        "lyric_revise description",
-        "lyric_check description",
-        "lyric_grade description",
-        "instructions",
-        "systemInstruction"
-      ],
+      "at": ["lyric_revise description", "lyric_check description", "systemInstruction"],
       "contexts": [
         "flag stands. In a session read `blocking`, `certified` and `not_checked`. Use get_operation with",
         "coverage was not certified (`coverage` and `certified` say which pairs went unjudged); when its",
-        "`flags` and `whole_flags` for what stands, `certified` and `coverage` for whether every declared",
-        "is not a finished song: finished means `certified` true at lyric_revise exit 0, which its",
-        "measurements) and its stamp. Finished means `certified` true at lyric_revise exit 0, which the"
+        "`flags` and `whole_flags` for what stands, `certified` and `coverage` for whether every declared"
       ],
       "declared_in": [
         {

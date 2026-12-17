@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { drawBatch } from './corpus_lines.mjs';
 import { SONG_SCOPE, songScopeOf } from './song_scope.js';
 import { JobStore } from './job_store.js';
-import { WorkflowSessions, executeNative } from './workflow_sessions.js';
+import { WorkflowSessions, executeNative, verdictOf } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { requestContext } from './execution_context.js';
 import { continuationSemanticIdentity } from './state_codec.js';
@@ -303,7 +303,7 @@ const CASES = [
   [
     'a finished revise',
     'lyric_revise',
-    { exit_code: 0, status: 'finished_clean', ...RUN },
+    { exit_code: 0, status: 'finished_clean', certified: true, ...RUN },
     { kind: 'finished' },
   ],
   [
@@ -473,7 +473,7 @@ test('every case carries one of the four outcomes, with its actor and its call',
   assert.deepEqual([...reviseExits].sort(), [0, 1, 2, 3, 4, 5]);
 });
 
-test('a status alone never finishes a check or grade; a verdict-less result has no outcome', () => {
+test('a status alone never finishes a check or grade; a verdict-less result has no outcome', async () => {
   for (const tool of ['lyric_grade', 'lyric_check', 'lyric_plan', 'lyric_sweep', 'lyric_screen'])
     for (const exit_code of [0, 3])
       assert.notEqual(outcomeOf(tool, { exit_code, status: 'finished_clean' })?.kind, 'finished');
@@ -481,7 +481,9 @@ test('a status alone never finishes a check or grade; a verdict-less result has 
   assert.equal(outcomeOf('lyric_grade', { refusal: '<text>' }), null);
   // The verdict block gets the field; the song block and a refusal's text do not change.
   const song = { type: 'text', text: '<song>' };
-  const verdict = { exit_code: 0, status: 'finished_clean' };
+  const verdict = { exit_code: 0, status: 'finished_clean', certified: true };
+  for (const certified of [false, undefined])
+    assert.notEqual(outcomeOf('lyric_revise', { ...verdict, certified })?.kind, 'finished');
   const out = withOutcome('lyric_revise', {
     content: [song, { type: 'text', text: JSON.stringify(verdict) }],
   });
@@ -491,6 +493,50 @@ test('a status alone never finishes a check or grade; a verdict-less result has 
   assert.equal(withOutcome('lyric_revise', refused), refused);
   const recipe = { content: [{ type: 'text', text: JSON.stringify({ exit_code: 0 }) }] };
   assert.equal(withOutcome('render_recipe', recipe), recipe);
+  const { expectedSharedSurface } = await import('./workflow_tools.js');
+  const { tools } = await expectedSharedSurface({ domain: 'lyrics', compatibility: false });
+  const served = new Set(tools.map((tool) => tool.name));
+  const noted = new Set();
+  const statusOnly = CASES.filter(([, , v]) => v.uncertain_proposal).map(
+    ([name, tool, { uncertain_proposal: _flag, ...verdict }]) => [name, tool, verdict]
+  );
+  let reads = 0;
+  for (const [, tool, verdict] of [...CASES, ...statusOnly]) {
+    if (!['lyric_grade', 'lyric_revise'].includes(tool)) continue;
+    const result = withOutcome(tool, {
+      content: [{ type: 'text', text: JSON.stringify(verdict) }],
+    });
+    const outcome = verdictOf(result)?.outcome;
+    if (!outcome || outcome.kind === 'finished') continue;
+    const sessions = new WorkflowSessions({
+      store: new JobStore(),
+      execute: async (session) => ({ session, result }),
+    });
+    const { session_id } = sessions.open('lyrics');
+    const { operation_id } = sessions.submit(session_id, 'lyrics', tool, {});
+    await sessions.wait(operation_id);
+    const receipt = sessions.status(operation_id, 'lyrics');
+    const action = receipt.outcome ?? verdictOf(receipt.tool_result).outcome;
+    const executable = action.by === 'writer' && !!action.call?.tool;
+    assert.equal('note' in receipt, executable);
+    noted.add(executable);
+    if (!executable) continue;
+    const move = receipt.note.split(' Show only after ')[0];
+    const named = move.split(/\b/).filter((word) => served.has(word));
+    assert.deepEqual(named, [action.call.tool]);
+    if (action.kind === 'unknown') {
+      assert.equal(action.call.args.recover_only, true);
+      assert.ok(
+        move.endsWith(
+          `Follow outcome.call: ${action.call.tool} with the args it names. It is a read. Do not send the work again.`
+        )
+      );
+      reads++;
+    }
+    if (verdict.exit_code === 4) assert.match(move, /pending question yourself/);
+  }
+  assert.ok(reads > 0);
+  assert.deepEqual(noted, new Set([false, true]));
   const crash = { code: 1, stdout: '', stderr: '' };
   const saved = _verdictInternals.verdictOf({ ...crash, checkpoint: { accepted_lines: [] } });
   assert.equal(saved.meaning, _verdictInternals.EXIT_MEANING[crash.code]);
@@ -1344,6 +1390,10 @@ test('a running operation is read again and never sent again; a dropped connecti
   // Followed while it runs: admitted, and it says the same again.
   const reading = receiptOf(await follow(client, queued));
   assert.equal(reading.status, 'pending');
+  assert.match(
+    reading.note,
+    /pending.*Poll get_operation.*finished_clean.*exit_code 0.*certified true/
+  );
   assert.deepEqual(reading.outcome, poll);
   // The connection drops; the operation finishes; the named read still works.
   await client.close();
@@ -1359,7 +1409,19 @@ test('a running operation is read again and never sent again; a dropped connecti
   // operation. (Not the session guide: a host shows its first 4,096
   // characters, and they are full.) The step is the same call again. It is
   // that operation, finished or not, and the work is not run a second time.
-  const described = (await client.listTools()).tools.find((x) => x.name === 'get_operation');
+  const tools = (await client.listTools()).tools;
+  const described = tools.find((x) => x.name === 'get_operation');
+  for (const text of [client.getInstructions(), described.description])
+    assert.doesNotMatch(text, /stop and ask|outcome\.by is writer, resolve decisions/i);
+  for (const text of [
+    client.getInstructions(),
+    tools.find((x) => x.name === 'lyric_grade').description,
+  ])
+    assert.match(text, /finished_clean, exit_code 0 and certified true/);
+  assert.match(
+    tools.find((x) => x.name === 'lyric_grade').description,
+    /session restores the recorded plan declarations.*Without a session repeat/
+  );
   assert.ok(
     described.description.includes(
       'When the host fails a call in transport (a 502 answer, a dropped connection), nothing says whether it was queued: send the same call again with the same session_id and arguments. A call that was queued is answered with that same operation and is never run twice.'
@@ -2194,6 +2256,8 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
     })
   );
   assert.equal(twice.tool_error, true);
+  assert.match(twice.note, /Follow outcome.call: lyric_sweep/);
+  assert.doesNotMatch(twice.note, /Stop and ask/);
   assert.deepEqual(twice.outcome, {
     kind: 'decision',
     by: 'writer',
@@ -2238,6 +2302,7 @@ test('a call refused in a new-song session names the call its gate admits', asyn
   const read = await send(client, 'get_operation', { operation_id: refused.operation_id });
   assert.equal(read.status, 'completed');
   assert.equal(read.tool_error, true);
+  assert.match(read.note, /Refused, not finished.*lyric_sweep/);
   // Nothing is on record yet, so the gate's next call is the sweep.
   assert.deepEqual(read.outcome, {
     kind: 'next_call',

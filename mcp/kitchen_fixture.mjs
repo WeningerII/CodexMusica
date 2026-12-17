@@ -22,7 +22,7 @@ import { drawBatch } from './corpus_lines.mjs';
 // words. Each pass-over is printed; any other grade, and running out, fails.
 // -> { initial, replacement, draw, passedOver }: `initial` is [L1, L2] with L2
 // violating the declared relation, `replacement` the L2 that repairs it.
-export async function chooseKitchenRepair() {
+export async function chooseKitchenRepair(onRevision) {
   const DRAWN = drawBatch({
     pairs: {
       n: 12,
@@ -98,6 +98,7 @@ export async function chooseKitchenRepair() {
       undefined,
       { timeout: 120000 }
     );
+    onRevision?.(result);
     for (const block of result.content) {
       try {
         const v = JSON.parse(block.text);

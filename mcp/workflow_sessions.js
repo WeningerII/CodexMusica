@@ -403,6 +403,57 @@ export function verdictOf(result) {
   return null;
 }
 
+// Use the session's actual outcome, including any change of actor by the gate.
+// Keep this in the receipt so short and detailed reads leave draft blocks intact.
+function creationNote(receipt, outcome, routed = false) {
+  const { tool, status } = receipt;
+  if (!['lyric_sweep', 'lyric_plan', 'lyric_screen', 'lyric_grade', 'lyric_revise'].includes(tool))
+    return;
+  const gate =
+    'Show only after lyric_revise returns finished_clean, exit_code 0 and certified true.';
+  const beforeGrade = ['lyric_sweep', 'lyric_plan', 'lyric_screen'].includes(tool);
+  if (status === 'pending')
+    return `${beforeGrade ? 'Not graded. ' : ''}${tool} pending. Poll get_operation after retry_after_seconds. ${gate}`;
+  if (status !== 'completed' || receipt.successor_id) return;
+  const v = verdictOf(receipt.tool_result);
+  if (!outcome) outcome = v?.outcome;
+  if (!outcome) return;
+  if (
+    tool === 'lyric_revise' &&
+    !receipt.tool_error &&
+    v?.status === 'finished_clean' &&
+    v.exit_code === 0 &&
+    v.certified === true &&
+    outcome.kind === 'finished'
+  )
+    return 'Finished. Present the first lyric_revise block exactly.';
+  const graded = tool === 'lyric_revise' || v?.measurement_status === 'graded';
+  const state = receipt.tool_error
+    ? 'Refused, not finished'
+    : graded
+      ? 'Graded, not finished'
+      : 'Not graded';
+  const next = outcome.call?.tool;
+  if (outcome.by !== 'writer' || !next) return;
+  let move;
+  if (routed) move = `Follow outcome.call: ${next} with the args it names.`;
+  else if (outcome.kind === 'unknown')
+    move = `Follow outcome.call: ${next} with the args it names. It is a read. Do not send the work again.`;
+  else if (next === 'lyric_grade')
+    move =
+      tool === 'lyric_screen'
+        ? 'Write the complete draft and call lyric_grade.'
+        : 'Address the blockers and call lyric_grade with the complete corrected draft.';
+  else if (next === 'lyric_revise' && v?.exit_code === 4)
+    move = "Answer the revision's pending question yourself with lyric_revise.";
+  else if (next === 'lyric_revise' && tool === 'lyric_revise' && v?.exit_code === 3)
+    move = 'Resolve the open flags and send the full draft to lyric_revise.';
+  else if (next === 'lyric_revise' && tool === 'lyric_grade')
+    move = 'Call lyric_revise on the recorded draft without changing it.';
+  else move = `Follow outcome.call: ${next} with the args it names.`;
+  return `${state}. ${move} ${gate}`;
+}
+
 // The store refused a finished result as larger than one receipt keeps. The
 // tool ran; nothing it produced was kept but a grade's finding that the plan
 // changed (resultNotKeptSession), and the same call returns the same result,
@@ -1567,18 +1618,25 @@ export class WorkflowSessions {
       const interrupted = receipt.status === 'interrupted';
       const verdict =
         !interrupted && Object.hasOwn(LYRIC_TOOL_SCHEMAS, receipt.tool) ? verdictOf(result) : null;
-      const route = (outcome, fields = {}) => ({
-        ...receipt,
-        ...fields,
-        outcome,
-        ...(verdict?.exit_code === 1
-          ? {
-              tool_result: withOutcome(receipt.tool, receipt.tool_result, {}, (_, v) =>
-                v?.exit_code === 1 ? outcome : null
-              ),
-            }
-          : {}),
-      });
+      const route = (outcome, fields = {}) => {
+        const routed = {
+          ...receipt,
+          ...fields,
+          outcome,
+          ...(verdict?.exit_code === 1
+            ? {
+                tool_result: withOutcome(receipt.tool, receipt.tool_result, {}, (_, v) =>
+                  v?.exit_code === 1 ? outcome : null
+                ),
+              }
+            : {}),
+        };
+        if (session.task.phase === 'create' && !Object.hasOwn(fields, 'note')) {
+          const note = creationNote(routed, outcome, true);
+          if (note) routed.note = note;
+        }
+        return routed;
+      };
       const fresh = reopen(session.task.phase);
       const failed =
         verdict?.exit_code === 1 && verdict.measurement_status === 'no_authenticated_verdict';
@@ -1628,6 +1686,10 @@ export class WorkflowSessions {
       }
     }
     const outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
+    if (session.task.phase === 'create') {
+      const note = creationNote(receipt, outcome);
+      if (note) receipt.note = note;
+    }
     const read = outcome ? { ...receipt, outcome } : receipt;
     if (!done) return read;
     this.deleteSong(record, session, done);
@@ -1636,7 +1698,7 @@ export class WorkflowSessions {
       ...rest,
       retention_ms: RESULT_KEPT_MS,
       expires_at: this.now() + RESULT_KEPT_MS,
-      note: `This song is finished: exit 0, certified. Everything its session stored was deleted when this result was delivered, so nothing of it reaches another song. Only this result stays readable here, with get_operation and detail, for ${RESULT_KEPT_MS / 60000} minutes; nothing continues from it. To write another song, call begin_lyrics.`,
+      note: `${rest.note ? `${rest.note} ` : ''}This song is finished: exit 0, certified. Everything its session stored was deleted when this result was delivered, so nothing of it reaches another song. Only this result stays readable here, with get_operation and detail, for ${RESULT_KEPT_MS / 60000} minutes; nothing continues from it. To write another song, call begin_lyrics.`,
     };
     this.keepResult(id, {
       read: last,

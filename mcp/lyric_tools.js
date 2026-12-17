@@ -3351,12 +3351,12 @@ export function registerLyricTools(server, tool) {
       title: 'Grade a draft against its plan',
       description:
         'The whole-song verdict: re-derives the plan from the SAME seed and the same plan declarations given to ' +
-        `lyric_plan (${PLAN_DECLARATIONS} — every one that was declared there must be declared here, or a DIFFERENT ` +
+        `lyric_plan (${PLAN_DECLARATIONS} — a session restores the recorded plan declarations. Without a session repeat each one or a DIFFERENT ` +
         "plan is graded), fills it with the draft, and grades — each group's relation, verbatim returns, meter fit, section " +
         `functions, the slop floor — under the reading declarations (${READING_DECLARATIONS}), which lyric_revise then ` +
         "carries unchanged. The tool result's first text block is the graded draft in performance order under its " +
         "bracket headers (each section's lines, bars, meter and start beat) and the [GRADED — seed …] stamp. It is not a " +
-        'finished song: finished means `certified` true at lyric_revise exit 0, which its [FINISHED …] stamp shows. ' +
+        'finished song. Keep it for revision. Show a new song only after lyric_revise returns finished_clean, exit_code 0 and certified true. ' +
         'The second block is the verdict — READ IT, NOT THE EXIT CODE: ' +
         'measurement_status "graded" means the draft was measured; certified and coverage say whether every mandated ' +
         'pair and requested layer was judged (coverage.refused_obligations names what was not); flags and whole_flags ' +
@@ -5159,9 +5159,9 @@ export function lyricInstructions({ kitchen = false } = {}) {
     'A named form is a catalog_form. A new-song session refuses `form` on lyric_sweep (CREATION_FORM); it remains for raw, low-level callers and songs planned before. ' +
     "The sweep's NEXT line, a grade verdict's `next` and each CREATION_* refusal name the next call; a create " +
     'session refuses any other (CREATION_*). The first text block of a lyric_grade result, and of a lyric_revise ' +
-    'result at a stop condition, is the deliverable: the song under its bracket headers ([NAME — N lines — B bars ' +
-    'of METER, START BEAT], which are measurements) and its stamp. Finished means `certified` true at lyric_revise ' +
-    "exit 0, which the stamp shows. lyric_plan's first block is its plan report and brief, under the same bracket " +
+    'result at a stop condition, holds the draft under its bracket headers ([NAME — N lines — B bars ' +
+    'of METER, START BEAT], which are measurements) and its stamp. Show a new song only after lyric_revise returns finished_clean, ' +
+    "exit_code 0 and certified true. Copy that first block exactly. lyric_plan's first block is its plan report and brief, under the same bracket " +
     'header rows; in the brief, a section the same as an earlier one of its name, bracket and every row, is one ' +
     "row that names that section, in its place; a later section whose bracket is the first of its name's says so " +
     'in its own row instead of printing it; and a later section that prints none of the rows the first of its name ' +
