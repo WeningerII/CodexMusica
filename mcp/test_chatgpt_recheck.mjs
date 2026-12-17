@@ -9,7 +9,8 @@ import { POOL, storeFor, connectShared, data, call } from './chatgpt_revise_fixt
 test('edit session rechecks an uncertified stop and completes a check alone', async (t) => {
   const sessions = new WorkflowSessions({ store: storeFor(t).store });
   const client = await connectShared(t, sessions);
-  let { session_id } = data(await call(client, 'begin_lyrics', { phase: 'edit' }));
+  const begin = async () => data(await call(client, 'begin_lyrics', { phase: 'edit' })).session_id;
+  let session_id = await begin();
   const submit = async (name, args) => {
     const { operation_id } = data(await call(client, name, { session_id, ...args }));
     await sessions.wait(operation_id);
@@ -75,6 +76,7 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
     } = recovered;
     const { verdict } = await run('lyric_check', { groups, lines });
     if (verdict.exit_code === 0) {
+      session_id = await begin();
       control = { lines, groups, unread: draw.nonwords[index] };
       break;
     }
@@ -110,6 +112,7 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
   assert.equal(JSON.parse(exported.content[0].text).status, 'recovered_artifact');
   const next = stopped.verdict.outcome.call;
   assert.equal(next.tool, 'lyric_check');
+  const oldSession = session_id;
   const check = await run(next.tool, { ...next.args, groups, lines });
   assert.match(check.verdict.not_checked.join(' '), /meter/i);
   assert.equal(check.verdict.exit_code, 0);
@@ -129,6 +132,15 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
   );
   for (const field of ['flags', 'whole_flags', 'coverage', 'unreadable'])
     assert.ok(Object.hasOwn(verdictOf(full.tool_result), field), field);
+  const refused = await call(client, 'lyric_revise', {
+    session_id: oldSession,
+    draft: lines,
+    groups,
+    new_run: true,
+  });
+  assert.equal(refused.isError, true);
+  assert.match(refused.content[0].text, /SESSION_FINISHED:.*begin_lyrics/);
+  session_id = await begin();
   const revised = await run('lyric_revise', { draft: lines, groups, new_run: true });
   assert.equal(revised.verdict.exit_code, 0);
   assert.equal(revised.verdict.status, 'finished_clean');
