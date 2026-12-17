@@ -29,6 +29,32 @@ def ends(*lines, relation=None):
 
 
 class CatalogPlannerTests(unittest.TestCase):
+    def test_catalog_check_keeps_unresolved_and_exceptional_settings_live(self):
+        from itertools import cycle
+        from quality import catalog_order, catalog_shape, corpus_lines
+        settings = catalog_order.order(corpus_lines.seed())
+        cases = (plan.SeedRefused, plan.CountSearchPastBound, plan.NoBuiltPattern, plan.PlanRefused)
+        self.assertGreaterEqual(len(settings), len(cases))
+        faults = [kind(kind.__name__) for _, kind in zip(settings, cycle(cases))]
+        with patch.object(catalog_shape, "resolve_catalog_shape", side_effect=faults) as resolve:
+            excluded = plan.catalog_exclusions([None, *settings])
+        self.assertEqual(resolve.call_count, len(settings))
+        self.assertEqual(excluded, {i: str(fault) for i, fault in enumerate(faults, 1)
+                                    if type(fault) is plan.PlanRefused})
+        for call in resolve.call_args_list:
+            self.assertIsNone(call.args[1])
+            self.assertTrue(call.kwargs["check_only"])
+
+    def test_catalog_check_validates_the_actual_legacy_form(self):
+        for form in plan.PLAN_FORMS:
+            with patch.object(plan, "_plan_declarations", wraps=plan._plan_declarations) as actual:
+                plan.catalog_exclusions([], form=form)
+            self.assertEqual(actual.call_args.args[0], form)
+            self.assertTrue(actual.call_args.kwargs["generated"])
+        for form in plan.BLOCKED_FORMS:
+            with self.assertRaises(plan.PlanRefused):
+                plan.catalog_exclusions([], form=form)
+
     def test_repeated_riff_and_break_are_measured_in_the_filled_score(self):
         import json
         import subprocess
@@ -1114,6 +1140,53 @@ class CatalogPlannerTests(unittest.TestCase):
             plan.make_plan(11, song_form={**base, "unknown_coordinate": 1})
         with self.assertRaises(plan.PlanRefused):
             plan.make_plan(11, song_form={**base, "returnGroups": [[1, 3]]})
+
+
+class MelodyScopeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from quality import catalog_order, corpus_lines, melody
+        start = corpus_lines.seed()
+        settings = catalog_order.order(start)
+        scored = [c for c in settings if any("melodyGroup" in s for s in c["sections"])]
+        cls.cases = []
+        for seed in range(start, start + len(settings)):
+            for contract in scored:
+                with patch.object(melody, "validate_melody", wraps=melody.validate_melody) as check:
+                    try:
+                        plan.make_plan(seed, song_form=contract)
+                    except plan.PlanRefused as exc:
+                        if isinstance(exc.__cause__, melody.MelodyValidationError):
+                            phrase, = check.call_args.args
+                            cls.cases.append((contract, seed, phrase, str(exc.__cause__)))
+
+    def test_drawn_section_melody_refuses_only_its_seed(self):
+        self.assertTrue(self.cases)
+        successors = []
+        for contract, seed, _, reason in self.cases:
+            with self.subTest(form=contract["id"], seed=seed):
+                result = plan.sweep([seed, seed + 1], song_form=contract)
+                refusal, = [r for r in result["refusals"] if seed in r["seeds"]]
+                self.assertEqual((refusal["scope"], refusal["reason"]), ("seed", reason))
+                if seed + 1 in result["accepted"]:
+                    successors.append(seed + 1)
+        self.assertTrue(successors)
+
+    def test_stated_melody_note_limit_refuses_the_request(self):
+        import random
+        from quality import catalog_order
+        self.assertTrue(self.cases)
+        for _, seed, phrase, reason in self.cases:
+            with self.subTest(seed=seed):
+                # Replay the generator's rejected phrase unchanged as a declaration.
+                eligible = [c for c in catalog_order.order(seed)
+                            if not c["counts"] and not any("melodyGroup" in s or "bars" in s
+                                                          for s in c["sections"])]
+                contract = random.Random(seed).choice(eligible)
+                result = plan.sweep([seed, seed + 1], song_form=contract, melody=phrase)
+                refusal, = result["refusals"]
+                self.assertEqual((refusal["scope"], refusal["seeds"], refusal["reason"]),
+                                 ("request", [seed, seed + 1], reason))
 
 
 if __name__ == "__main__":

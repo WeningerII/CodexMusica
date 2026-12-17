@@ -1024,6 +1024,22 @@ def _beats_cumulative():
     return tuple(accumulate(beats_weights()))
 
 
+def _meter_for_bars(bars_per_line):
+    # Condition the existing measure on the fixed bars coordinate. A beat
+    # count's surviving mass is the fraction of its factorizations admitted.
+    vals, weights, factors = [], [], {}
+    for k, weight in zip(beats_values(), beats_weights()):
+        all_factors = meter_factorisations(k)
+        keep = tuple(pair for pair in all_factors if pair[0] == bars_per_line)
+        if keep:
+            vals.append(k)
+            weights.append(weight * len(keep) / len(all_factors))
+            factors[k] = keep
+    if not vals:
+        raise PlanRefused("catalog section bars have no native meter realization")
+    return vals, weights, factors
+
+
 def _sample_meter(rng, bars_per_line=None):
     """One meter draw under the DERIVATION measure (module docstring).
 
@@ -1088,18 +1104,7 @@ def _sample_meter(rng, bars_per_line=None):
                             len(vals) - 1)]
         fact = meter_factorisations(per_line)
     else:
-        # Condition the existing measure on the fixed bars coordinate. A beat
-        # count's surviving mass is the fraction of its factorizations admitted.
-        vals, weights, factors = [], [], {}
-        for k, weight in zip(beats_values(), beats_weights()):
-            all_factors = meter_factorisations(k)
-            keep = tuple(pair for pair in all_factors if pair[0] == bars_per_line)
-            if keep:
-                vals.append(k)
-                weights.append(weight * len(keep) / len(all_factors))
-                factors[k] = keep
-        if not vals:
-            raise PlanRefused("catalog section bars have no native meter realization")
+        vals, weights, factors = _meter_for_bars(bars_per_line)
         per_line = rng.choices(vals, weights=weights)[0]
         fact = factors[per_line]
     bars, sub = fact[rng.randrange(len(fact))]
@@ -1329,6 +1334,18 @@ def _schema_of(name):
         "schema:") else str(name or "")
     sch = _RL.REGISTRY.get(bare)
     return (bare, sch) if sch is not None else (None, None)
+
+
+def multiword_relations(plan):
+    """Required cross-word placements in the relations actually drawn."""
+    result = {}
+    for relation in dict.fromkeys(plan["relations"].values()):
+        name, schema = _schema_of(relation)
+        if schema:
+            for rule in schema.placement:
+                if rule.polarity and rule.kind in _WORD_KINDS:
+                    result[name] = rule.kind
+    return result
 
 
 def _domain_cap(sch):
@@ -4935,11 +4952,10 @@ def sweep(seeds, wants=(), **plan_kw):
     for s, st, _, why in rows:
         if st == "refused":
             scope, reason, text = why
-            groups.setdefault((scope, reason),
-                              {"text": text, "seeds": []})["seeds"].append(s)
-    refusals = [{"scope": scope, "reason": reason, "text": g["text"],
-                 "seeds": g["seeds"]}
-                for (scope, reason), g in groups.items()]
+            groups.setdefault((scope, reason, text), []).append(s)
+    refusals = [{"scope": scope, "reason": reason, "text": text,
+                 "seeds": seeds}
+                for (scope, reason, text), seeds in groups.items()]
     return {"accepted": accepted, "planned": planned, "refused": refused,
             "wants": wants, "seeds": len(seeds), "passed": passed,
             "refusals": refusals}
@@ -5063,7 +5079,22 @@ def _plan_drawn_shape(seed, **kw):
     # The settings that fit a requested length (3PO's review of #1063):
     # with none requested, every setting, as before.
     lines = kw.get("lines")
-    for contract in catalog_order.order(seed, lines=lines):
+    contracts = catalog_order.order(seed, lines=lines)
+    if kw.get("wants"):
+        # A sweep tries the seed across shapes before conditioning any draw.
+        recurrence = kw.get("_recurrence_wants")
+        if recurrence is None:
+            recurrence = kw["wants"]
+        try:
+            base = _plan_drawn_shape(seed, **dict(
+                kw, wants=(), _recurrence_wants=recurrence))
+        except PlanRefused:
+            base = None
+        if base is not None and all(sweep_holds(base, w) for w in kw["wants"]):
+            # Replay the original setting, keeping the skipped shapes as evidence.
+            refused = base["choices"]["drawn_shape"]["refused"]
+            contracts = [contracts[len(refused)]]
+    for contract in contracts:
         try:
             plan = make_plan(seed, song_form=contract, **kw)
         except PlanRefused as exc:
@@ -5147,9 +5178,9 @@ def make_plan(seed, form=None, lines=None, relation=None,
         # hide which declaration to change.
         _ws = ([w for w in wants.split(";") if w.strip()]
                if isinstance(wants, str) else list(wants or ()))
-        _len_wants = [x for x in (parse_sweep_want(w) if isinstance(w, str)
-                                  else parse_sweep_want("".join(w))
-                                  for w in _ws) if x[0] == "lines"]
+        parsed = [parse_sweep_want(w) if isinstance(w, str)
+                  else parse_sweep_want("".join(w)) for w in _ws]
+        _len_wants = [x for x in parsed if x[0] == "lines"]
         t_lo, t_hi = ENVELOPE["total_lines"]
         _totals = set(range(t_lo, t_hi + 1))
         for _n, _op, _v in _len_wants:
@@ -5167,7 +5198,7 @@ def make_plan(seed, form=None, lines=None, relation=None,
                 + " leave(s) no line count any catalog shape can be planned at")
         return _plan_drawn_shape(
             seed, lines=lines, relation=relation, functions=functions,
-            title=title, narrative=narrative, wants=wants, melody=melody,
+            title=title, narrative=narrative, wants=parsed, melody=melody,
             relations=relations, group_types=group_types,
             _recurrence_wants=_recurrence_wants)
     if isinstance(wants, str):
@@ -5386,47 +5417,167 @@ def _redraw_past_joint_gate(seed, kw):
         f"be built — try another seed; outcomes={refused}")
 
 
-def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
-                         functions=None, title=None, narrative=None, _wants=(), melody=None,
-                         relations=None, _total=None, _drawn=None, _recurrence_wants=None, song_form=None):
-    """A request -> the plan dict. Refuses rather than guessing.
-
-    `relation`, `functions` and `title` are THE WRITER'S DECLARATION
-    (`MISSING.md` M-55) and none of them is sampled. ~~The planner does
-    not pick a relation: doing so would put `type:pararhyme` on a group
-    nobody asked for, which is the "move 37" ban pointed at rhyme instead
-    of at shape.~~ ~~The planner picks no relation: a group the writer
-    declared nothing for is judged against EVERY relation~~ — superseded
-    2026-10-27 (owner-approved plan, D1): each group the writer declared
-    nothing for DRAWS one type, equal odds over `eligible_types()`, and a
-    declaration (`relation` for the song, `relations` by group label) is
-    carried unchanged, so the one command that grades the draft names each
-    group's type.
-
-    THREE LAYERS, AND ONLY THE MIDDLE ONE IS HERE (design doc §2):
-    the VOCABULARY says a prechorus requires a chorus and that is
-    definitional; the CONVENTION says verse-chorus-verse-chorus and is never
-    enforced; and this is the DECLARATION — "chorus and postchorus, no
-    prechorus" — which is neither, and had no way to be spelled at all.
-
-    `title` JOINED 2026-08-24. `grid.py`'s `hook_findings` asks "is the title
-    in the hook?" and refuses (`TITLE_UNDECLARED`) when `Song.title` is
-    empty, and `fill_plan` wrote `"title": ""` into every blueprint it has
-    ever built -- so the ONLY way to answer that question was to hand-patch
-    the JSON after the planner wrote it. That is standing rule 3's own case:
-    a step used in producing a delivered song, with no entrance the system
-    owns. It is carried, never inferred: guessing a title off the first line
-    is exactly the inference `TITLE_UNDECLARED` exists to refuse, so `None`
-    stays `""` and the finding stays.
-    """
-    _called = dict(locals())
-    if seed is None:
+def _mandate_limits(_wants):
+    _max_sections = min([ENVELOPE["sections"][1]] + [int(v) for n, op, v in _wants
+                             if n == "sections" and op in ("<=", "=")])
+    # No group-size limit unless the writer declares one (`group<=N`).
+    _max_group = min([float("inf")] + [int(v) for n, op, v in _wants
+                             if n == "group" and op in ("<=", "=")])
+    if _max_sections < 1 or _max_group < 2:
+        # NAMES THE BOUND IT READ (writer plan, stage 2): the predicate, not
+        # "section/group bounds".
+        _read = [f"want {n}{op}{v}" for n, op, v in _wants
+                 if op in ("<=", "=") and (
+                     (n == "sections" and int(v) < 1)
+                     or (n == "group" and int(v) < 2))]
         raise PlanRefused(
-            "a plan needs a `seed`, given to lyric_plan or lyric_grade — "
-            "the pattern, the meter and every "
-            "scheme are free choices, and a free choice without a declared "
-            "seed is a hidden coordinate (doctrine 66). Any integer; the "
-            "same seed reproduces the same plan byte for byte.")
+            "the declared " + "; ".join(_read) + " cannot carry the required "
+            "song mandate: a plan has at least 1 section and one rhyme group "
+            "of at least 2 lines")
+    return _max_sections, _max_group
+
+
+def _catalog_sections(catalog, recurrence, _max_sections):
+    # A declared sequence can carry wordless sections beyond the drawn
+    # grammar's section-per-line ceiling. Its resolver validates the
+    # actual placement, form and lengths; counts must describe that
+    # sequence, not a hypothetical pattern the sampler could draw.
+    # This is a plan refusal, not a seed refusal, and that holds only
+    # because the seed never chooses WHICH sections the catalog form
+    # has: `resolve_catalog_shape` (quality/catalog_shape.py) takes its
+    # section list from the contract as written, and `rng` draws the
+    # total, the bars and the line shares alone. The count atoms (`sections`, `sections.<row>`)
+    # read that list, so every seed answers them alike. If the resolver
+    # ever lets the seed add, drop or choose a section, a miss here
+    # depends on the seed and must be raised as `SeedRefused`, as the
+    # resolver's tag-length miss is.
+    for atom in recurrence["atoms"]:
+        want = parse_sweep_want(atom)
+        if not sweep_holds(catalog, want):
+            observed = SWEEP_MEASURES[want[0]][1](catalog)
+            raise PlanRefused(
+                f"{atom} can't be met: the declared catalog has "
+                f"{want[0]}={observed}")
+    if len(catalog["sections"]) > _max_sections:
+        raise PlanRefused("requested section limit conflicts with the catalog form")
+
+
+def _checked_melody(melody):
+    from quality.melody import validate_melody
+    try:
+        melody = validate_melody(melody)
+    except ValueError as exc:
+        raise PlanRefused(str(exc)) from exc
+    return melody
+
+
+def _catalog_groups(song_form, _max_group):
+    terminal_groups = song_form["rhymeGroups"] if song_form else []
+    if any(len(g) > _max_group for g in terminal_groups):
+        raise PlanRefused("the prescribed rhyme group exceeds the requested group size")
+    return terminal_groups
+
+
+def _terminal_bindings(paired_groups, relations, relation):
+    from quality.catalog_shape import terminal_rhyme_relation
+    additional_bindings = []
+    binding_overrides = dict(relations or {})
+    for i in range(len(paired_groups)):
+        label = SC.label((i,))
+        requested = binding_overrides.get(label)
+        if str(requested or "").strip().lower() in ("", "draw", "any"):
+            requested = relation or "draw"
+        if requested != "draw" and not terminal_rhyme_relation(requested):
+            # A positioned registry relation can coexist with the form's
+            # terminal obligation. Keep both as native mandate groups.
+            if _schema_of(requested)[1] is None:
+                raise PlanRefused("the catalog requires rhyme at every selected line ending")
+            additional_bindings.append((i, requested))
+            requested = "draw"
+        binding_overrides[label] = requested
+    return binding_overrides, additional_bindings
+
+
+def _check_lineup(_fns, narrative):
+    _probs = _NV.validate_lineup(
+        _fns, narrative.get("atoms", ()), narrative.get("junctions", ()))
+    if _probs:
+        raise SeedRefused(
+            "the declared narrative line-up is illegal for this "
+            "shape:\n" + "\n".join("  " + p for p in _probs)
+            + "\nA declared coordinate is carried, never resampled — "
+              "fix the declaration or drop it and the planner draws.")
+
+
+def _check_catalog_score(song_form, melody):
+    if song_form and song_form.get("spokenClose"):
+        if melody is not None:
+            raise PlanRefused("the selected closing line is spoken")
+    if song_form and "closingChord" in song_form:
+        if melody is not None:
+            raise PlanRefused("the monophonic line melody cannot declare the four-voice closing setting")
+    if song_form and "imitationRepeats" in song_form:
+        if melody is not None:
+            raise PlanRefused("a repeated line melody conflicts with the selected multi-voice score")
+
+
+def catalog_exclusions(contracts, *, form=None, wants=(), lines=None, functions=None,
+                       group_types=None, narrative=None, melody=None):
+    """Check fixed catalog alternatives before drawing a plan.
+
+    A request-wide failure raises. Each excluded setting is keyed by its
+    position in the supplied population. An unresolved alternative is None
+    and remains live. Only a complete population of fixed alternatives can
+    establish that every setting failed.
+    """
+    from quality.catalog_shape import resolve_catalog_shape
+    parsed = [parse_sweep_want(w if isinstance(w, str) else "".join(w))
+              for w in wants]
+    relations = group_types_to_relations(group_types)
+    relations, roster, recurrence, totals, minimum = _plan_declarations(
+        form if form is not None else DEFAULT_FORM, lines, functions, relations,
+        parsed, None, generated=form is not None)
+    max_sections, max_group = _mandate_limits(parsed)
+    if melody is not None:
+        melody = _checked_melody(melody)
+    excluded = {}
+    for index, contract in enumerate(contracts):
+        if contract is None:
+            continue
+        try:
+            facts = resolve_catalog_shape(
+                contract, None, totals=totals, lines=lines, functions=roster,
+                form=DEFAULT_FORM, minimum=minimum, check_only=True,
+                melody_bars=melody["bars"] if melody is not None else None)
+            _catalog_sections(facts, recurrence, max_sections)
+            if melody is None and "bars_per_line" in facts:
+                _meter_for_bars(facts["bars_per_line"])
+            groups = _catalog_groups(contract, max_group)
+            if groups:
+                _terminal_bindings([g for g in groups if len(g) > 1], relations, None)
+            _check_catalog_score(contract, melody)
+        except (SeedRefused, CountSearchPastBound, NoBuiltPattern):
+            continue
+        except PlanRefused as exc:
+            excluded[index] = str(exc)
+            continue
+        # This lineup reads only the contract's fixed roles. The same
+        # validator on a generated role sequence is a seed refusal.
+        if narrative is not None and narrative != "off":
+            try:
+                _check_lineup([s["function"] for s in facts["sections"]], narrative)
+            except SeedRefused as exc:
+                excluded[index] = str(exc)
+                continue
+        for want in parsed:
+            if (want[0] in SWEEP_SETS or want[0] in SWEEP_ORDERS) and not sweep_holds(facts, want):
+                excluded[index] = "".join(want)
+                break
+    return excluded
+
+
+def _plan_declarations(form, lines, functions, relations, _wants,
+                       _recurrence_wants, *, generated):
     if form in BLOCKED_FORMS:
         raise PlanRefused(f"the `form` given to lyric_plan, lyric_sweep or lyric_grade, {form}, is declared "
                           f"and BLOCKED: {BLOCKED_FORMS[form]}")
@@ -5547,7 +5698,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             *(c for c in _CELLS if all(f in roster for f in c)),
             (f for f in (*first_fns, *last_fns) if f in roster))
         need = set(FORM_REQUIRES.get(form, ())) | set(FORM_RECURS.get(form, ()))
-        if song_form is None and need - reachable:
+        if generated and need - reachable:
             raise PlanRefused(
                 f"the `form` given to lyric_plan, lyric_sweep or lyric_grade, {form}, requires "
                 f"{sorted(need)}, and the declared roster {sorted(roster)} "
@@ -5557,8 +5708,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
 
     recurrence = _recurrence_policy(
         _wants if _recurrence_wants is None else _recurrence_wants, roster,
-        form=form, generated=song_form is None)
-    rng = random.Random(seed)
+        form=form, generated=generated)
 
     # REJECTION SAMPLING over the generated grammar: uniform over the
     # space, CONDITIONED on the envelope (and on --lines when given).
@@ -5582,6 +5732,54 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             + f" leave(s) no line count the form {form!r} can be planned at")
     _min_section = max([1] + [int(v) for n, op, v in _wants
                              if n == "lines_per_section" and op in (">=", "=")])
+    return relations, roster, recurrence, _GRADEABLE, _min_section
+
+
+def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
+                         functions=None, title=None, narrative=None, _wants=(), melody=None,
+                         relations=None, _total=None, _drawn=None, _recurrence_wants=None, song_form=None):
+    """A request -> the plan dict. Refuses rather than guessing.
+
+    `relation`, `functions` and `title` are THE WRITER'S DECLARATION
+    (`MISSING.md` M-55) and none of them is sampled. ~~The planner does
+    not pick a relation: doing so would put `type:pararhyme` on a group
+    nobody asked for, which is the "move 37" ban pointed at rhyme instead
+    of at shape.~~ ~~The planner picks no relation: a group the writer
+    declared nothing for is judged against EVERY relation~~ — superseded
+    2026-10-27 (owner-approved plan, D1): each group the writer declared
+    nothing for DRAWS one type, equal odds over `eligible_types()`, and a
+    declaration (`relation` for the song, `relations` by group label) is
+    carried unchanged, so the one command that grades the draft names each
+    group's type.
+
+    THREE LAYERS, AND ONLY THE MIDDLE ONE IS HERE (design doc §2):
+    the VOCABULARY says a prechorus requires a chorus and that is
+    definitional; the CONVENTION says verse-chorus-verse-chorus and is never
+    enforced; and this is the DECLARATION — "chorus and postchorus, no
+    prechorus" — which is neither, and had no way to be spelled at all.
+
+    `title` JOINED 2026-08-24. `grid.py`'s `hook_findings` asks "is the title
+    in the hook?" and refuses (`TITLE_UNDECLARED`) when `Song.title` is
+    empty, and `fill_plan` wrote `"title": ""` into every blueprint it has
+    ever built -- so the ONLY way to answer that question was to hand-patch
+    the JSON after the planner wrote it. That is standing rule 3's own case:
+    a step used in producing a delivered song, with no entrance the system
+    owns. It is carried, never inferred: guessing a title off the first line
+    is exactly the inference `TITLE_UNDECLARED` exists to refuse, so `None`
+    stays `""` and the finding stays.
+    """
+    _called = dict(locals())
+    if seed is None:
+        raise PlanRefused(
+            "a plan needs a `seed`, given to lyric_plan or lyric_grade — "
+            "the pattern, the meter and every "
+            "scheme are free choices, and a free choice without a declared "
+            "seed is a hidden coordinate (doctrine 66). Any integer; the "
+            "same seed reproduces the same plan byte for byte.")
+    relations, roster, recurrence, _GRADEABLE, _min_section = _plan_declarations(
+        form, lines, functions, relations, _wants, _recurrence_wants,
+        generated=song_form is None)
+    rng = random.Random(seed)
     # STATED COUNTS ARE BUILT, NOT FILTERED FOR (stage 4). The proofs run
     # first and name what cannot fit; the length is then drawn only from
     # totals that carry the sung sections the counts need.
@@ -5724,22 +5922,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             if not isinstance(exc, SeedRefused):
                 exc.before_draw = True
             raise
-    _max_sections = min([ENVELOPE["sections"][1]] + [int(v) for n, op, v in _wants
-                             if n == "sections" and op in ("<=", "=")])
-    # No group-size limit unless the writer declares one (`group<=N`).
-    _max_group = min([float("inf")] + [int(v) for n, op, v in _wants
-                             if n == "group" and op in ("<=", "=")])
-    if _max_sections < 1 or _max_group < 2:
-        # NAMES THE BOUND IT READ (writer plan, stage 2): the predicate, not
-        # "section/group bounds".
-        _read = [f"want {n}{op}{v}" for n, op, v in _wants
-                 if op in ("<=", "=") and (
-                     (n == "sections" and int(v) < 1)
-                     or (n == "group" and int(v) < 2))]
-        raise PlanRefused(
-            "the declared " + "; ".join(_read) + " cannot carry the required "
-            "song mandate: a plan has at least 1 section and one rhyme group "
-            "of at least 2 lines")
+    _max_sections, _max_group = _mandate_limits(_wants)
     k_lo, k_hi = ENVELOPE["lines_per_section"]
     # THE LENGTH IS DRAWN ONCE (owner-approved plan, D7, 2026-10-27). Until
     # now every rejected shape redrew the TOTAL as well, and a long total is
@@ -5763,28 +5946,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             song_form, rng, totals=_GRADEABLE, lines=lines if lines is not None else _total,
             functions=roster, form=form, minimum=_min_section,
             melody_bars=melody.get("bars") if isinstance(melody, dict) else None)
-        # A declared sequence can carry wordless sections beyond the drawn
-        # grammar's section-per-line ceiling. Its resolver validates the
-        # actual placement, form and lengths; counts must describe that
-        # sequence, not a hypothetical pattern the sampler could draw.
-        # This is a plan refusal, not a seed refusal, and that holds only
-        # because the seed never chooses WHICH sections the catalog form
-        # has: `resolve_catalog_shape` (quality/catalog_shape.py) takes its
-        # section list from the contract as written, and `rng` draws the
-        # total, the bars and the line shares alone. The count atoms (`sections`, `sections.<row>`)
-        # read that list, so every seed answers them alike. If the resolver
-        # ever lets the seed add, drop or choose a section, a miss here
-        # depends on the seed and must be raised as `SeedRefused`, as the
-        # resolver's tag-length miss is.
-        for atom in recurrence["atoms"]:
-            want = parse_sweep_want(atom)
-            if not sweep_holds(catalog, want):
-                observed = SWEEP_MEASURES[want[0]][1](catalog)
-                raise PlanRefused(
-                    f"{atom} can't be met: the declared catalog has "
-                    f"{want[0]}={observed}")
-        if len(catalog["sections"]) > _max_sections:
-            raise PlanRefused("requested section limit conflicts with the catalog form")
+        _catalog_sections(catalog, recurrence, _max_sections)
         total = catalog["total"]
     elif lines is not None:
         total = lines
@@ -6155,11 +6317,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
                         total // _min_section) if _built else []
 
     if melody is not None:
-        from quality.melody import validate_melody
-        try:
-            melody = validate_melody(melody)
-        except ValueError as exc:
-            raise PlanRefused(str(exc)) from exc
+        melody = _checked_melody(melody)
         bars, sub = melody["bars"], melody["subdivision"]
         beats, groups_m = melody["meter"]["beats"], melody["meter"]["groups"]
         beats_pl = bars * beats
@@ -6193,9 +6351,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
         f"{'line' if _min_section == 1 else 'lines'} each"
         + ("; a split that makes the tag longer than another part is drawn again"
            if "tag" in _sung_kinds else ""))
-    terminal_groups = song_form["rhymeGroups"] if song_form else []
-    if any(len(g) > _max_group for g in terminal_groups):
-        raise PlanRefused("the prescribed rhyme group exceeds the requested group size")
+    terminal_groups = _catalog_groups(song_form, _max_group)
     group_of = {line: i for i, g in enumerate(terminal_groups) for line in g}
     if song_form:
         group_of.update({line: -line for line in song_form.get("openRhymeLines", ())})
@@ -6601,7 +6757,6 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
     terminal_pool = None
     if terminal_groups:
         from quality.catalog_shape import terminal_rhyme_relation
-        binding_overrides = dict(relations or {})
         # A prescribed group with no stated type DRAWS one (#902), equal odds
         # over the eligible types that rhyme at both line endings, as every
         # other group draws over the whole eligible set.
@@ -6609,19 +6764,8 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
         # These are absolute catalog classes, possibly spanning several stanzas.
         # Binding one exact block at a time prevents carving into a different class.
         _section_blocks = [(group, [group]) for group in source_groups]
-        for i in range(len(paired_groups)):
-            label = SC.label((i,))
-            requested = binding_overrides.get(label)
-            if str(requested or "").strip().lower() in ("", "draw", "any"):
-                requested = relation or "draw"
-            if requested != "draw" and not terminal_rhyme_relation(requested):
-                # A positioned registry relation can coexist with the form's
-                # terminal obligation. Keep both as native mandate groups.
-                if _schema_of(requested)[1] is None:
-                    raise PlanRefused("the catalog requires rhyme at every selected line ending")
-                additional_bindings.append((i, requested))
-                requested = "draw"
-            binding_overrides[label] = requested
+        binding_overrides, additional_bindings = _terminal_bindings(
+            paired_groups, relations, relation)
     # A tied word stays inside a catalog line's exact count (the
     # fixed-syllable repair, `catalog_line_rooms`); a form with no counted
     # line has no rooms, and its draw is untouched.
@@ -6924,14 +7068,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
     if narrative == "off":
         plan["narrative"] = {"mode": "off"}
     elif narrative is not None:
-        _probs = _NV.validate_lineup(
-            _fns, narrative.get("atoms", ()), narrative.get("junctions", ()))
-        if _probs:
-            raise SeedRefused(
-                "the declared narrative line-up is illegal for this "
-                "shape:\n" + "\n".join("  " + p for p in _probs)
-                + "\nA declared coordinate is carried, never resampled — "
-                  "fix the declaration or drop it and the planner draws.")
+        _check_lineup(_fns, narrative)
         _pos, _sfns = _NV.sung_sequence(_fns)
         plan["narrative"] = {
             "mode": "declared",
@@ -6995,9 +7132,8 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
         plan["choices"]["meter"]["chosen_from"] = "declared melody; no meter draw"
         plan["choices"]["melody"] = {"mode": "declared", "repeat": "each lyric line",
                                       "underlay_certified": False, "pitch_certified": False}
+    _check_catalog_score(song_form, melody)
     if song_form and song_form.get("spokenClose"):
-        if melody is not None:
-            raise PlanRefused("the selected closing line is spoken")
         sec, last = plan["sections"][0], plan["line_slots"][-1]
         beats = sec["meter"]["beats"]
         half = sec["bars"] * beats * 2
@@ -7013,8 +7149,6 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             raise SeedRefused("the spoken close needs quarter-pulse event boundaries")
         last["speech_event"] = {"start": int(start), "ticks": int(width), "articulation": "speech"}
     if song_form and "closingChord" in song_form:
-        if melody is not None:
-            raise PlanRefused("the monophonic line melody cannot declare the four-voice closing setting")
         sec, last = plan["sections"][0], plan["line_slots"][-1]
         start = ((last["bar"] - sec["start_bar"]) * sec["meter"]["beats"] + last["beat"] - 1) * 4
         width = last["duration"] * 4
@@ -7028,14 +7162,16 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
             for part, ratio in zip(plan["vocal_roster"], (1, 5/4, 3/2, 2))]
     if song_form and "imitationRepeats" in song_form:
         from quality.melody import assign_imitative_score
-        if melody is not None:
-            raise PlanRefused("a repeated line melody conflicts with the selected multi-voice score")
         if not assign_imitative_score(rng, plan, song_form["imitationRepeats"]):
             raise SeedRefused("the selected voice entries and loops do not fit this score grid")
     if song_form and any("melodyGroup" in p for p in song_form["sections"]):
-        from quality.melody import assign_section_melodies
+        from quality.melody import MelodyValidationError, assign_section_melodies
         try:
             assign_section_melodies(rng, plan["sections"], song_form["sections"], sub)
+        except MelodyValidationError as exc:
+            # Only these section scores came from the draw. A stated
+            # phrase was validated separately before the section layout.
+            raise SeedRefused(str(exc)) from exc
         except ValueError as exc:
             raise PlanRefused(str(exc)) from exc
     plan["writer_brief"] = writer_brief(plan)

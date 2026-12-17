@@ -5,7 +5,12 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import { connectConnector } from './client.js';
 import { legacyStated } from './statement_fixture.mjs';
-import { recordCreation, withSessionOutcome, withSweepNext } from './lyric_workflow.js';
+import {
+  nextSweepStart,
+  recordCreation,
+  withSessionOutcome,
+  withSweepNext,
+} from './lyric_workflow.js';
 import { instructionsForTask } from './task_contract.js';
 import { withExecutionContext } from './execution_context.js';
 import { takeLines, LYRIC_TOOL_SCHEMAS, _verdictInternals } from './lyric_tools.js';
@@ -130,13 +135,17 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
       /Each predicate held on its own, of the 19 planned: lines<=24 on 1; uses=verse,chorus on 19; /
     );
     assert.match(empty.window_meaning, /at most \d+\.\d% of seeds are kept under this request/);
-    // `uses=` states the sections, so the roster is not advised. `lines<=24`
-    // only caps the length, which is left drawn: that is the case the length
-    // advice is for, so it is given.
     assert.doesNotMatch(empty.window_meaning, /declare the section roster in `functions`/);
-    assert.match(
-      empty.window_meaning,
-      /Before dropping a predicate: declare a target length in `lines` \(a length the planner is not sent is drawn long, so a length cap rarely holds\) or continue from next_seed_from\.$/
+    assert.doesNotMatch(empty.window_meaning, /declare a target length|ask the person/);
+    assert.deepEqual(empty.outcome, {
+      kind: 'next_call',
+      by: 'writer',
+      call: { tool: 'lyric_sweep', args: { seed_from: empty.window.next_seed_from } },
+    });
+    assert.ok(
+      empty.window_meaning.endsWith(
+        ' Follow `outcome.call` for the next lyric_sweep with the same declarations and predicates, and send nothing the person did not give.'
+      )
     );
     assert.doesNotMatch(empty.window_meaning, /acceptance rate/);
     assert.doesNotMatch(empty.report, /unreachable in this range/);
@@ -151,15 +160,13 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
     assert.match(request.window_meaning, /a reason about the request itself/);
     assert.doesNotMatch(request.window_meaning, /unbuildable/);
     assert.match(request.meaning, /^REFUSED — the planner refused all 3 seed\(s\)/);
-    // WHO ACTS NEXT FOLLOWS THE REASON'S KIND (writer plan, stage 2). A
-    // window refused for the request names no other seed: the request is the
-    // person's to change.
+    // A window refused for the request names the next window as the writer's call.
     assert.doesNotMatch(request.window_meaning, /may plan/);
     assert.doesNotMatch(request.report, /try other seeds|may plan/);
     assert.deepEqual(request.outcome, {
-      kind: 'decision',
-      by: 'person',
-      call: { tool: 'lyric_sweep', args: {} },
+      kind: 'next_call',
+      by: 'writer',
+      call: { tool: 'lyric_sweep', args: { seed_from: request.window.next_seed_from } },
     });
     // A single plan under the same request records the same kind, as data.
     // REPINNED 2026-12-07: a plan that names no form draws a catalog shape by
@@ -179,7 +186,11 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
     assert.equal(refusedPlan.exit_code, 2);
     assert.deepEqual(refusedPlan.plan_refusal, { version: 1, scope: 'request' });
     assert.match(refusedPlan.next, /^This refusal is about the request itself: every seed is/);
-    assert.deepEqual(refusedPlan.outcome, request.outcome);
+    assert.deepEqual(refusedPlan.outcome, {
+      kind: 'decision',
+      by: 'person',
+      call: { tool: 'lyric_sweep', args: {} },
+    });
 
     // A window refused for what each seed drew. The roster is found in the
     // planner's own table: the first one-function roster whose window the
@@ -237,14 +248,8 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
       by: 'writer',
       call: { tool: 'lyric_sweep', args: { seed_from: 5 } },
     });
-    // A host that keeps receipts adds the windows up (the SDK client, which a
-    // session and the chat run through). After the fifth refused window a
-    // further one is more likely than not to find no plan even at the bound,
-    // and the request becomes the person's to change. These windows are the
-    // native default form's, which a new-song sweep refuses now (#902): a job
-    // saved with them, so each is swept on the raw engine and its receipt
-    // kept as the SDK client kept it then (recordCreation, then the published
-    // outcome).
+    // Replay the saved raw sweeps through the host. Each receipt keeps
+    // the cumulative bound and carries the declarations to the next window.
     const host = { domain: 'lyrics', phase: 'create' };
     {
       const kept = [];
@@ -260,6 +265,18 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
           args
         );
         kept.push(JSON.parse(shown.content.find((b) => b.text.startsWith('{')).text));
+        assert.deepEqual(kept.at(-1).outcome, {
+          kind: 'next_call',
+          by: 'writer',
+          call: {
+            tool: 'lyric_sweep',
+            args: { ...args, seed_from: nextSweepStart(args.seed_from + args.count) },
+          },
+        });
+        assert.equal(
+          kept.at(-1).refused_in_a_row.plan_share_bound,
+          share(kept.length * args.count)
+        );
       }
       assert.deepEqual(
         kept.map((v) => [v.refused_in_a_row.seeds, v.outcome.kind, v.outcome.by]),
@@ -268,7 +285,7 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
           [4, 'next_call', 'writer'],
           [6, 'next_call', 'writer'],
           [8, 'next_call', 'writer'],
-          [10, 'decision', 'person'],
+          [10, 'next_call', 'writer'],
         ]
       );
       assert.match(

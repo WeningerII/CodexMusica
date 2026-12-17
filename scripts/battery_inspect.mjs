@@ -92,6 +92,7 @@ function projectRetained(r) {
   if (!r || typeof r !== 'object') return null;
   return {
     stage: choice(r.stage, [
+      'not_started',
       'spawned',
       'checkpointed',
       'started',
