@@ -5079,7 +5079,22 @@ def _plan_drawn_shape(seed, **kw):
     # The settings that fit a requested length (3PO's review of #1063):
     # with none requested, every setting, as before.
     lines = kw.get("lines")
-    for contract in catalog_order.order(seed, lines=lines):
+    contracts = catalog_order.order(seed, lines=lines)
+    if kw.get("wants"):
+        # A sweep tries the seed across shapes before conditioning any draw.
+        recurrence = kw.get("_recurrence_wants")
+        if recurrence is None:
+            recurrence = kw["wants"]
+        try:
+            base = _plan_drawn_shape(seed, **dict(
+                kw, wants=(), _recurrence_wants=recurrence))
+        except PlanRefused:
+            base = None
+        if base is not None and all(sweep_holds(base, w) for w in kw["wants"]):
+            # Replay the original setting, keeping the skipped shapes as evidence.
+            refused = base["choices"]["drawn_shape"]["refused"]
+            contracts = [contracts[len(refused)]]
+    for contract in contracts:
         try:
             plan = make_plan(seed, song_form=contract, **kw)
         except PlanRefused as exc:
@@ -5163,9 +5178,9 @@ def make_plan(seed, form=None, lines=None, relation=None,
         # hide which declaration to change.
         _ws = ([w for w in wants.split(";") if w.strip()]
                if isinstance(wants, str) else list(wants or ()))
-        _len_wants = [x for x in (parse_sweep_want(w) if isinstance(w, str)
-                                  else parse_sweep_want("".join(w))
-                                  for w in _ws) if x[0] == "lines"]
+        parsed = [parse_sweep_want(w) if isinstance(w, str)
+                  else parse_sweep_want("".join(w)) for w in _ws]
+        _len_wants = [x for x in parsed if x[0] == "lines"]
         t_lo, t_hi = ENVELOPE["total_lines"]
         _totals = set(range(t_lo, t_hi + 1))
         for _n, _op, _v in _len_wants:
@@ -5183,7 +5198,7 @@ def make_plan(seed, form=None, lines=None, relation=None,
                 + " leave(s) no line count any catalog shape can be planned at")
         return _plan_drawn_shape(
             seed, lines=lines, relation=relation, functions=functions,
-            title=title, narrative=narrative, wants=wants, melody=melody,
+            title=title, narrative=narrative, wants=parsed, melody=melody,
             relations=relations, group_types=group_types,
             _recurrence_wants=_recurrence_wants)
     if isinstance(wants, str):
