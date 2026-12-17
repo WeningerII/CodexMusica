@@ -304,7 +304,14 @@ class JournalCapacity(unittest.TestCase):
                        for x in output.getvalue().splitlines() if 'lyric result: ' in x][-1]
             self.assertEqual(receipt['final_draft'], accepted)
             self.assertFalse(receipt['certified'])
+            self.assertIn('this run cannot resume. An identical restart can reach '
+                          'the same limit', str(stopped.exception))
+            self.assertIn('Keep the journal. This run cannot resume; an identical '
+                          'restart can reach the same limit', receipt['presentation_text'])
             self.assertFalse(receipt['resumable'])
+            self.assertEqual(receipt['final_draft'], saved['accepted_lines'])
+            self.assertEqual(saved['evidence'], before['evidence'])
+            self.assertEqual(calls, [])
             with self.assertRaises(LH._JournalCapacity):
                 LH._checkpoint_proposer(None, None, initial, 'cfg', 'fake')
 

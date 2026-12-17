@@ -6,6 +6,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
+import { SONG_SCOPE } from './song_scope.js';
 
 const CHECKPOINT = '  lyric checkpoint: ';
 const USAGE = '  proposer event: ';
@@ -36,6 +37,7 @@ function interrupted(message, flags = {}) {
 // closed and identifier-shaped, and only a record carrying this invocation's
 // own nonce can set it: no lyric, no model text and no capability reaches it.
 export const BRIDGE_STAGES = [
+  'not_started',
   'spawned',
   'checkpointed',
   'started',
@@ -72,6 +74,17 @@ export function retainedOf(result) {
     proposer_calls: whole(usage?.calls),
     proposer_in_flight: typeof usage?.in_flight === 'boolean' ? usage.in_flight : null,
   };
+}
+
+// Only bridge control flow can establish this stage. Even a genuine
+// checkpoint came from a harness that already ran.
+const beforeStart = Symbol();
+function expired(message, cancelled) {
+  return interrupted(message, { cancelled, timedOut: !cancelled, [beforeStart]: !cancelled });
+}
+function dispatched(options) {
+  if (options.admission) options.admission.dispatched = true;
+  if (options.context.lyricInvocation) options.context.lyricInvocation.dispatched = true;
 }
 
 function capture(maxBytes, context = {}, controlToken) {
@@ -123,7 +136,10 @@ function capture(maxBytes, context = {}, controlToken) {
         checkpoint = record;
         // M-279: the latest admitted record IS the stage. A checkpoint whose
         // status the vocabulary does not name still says a checkpoint arrived.
-        stage = BRIDGE_STAGES.includes(record.status) ? record.status : 'checkpointed';
+        stage =
+          record.status !== 'not_started' && BRIDGE_STAGES.includes(record.status)
+            ? record.status
+            : 'checkpointed';
         unjournalledDispatch = false;
         unknownAtQuestionStart = proposer_record?.unknown_attempts || 0;
         context.onCheckpoint?.(record);
@@ -226,6 +242,20 @@ export function createPythonBridge({
   let protocol = '';
   let nextId = 1;
   let waiter = null;
+  // Songs whose memos the warm worker is to delete (forgetScope). Sent only
+  // between requests: during one, the worker may be reading its own replies
+  // on stdin (a reader's acknowledgements).
+  const forgets = new Set();
+  const flushForgets = () => {
+    if (!worker || waiter || !forgets.size) return;
+    try {
+      for (const scope of forgets)
+        worker.stdin.write(JSON.stringify({ family: 'forget', scope }) + '\n');
+    } catch {
+      /* a worker that cannot be written to is killed, and its memos with it */
+    }
+    forgets.clear();
+  };
   let reaping = Promise.resolve();
   let reapingChild = null;
   const children = new WeakMap();
@@ -245,6 +275,7 @@ export function createPythonBridge({
     const pending = waiter;
     worker = null;
     waiter = null;
+    forgets.clear();
     served = 0;
     protocol = '';
     const lifecycle = old && children.get(old);
@@ -356,6 +387,7 @@ export function createPythonBridge({
             waiter.capture.finish();
             const current = waiter;
             waiter = null;
+            flushForgets();
             // Counted on the ANSWER, never on the dispatch: a request the
             // worker was handed and died on populated nothing.
             served++;
@@ -472,6 +504,7 @@ export function createPythonBridge({
       throw interrupted('harness request cancelled before admission', { cancelled: true });
     if (admissions.size >= maxAdmitted || bytes > maxInputBytes - admittedBytes)
       throw interrupted('The lyric worker is busy; retry after current work completes.', {
+        [beforeStart]: !context.lyricInvocation?.dispatched,
         code: 'PYTHON_BUSY',
         retryable: true,
         busy: true,
@@ -544,17 +577,31 @@ export function createPythonBridge({
     ...(options.context.kitchenBudgetUsd != null
       ? { LYRIC_PROPOSER_BUDGET_USD: String(options.context.kitchenBudgetUsd) }
       : {}),
+    // ONE SONG'S MEMOS ARE ITS OWN (song_scope.js). A lyric session's call
+    // runs in the worker under its song's own memo namespace
+    // (quality/memo_scope.py), and with the persistent field store off, so
+    // nothing an earlier song computed, nor its counts, reaches this one. A
+    // call outside a session keeps the worker's shared namespace and the
+    // operator's field store setting.
+    ...(SONG_SCOPE(options.context.songScope)
+      ? { LYRIC_MEMO_SCOPE: options.context.songScope, LYRIC_FIELD_STORE: '0' }
+      : harnessEnv().LYRIC_FIELD_STORE != null
+        ? { LYRIC_FIELD_STORE: String(harnessEnv().LYRIC_FIELD_STORE) }
+        : {}),
   });
   const warm = (args, options = limits({})) =>
     new Promise((resolve, reject) => {
       const captured = capture(maxOutputBytes, options.context, options.controlToken);
       if (options.signal?.aborted || performance.now() >= options.deadlineAt)
         return reject(
-          Object.assign(
-            interrupted('harness request expired before execution', { timedOut: true }),
-            captured.result()
+          expired(
+            options.signal?.aborted
+              ? 'harness request cancelled before execution'
+              : 'harness request expired before execution',
+            Boolean(options.signal?.aborted)
           )
         );
+      dispatched(options);
       const child = worker || spawnWorker();
       const id = nextId++;
       let timer;
@@ -599,11 +646,18 @@ export function createPythonBridge({
     new Promise((resolve) => {
       const captured = capture(maxOutputBytes, options.context, options.controlToken);
       if (options.signal?.aborted || performance.now() >= options.deadlineAt)
-        return resolve({
-          code: -1,
-          ...captured.result(),
-          stderr: 'harness request expired before execution',
-        });
+        return resolve(
+          failure(
+            args,
+            expired(
+              options.signal?.aborted
+                ? 'harness request cancelled before execution'
+                : 'harness request expired before execution',
+              Boolean(options.signal?.aborted)
+            )
+          )
+        );
+      dispatched(options);
       const child = spawn(python, ['-u', 'lyric_harness.py', ...args], {
         cwd: harnessDir,
         env: { ...harnessEnv(), ...requestEnv(options) },
@@ -672,7 +726,11 @@ export function createPythonBridge({
       proposer_record: error.proposer_record,
       lyric_result: error.lyric_result,
       // M-279: a kill is exactly the record that needs its stage.
-      stage: BRIDGE_STAGES.includes(error.stage) ? error.stage : 'spawned',
+      stage: error[beforeStart]
+        ? 'not_started'
+        : error.stage !== 'not_started' && BRIDGE_STAGES.includes(error.stage)
+          ? error.stage
+          : 'spawned',
       accounting_unknown: Boolean(error.accounting_unknown),
       uncertain_proposal: Boolean(error.uncertain_proposal),
       timed_out: Boolean(error.timedOut),
@@ -697,22 +755,53 @@ export function createPythonBridge({
     }
     return result;
   };
+  // Temp-directory handlers reserve admission before they call runVerb.
+  const admissionFailure = (error) => {
+    if (!error[beforeStart] && !error.cancelled) throw error;
+    const result = failure([], error);
+    return { ...result, path: error.busy ? 'busy' : 'killed', retained: retainedOf(result) };
+  };
   const runVerb = (args, supplied = {}) => {
     const t0 = performance.now();
     const options = limits(supplied);
+    const settle = (result) => {
+      if (result.stage !== 'not_started') return result;
+      if (options.signal?.aborted) {
+        result.cancelled = true;
+        result.timed_out = false;
+      }
+      if (
+        options.admission?.dispatched ||
+        options.context.lyricInvocation?.dispatched ||
+        result.cancelled ||
+        result.checkpoint !== undefined ||
+        result.checkpoint_error ||
+        result.uncertain_proposal ||
+        result.termination_pending ||
+        result.accounting_unknown ||
+        result.accounting?.events?.length ||
+        result.accounting?.usd ||
+        result.accounting?.reservedUsd ||
+        result.accounting?.unknownUsd
+      ) {
+        result.stage = 'spawned';
+        result.retained = retainedOf(result);
+      }
+      return result;
+    };
     const stamp = (result, path) => {
       const ms = Math.round(performance.now() - t0);
       // M-279 repairs 1-3: what bound this call, how long it actually ran,
       // and what it still had when it ended — on a kill exactly as on an
       // answer, because `path: 'killed'` and a 599 s figure are what the
       // record used to hold and neither of them is a reason.
-      return {
+      return settle({
         ...result,
         path,
         ms,
         tool_deadline: { ...options.toolDeadline, elapsed_ms: ms },
         retained: retainedOf(result),
-      };
+      });
     };
     let admission;
     try {
@@ -726,6 +815,7 @@ export function createPythonBridge({
         });
       if (!admissions.has(admission) || admission.started || admission.releaseRequested)
         throw interrupted('Invalid or already used Python admission', { code: 'BAD_REQUEST' });
+      options.admission = admission;
       admission.started = true;
     } catch (error) {
       return Promise.resolve(stamp(failure(args, error), error.busy ? 'busy' : 'killed'));
@@ -736,10 +826,12 @@ export function createPythonBridge({
         return stamp(
           failure(
             args,
-            interrupted('harness request expired before dequeue', {
-              timedOut: !options.signal?.aborted,
-              cancelled: Boolean(options.signal?.aborted),
-            })
+            expired(
+              options.signal?.aborted
+                ? 'harness request cancelled before dequeue'
+                : 'harness request expired before dequeue',
+              Boolean(options.signal?.aborted)
+            )
           ),
           'killed'
         );
@@ -837,7 +929,7 @@ export function createPythonBridge({
         if (result.proposer_record)
           result.proposer_record.usage_unknown ||= result.accounting_unknown;
       }
-      return result;
+      return settle(result);
     };
     return new Promise((resolve, reject) => {
       let timer;
@@ -864,11 +956,11 @@ export function createPythonBridge({
           stamp(
             failure(
               args,
-              interrupted(
+              expired(
                 cancelled
                   ? 'harness request cancelled before dequeue'
                   : 'harness request expired in queue',
-                { cancelled, timedOut: !cancelled }
+                cancelled
               )
             ),
             'killed'
@@ -885,6 +977,17 @@ export function createPythonBridge({
   };
   return {
     runVerb,
+    // Deletes one song's memos in the warm worker (quality/memo_scope.py).
+    // Nothing answers: it is sent at once when the worker is idle, else as
+    // soon as the request it is running answers.
+    // With no worker there is nothing to delete (a cold call's process ends
+    // with its call).
+    forgetScope: (scope) => {
+      if (!worker || !SONG_SCOPE(scope)) return false;
+      forgets.add(scope);
+      flushForgets();
+      return true;
+    },
     runReaderLease: (payload, supplied = {}) => {
       if (!payload || typeof payload !== 'object' || !supplied.onReaderCheckpoint)
         return Promise.reject(
@@ -895,6 +998,7 @@ export function createPythonBridge({
       return runVerb([], { ...supplied, context: {}, family: 'reader', readerPayload: payload });
     },
     admit,
+    admissionFailure,
     capacity: () => ({
       maxAdmitted,
       maxInputBytes,

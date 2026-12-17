@@ -1,6 +1,8 @@
 // Public HTTP entry point, real MCP transport and no provider credentials/calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { constants as http } from 'node:http2';
+import { mcpLimits } from './ratelimit.js';
 import { spawn } from 'node:child_process';
 import { Agent as HttpAgent, get as httpGet } from 'node:http';
 import { createServer } from 'node:net';
@@ -894,6 +896,8 @@ test(
     const port = await freePort(),
       root = mkdtempSync(join(tmpdir(), 'connector-http-'));
     const base = `http://127.0.0.1:${port}`;
+    const { maxBatch, perIpPerHour } = mcpLimits({});
+    const perIpPerMinute = maxBatch + maxBatch;
     const child = spawn(
       process.execPath,
       [fileURLToPath(new URL('./server_http.js', import.meta.url))],
@@ -904,7 +908,8 @@ test(
           PORT: String(port),
           GEMINI_API_KEY: '',
           LYRIC_RUNTIME_DIR: root,
-          MCP_IP_RPM: '20',
+          MCP_IP_RPM: String(perIpPerMinute),
+          MCP_IP_RPH: String(perIpPerHour),
           MCP_MAX_BATCH: '',
         },
       }
@@ -957,7 +962,7 @@ test(
       // so a probe waits for one call, not for the batch (measured: without
       // the yield, a probe sent 150 ms in came back 5 ms before the batch).
       const t0 = Date.now();
-      const batch = post(batchOf(8, heavy)).then(async (r) => {
+      const batch = post(batchOf(maxBatch, heavy)).then(async (r) => {
         const text = await r.text(); // its BODY ends after the last call
         return { status: r.status, text, at: Date.now() - t0 };
       });
@@ -969,18 +974,28 @@ test(
       const done = await batch;
       assert.equal(health.status, 200);
       assert.equal(done.status, 200);
-      assert.equal((done.text.match(/"id":\d+/g) || []).length, 8, 'all eight calls answered');
+      assert.equal((done.text.match(/"id":\d+/g) || []).length, maxBatch, 'all calls answered');
       assert.ok(
         done.at - health.at > done.at / 4,
         `/health answered at ${health.at} ms, the batch at ${done.at} ms: it waited for the batch`
       );
 
-      // Every message counts: 8 spent above, 8 more fit the 20/minute window,
-      // and the next 8 do not.
-      assert.equal((await post(batchOf(8, 'blues'))).status, 200);
-      const over = await post(batchOf(8, 'blues'));
-      assert.equal(over.status, 429, 'a batch counts once per message');
+      // The first two full batches fill the window. The next one must wait.
+      assert.equal((await post(batchOf(maxBatch, heavy))).status, 200);
+      const over = await post(batchOf(maxBatch, heavy));
+      assert.equal(
+        over.status,
+        http.HTTP_STATUS_TOO_MANY_REQUESTS,
+        'a batch counts once per message'
+      );
       assert.match(over.headers.get('retry-after') || '', /^\d+$/);
+      const { error } = await over.json();
+      assert.ok(error.message.includes(`(${perIpPerMinute}/minute, ${perIpPerHour}/hour per IP)`));
+      assert.ok(
+        error.message.endsWith(
+          `Nothing dispatched. Wait ${over.headers.get('retry-after')}s, then retry this identical request.`
+        )
+      );
     } finally {
       try {
         await stopHTTP(child, exited, () => output);
@@ -1236,12 +1251,6 @@ exec "$PLAN_DIES_PYTHON" "$@"
       assert.equal(loop[0], 'plan', `the premise: the plan step runs first (${loop})`);
       assert.ok(loop.length > 1, `the premise: the loop runs after it (${loop})`);
       const sent = { [EXPECTED_PLAN_META]: built.plan_sha256 };
-      // The control, with the plan step alive: the named plan is the one
-      // built, and the call is answered as the one that named none was.
-      const alive = await revise(seed, sent);
-      assert.equal(JSON.parse(said(alive.result)).exit_code, built.exit_code);
-      assert.deepEqual(alive.ran, loop);
-
       writeFileSync(flag, '1');
       // A plan was named: the step's own verdict comes back and nothing else
       // was started.
@@ -1249,8 +1258,14 @@ exec "$PLAN_DIES_PYTHON" "$@"
       const verdict = JSON.parse(said(stopped.result));
       assert.equal(verdict.exit_code, 1, said(stopped.result).slice(0, 2000));
       assert.match(verdict.meaning, /^CRASHED/);
+      assert.equal(verdict.certified, false);
+      assert.equal(verdict.outcome.kind, 'unknown');
+      assert.equal(verdict.outcome.by, 'writer');
       assert.match(verdict.stderr, /fixture: the plan step died/);
       assert.equal(verdict.plan_sha256, undefined);
+      const planRetry =
+        ' The plan step failed before revision began. Once planning is available, retry lyric_revise with the same arguments and plan hash.';
+      assert.ok(verdict.meaning.endsWith(planRetry));
       assert.deepEqual(stopped.ran, ['plan']);
       // No plan was named: the loop goes ahead as it did before, and its
       // verdict names no plan, since none was built to name.
@@ -1258,7 +1273,17 @@ exec "$PLAN_DIES_PYTHON" "$@"
       const went = JSON.parse(said(unnamed.result));
       assert.equal(went.exit_code, built.exit_code, said(unnamed.result).slice(0, 2000));
       assert.equal(went.plan_sha256, undefined);
+      assert.ok(!went.meaning.includes(planRetry));
       assert.deepEqual(unnamed.ran, loop);
+
+      // The named request ran only the plan. Restore it before repeating that request.
+      rmSync(flag);
+      // The control, with the plan step alive: the named plan is the one
+      // built, and the call is answered as the one that named none was.
+      const alive = await revise(seed, sent);
+      assert.equal(JSON.parse(said(alive.result)).exit_code, built.exit_code);
+      assert.equal(JSON.parse(said(alive.result)).plan_sha256, built.plan_sha256);
+      assert.deepEqual(alive.ran, loop);
 
       // The plan step ends at 2 and leaves no planner's record. A plan was
       // named: the step's own verdict again, not a refusal that says the
@@ -1272,6 +1297,7 @@ exec "$PLAN_DIES_PYTHON" "$@"
       assert.equal(bare.plan_refusal, undefined);
       assert.equal(bare.plan_sha256, undefined);
       assert.doesNotMatch(said(unsaid.result), /PLAN_CHANGED|planner refuses/);
+      assert.ok(!bare.meaning.includes(planRetry));
       assert.deepEqual(unsaid.ran, ['plan']);
       // And with no plan named the loop goes ahead, as above.
       const onward = await revise(seed, null);

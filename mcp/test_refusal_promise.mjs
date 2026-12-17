@@ -22,10 +22,11 @@ import {
   recordCreation,
 } from './lyric_workflow.js';
 import { stated } from './statement_fixture.mjs';
-import { _verdictInternals, BRIEFS } from './lyric_tools.js';
+import { _verdictInternals, BRIEFS, LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
 import { JobStore } from './job_store.js';
 import { INTEGRATION, WorkflowSessions, executeNative } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
+import { songScopeOf } from './song_scope.js';
 import { wanderRefusal, _agentInternals } from './gemini_agent.js';
 import { drawLines } from './corpus_lines.mjs';
 
@@ -33,19 +34,20 @@ const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 // A catalog form id, picked by seed from the Song Forms catalog: the gate
 // reads only that one is named (the tool resolves it).
 const CATALOG_IDS = JSON.parse(source('../data/song-forms.json')).map((f) => f.id);
-const catalogForm = CATALOG_IDS[17 % CATALOG_IDS.length];
+
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const hex = () => randomBytes(32).toString('hex');
 // Every line and screened word is drawn by seed from the song collection (the
 // owner's rule, 1 Dec 2026: no typed writing in tests); no refusal here reads
 // what they say.
-const DRAWN = drawLines({
+const corpusDraw = drawLines({
   n: 8,
   tag: 'refusal-promise/lines',
   words: '3-8',
   plain: true,
   keyed: true,
-}).lines.map((d) => d.line);
+});
+const DRAWN = corpusDraw.lines.map((d) => d.line);
 const draft = DRAWN.slice(0, 2);
 const other = DRAWN.slice(2, 4);
 // One line of a saved run, the third line a changed draft adds, the third line
@@ -249,15 +251,20 @@ row({
 // A named form is a catalog form (#902), which states the sections too.
 row({
   code: 'CREATION_STATEMENT',
-  where: 'lyric_workflow.js: a new-song sweep that leaves a thing out',
+  where: 'lyric_workflow.js: a named form with a conflicting draw',
   shape: 'receipt',
-  phrases: ['NEXT: lyric_sweep stating', 'in `draw`'],
+  phrases: [
+    'NEXT: lyric_sweep. For lines, keep the value the person gave',
+    'or keep the draw if the person gave none.',
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
-      seed_from: 0,
-      count: 1,
-      catalog_form: catalogForm,
+      seed_from: corpusDraw.seed,
+      count: LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue,
+      catalog_form: CATALOG_IDS[corpusDraw.seed % CATALOG_IDS.length],
+      lines: FORM_ROWS[corpusDraw.seed % FORM_ROWS.length].min_lines,
+      draw: ['lines'],
     }),
 });
 // #902: a new song's form is a catalog form; the legacy `form` is refused.
@@ -265,7 +272,10 @@ row({
   code: 'CREATION_FORM',
   where: 'lyric_workflow.js: a new-song sweep that sends the legacy form',
   shape: 'receipt',
-  phrases: ['catalog_form', "NEXT: lyric_sweep with this call's other arguments and no `form`"],
+  phrases: [
+    'catalog_form',
+    "NEXT: lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none. Keep this call's other arguments unchanged.",
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
@@ -278,7 +288,10 @@ row({
   code: 'CREATION_STATEMENT',
   where: 'lyric_workflow.js: a new-song sweep that gives one field a value and a draw',
   shape: 'receipt',
-  phrases: ['send one of the two', 'NEXT: lyric_sweep with lines as a value or in `draw`'],
+  phrases: [
+    'send one of the two',
+    'NEXT: lyric_sweep. For lines, keep the value the person gave, or keep the draw if the person gave none.',
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
@@ -619,6 +632,20 @@ row({
   },
 });
 row({
+  code: 'SESSION_FINISHED',
+  where: 'workflow_sessions.js record(): a song whose final result was delivered',
+  shape: 'bare',
+  phrases: ['begin_lyrics'],
+  reach: async (r) => {
+    // A song is deleted when its final result (exit 0, certified) is read;
+    // the id it gave then is refused with the call that starts a new song.
+    const id = r.seed('lyrics', undefined, { phase: 'edit' });
+    const { record, session } = r.sessions.record(id, 'lyrics');
+    r.sessions.deleteSong(record, session, { tool: 'lyric_check', v: { exit_code: 0 } });
+    return r.call('lyric_check', { session_id: id, lines: draft });
+  },
+});
+row({
   code: 'SESSION_SCOPE',
   where: 'workflow_sessions.js record(): a recipe id on a lyric tool',
   shape: 'bare',
@@ -740,6 +767,16 @@ row({
       session_id: interrupted(r, 'lyric_sweep', (s) => s),
       seed_from: 1,
       count: 1,
+    }),
+});
+row({
+  code: 'CONTINUATION_UNCERTAIN',
+  where: 'workflow_sessions.js resumeSnapshot(): interrupted sweep with an unresolved write',
+  shape: 'bare',
+  phrases: ['begin_lyrics'],
+  reach: async (r) =>
+    r.call('resume_operation', {
+      operation_id: interrupted(r, 'lyric_sweep', (s) => ({ ...s, uncertain: true })),
     }),
 });
 row({
@@ -925,11 +962,53 @@ row({
   code: 'Job persistence unavailable',
   where: 'job_store.js assertHealthy(): the store latched after a failed write',
   shape: 'bare',
-  owner: 'D9',
+  phrases: [
+    '. No session was opened. Once storage is restored, retry begin_lyrics with the same arguments.',
+  ],
   reach: async (r) => {
+    const session_id = r.seed('lyrics');
+    const operation_id = interrupted(r, 'lyric_sweep', (s) => s);
     r.store.failure = 'disk full';
-    return r.call('begin_lyrics', {});
+    const before = r.store.records.size;
+    assert.throws(() => r.store.assertHealthy(), { code: 'JOB_PERSISTENCE_UNAVAILABLE' });
+    const refused = await r.call('begin_lyrics', {});
+    const submitted = await r.call('lyric_revise', { session_id });
+    assert.ok(
+      submitted.text.endsWith(
+        '. Once storage is restored, repeat the same call with the same session_id and arguments.'
+      )
+    );
+    assert.doesNotMatch(submitted.text, /retry begin_lyrics|Call get_operation/);
+    const resumed = await r.call('resume_operation', { operation_id });
+    assert.ok(
+      resumed.text.endsWith('. Call get_operation with the operation_id to read the saved receipt.')
+    );
+    assert.doesNotMatch(resumed.text, /retry begin_lyrics|repeat the same call/);
+    assert.equal(r.store.records.size, before);
+    return refused;
   },
+});
+
+test('only failed admissions identify a pre-dispatch storage failure', () => {
+  const store = new JobStore(null);
+  const sessions = new WorkflowSessions({ store, execute: () => assert.fail() });
+  const { session_id } = sessions.open('lyrics');
+  const operation = interrupted({ sessions, store }, 'lyric_sweep', (s) => s);
+  const before = [...store.records.keys()];
+  store.failure = new Error().name;
+  const code = 'JOB_PERSISTENCE_UNAVAILABLE';
+  assert.throws(() => sessions.open('lyrics'), { code, failedAdmission: 'open' });
+  assert.throws(() => sessions.submit(session_id, 'lyrics', 'lyric_sweep', {}), {
+    code,
+    failedAdmission: 'submit',
+  });
+  assert.throws(() => sessions.resume(operation, 'lyrics'), { code, failedAdmission: 'resume' });
+  assert.throws(
+    () => store.write(store.get(operation)),
+    (error) => error.code === code && !Object.hasOwn(error, 'failedAdmission')
+  );
+  assert.deepEqual([...store.records.keys()], before);
+  assert.equal(sessions.queued.size, 0);
 });
 
 // --- Retired receipts, in a store small enough to retire them.
@@ -1082,10 +1161,28 @@ row({
   phrases: ['lyric_revise with the latest session_id, `new_run: true`'],
   reach: async (r) => {
     BRIEFS.resetForTests();
-    await BRIEFS.capture({ runId: hex(), cur: briefSong, input: briefSong, flagged: [3] });
+    // The brief is the same song's: the ledger matches a brief only within
+    // the song that captured it (song_scope.js), so it is captured under the
+    // session's own scope.
+    let scope = null;
+    const sessionId = r.seed(
+      'lyrics',
+      (s) => {
+        scope = songScopeOf(s);
+        return s;
+      },
+      { phase: 'edit' }
+    );
+    const scopeOf = BRIEFS.scopeOf;
+    BRIEFS.scopeOf = () => scope;
+    try {
+      await BRIEFS.capture({ runId: hex(), cur: briefSong, input: briefSong, flagged: [3] });
+    } finally {
+      BRIEFS.scopeOf = scopeOf;
+    }
     try {
       return await r.call('lyric_revise', {
-        session_id: r.seed('lyrics', undefined, { phase: 'edit' }),
+        session_id: sessionId,
         ...briefArgs,
         draft: [...draft, CHANGED_THIRD],
       });
@@ -1265,10 +1362,14 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // recorded settings the planner now refuses.
   // REPINNED 2026-11-30: bare ~~24~~ 25. One row joined the table: a resume
   // of an operation whose saved progress another engine wrote.
-  assert.deepEqual(shapes, { receipt: 34, bare: 25 });
+  // REPINNED 2026-12-14: bare ~~25~~ 26. Resume refuses an interrupted
+  // non-revision call while a write remains unresolved.
+  // REPINNED 2026-12-14: bare ~~25~~ 26. One row joined the table: a call on
+  // a song deleted when its final result was delivered (SESSION_FINISHED).
+  assert.deepEqual(shapes, { receipt: 34, bare: 27 });
 });
 
-test('every coded refusal in the source has a row, and the gate has 19 texts', () => {
+test('every coded refusal in the source has a row, and the gate has 18 texts', () => {
   const rowsFor = (code) => ROWS.filter((r) => r.code === code).length;
   const sessions = source('./workflow_sessions.js');
   const sites = {};
@@ -1300,10 +1401,10 @@ test('every coded refusal in the source has a row, and the gate has 19 texts', (
       .match(/[`'"]CREATION_[A-Z]+: [^`'"$]*/g)
       .map((s) => s.slice(1));
   const gate = literals('./lyric_workflow.js');
-  // REPINNED 2026-11-29: ~~18~~ 19. The new text is planChangedResult's, the
-  // result a host returns when a revise built another plan than the one on
-  // record; its two rows are above.
-  assert.equal(gate.length, 19, gate.join('\n'));
+  // #11 removes the missing-coordinate refusal. Both named and automatic
+  // value/draw conflicts still run through the shared statementConflict.
+  assert.equal(gate.length, 18, gate.join('\n'));
+  assert.equal(rowsFor('CREATION_STATEMENT'), 2);
   const client = literals('./client.js');
   assert.equal(client.length, 2, client.join('\n'));
   for (const prefix of [...gate, ...client]) {

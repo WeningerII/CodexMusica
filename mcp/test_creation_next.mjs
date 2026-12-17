@@ -136,7 +136,7 @@ const SHAPES = {
 
 // The sweep's NEXT before any sweep, and the form a stated shape names.
 const SWEEP_LINE =
-  "NEXT: lyric_sweep stating form, lines, functions and melody, each as a value or in `draw` (form as a catalog_form name, or neither form field for the sweep to choose); the plan repeats the sweep's form, lines, functions, melody and `want`.";
+  "NEXT: lyric_sweep with what the person gave and nothing else. The program draws the rest from the catalog by seed; the plan repeats the sweep's form, lines, functions, melody and `want`.";
 const FORM = JSON.stringify(SHAPES.none.sweep.form);
 
 function planReceipt(shape, seed) {
@@ -377,7 +377,11 @@ function parseNext(text, ctx) {
   // A sweep is sent with no legacy `form` (#902): the refused call's other
   // arguments where the line names them, or else the shape's own sweep.
   const formless = ({ form: _legacy, ...rest }) => rest;
-  if (line.startsWith("lyric_sweep with this call's other arguments and no `form`"))
+  if (
+    line.startsWith(
+      'lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none.'
+    )
+  )
     return [['lyric_sweep', formless(clone(ctx.refused))]];
   if (line.startsWith('lyric_sweep')) return [['lyric_sweep', formless(clone(ctx.sweepArgs))]];
   if (line.startsWith('lyric_plan with ')) {
@@ -1586,6 +1590,50 @@ const chosen = {
 };
 const automatic = ({ form: _legacy, ...rest }) => rest;
 
+test('a stale catalog plan retains its declared groups through later sweeps', () => {
+  const t = fresh();
+  const original = CATALOG_IDS.length;
+  const sweep = { ...chosen, seed_from: original, count: FORM_ROWS.length };
+  const declared = { group_types: [{ group: 1, type: 2 }] };
+  const planArgs = { ...chosen, seed: original, ...declared };
+  const song_form = { id: chosen.catalog_form, variant: chosen.catalog_variant, counts: {} };
+  const p = planReceipt({ request: { song_form, ...declared } }, original);
+  recordCreation(t, 'lyric_sweep', sweep, { exit_code: 0, accepted_shown: [original] });
+  recordCreation(t, 'lyric_plan', planArgs, p);
+  recordCreation(t, 'lyric_screen', WORDS, { exit_code: 0 });
+  const rebuilt = clone(p);
+  rebuilt.plan.sections.push(...p.plan.sections);
+  rebuilt.plan_sha256 = sha(rebuilt.plan);
+  recordCreation(t, 'lyric_grade', { seed: original, draft: LINES }, gradeReceipt(rebuilt, LINES));
+  assert.equal(t.workflow.grade_attempt.cause, 'plan_changed');
+  for (const seed of CATALOG_IDS.keys()) {
+    recordCreation(
+      t,
+      'lyric_sweep',
+      { ...sweep, seed_from: seed },
+      { exit_code: 0, accepted_shown: [seed] }
+    );
+  }
+  const expected = {
+    kind: 'next_call',
+    by: 'writer',
+    call: { tool: 'lyric_plan', args: planArgs },
+  };
+  const accepted = t.workflow.sweeps.at(-1);
+  const result = { exit_code: 0, sweep_outcome: 'accepted', accepted_shown: accepted.accepted };
+  assert.deepEqual(sessionOutcome(t, 'lyric_sweep', result, null, accepted.args), expected);
+  assert.deepEqual(
+    receiptOutcome(
+      { operation_id: 'x', status: 'completed', tool_error: true, tool: 'lyric_grade' },
+      { task: { domain: 'lyrics' }, native: { task: clone(t) } },
+      'lyrics',
+      { seed: original, draft: LINES }
+    ),
+    expected
+  );
+  assert.equal(creationRefusal(t, expected.call.tool, clone(expected.call.args)), null);
+});
+
 test('/chat: a sweep result shows the derived NEXT to the model', async () => {
   const { at, sweepArgs } = states('every');
   const report = 'ACCEPTED\n      16, 17\n    NEXT: lyric_plan with seed 16\n';
@@ -2622,5 +2670,129 @@ test(
     const repeated = await run('lyric_revise', { seed });
     assert.equal(repeated.tool_error, true);
     assert.equal(repeated.tool_result.content[0].text, told);
+  }
+);
+
+test(
+  'a catalog session keeps multiword obligations after a bare-word screen',
+  { timeout: 900000 },
+  async (t) => {
+    const directory = mkdtempSync(join(tmpdir(), 'span-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const sessions = new WorkflowSessions({ store: new JobStore(directory) });
+    let id;
+    const run = async (name, args) => {
+      const q = sessions.submit(id, 'lyrics', name, args);
+      await sessions.wait(q.operation_id);
+      const r = sessions.status(q.operation_id, 'lyrics');
+      id = r.session_id ?? id;
+      assert(r.tool_result, JSON.stringify(r).slice(0, 500));
+      const verdict = verdictOf(r.tool_result);
+      assert(verdict, JSON.stringify(r.tool_result).slice(0, 1200));
+      return verdict;
+    };
+    const { automaticFormCandidates } = await import('./lyric_form.js');
+    const { catalogSelection } = await import('./lyric_workflow.js');
+    const { execFileSync } = await import('node:child_process');
+    const candidates = await automaticFormCandidates({ seed_from: DRAWN.seed });
+    const { LYRIC_TOOL_SCHEMAS } = await import('./lyric_tools.js');
+    const count = LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue;
+    // Exercise mixed groups so the notice must isolate span obligations. Fixed
+    // sections give the probe the session's exact draft size. Returns and line
+    // constraints would independently reject the bare-word control draft.
+    const settings = candidates.filter(
+      (c) =>
+        c.rhymeGroups.length > 1 &&
+        !c.returnGroups.length &&
+        !c.lineRequirements &&
+        !c.lineProfile &&
+        c.sections.every((section) => Number.isInteger(section.lines))
+    );
+    const probe = `
+import json, random, sys
+from quality.plan import make_plan, PlanRefused, SC, _schema_of, _RL, _WORD_KINDS
+from quality.floor import declaration_for
+from math import comb
+start, settings = json.load(sys.stdin)
+rng = random.Random(start)
+registry = {name: rule.kind for name, schema in _RL.REGISTRY.items()
+            for rule in schema.placement if rule.polarity and rule.kind in _WORD_KINDS}
+samples = {}
+for seed in range(start, start + len(settings)):
+    population = {}
+    for setting in settings:
+        try:
+            plan = make_plan(seed, song_form=setting)
+        except PlanRefused:
+            continue
+        lines = plan["total_lines"]
+        if declaration_for(lines, lines)[0] is None:
+            continue
+        names = {}
+        pairs = 0
+        for i, group in enumerate(plan["groups"].split(";")):
+            name, _ = _schema_of(plan["relations"].get(SC.label((i,))))
+            if name in registry:
+                names[name] = registry[name]
+                pairs += comb(len(group.split(",")), 2)
+        for name in names:
+            population.setdefault(name, []).append([seed, setting, pairs, names])
+    for name in sorted(population.keys() - samples.keys()):
+        samples[name] = rng.choice(population[name])
+    if samples.keys() == registry.keys():
+        break
+assert samples and samples.keys() == registry.keys(), registry.keys() - samples.keys()
+print(json.dumps(list(samples.values())))
+`;
+    const samples = JSON.parse(
+      execFileSync('python3', ['-c', probe], {
+        cwd: new URL('../lyric-harness/', import.meta.url),
+        input: JSON.stringify([DRAWN.seed, settings]),
+        encoding: 'utf8',
+      })
+    );
+    for (const [seed, song_form, pairs, names] of samples) {
+      id = sessions.open('lyrics').session_id;
+      const selection = catalogSelection({ song_form });
+      const sweep = await run('lyric_sweep', stated({ ...selection, seed_from: seed, count }));
+      assert.match(sweep.report, /^NEXT:/);
+      assert.equal(sweep.accepted_shown[0], seed);
+      const plan = await run('lyric_plan', { seed });
+      assert.deepEqual(plan.multiword_relations, names);
+      assert.equal(plan.next_call.tool, 'lyric_screen');
+      const screen = await run('lyric_screen', WORDS);
+      assert.deepEqual(screen.multiword_relations, names);
+      assert.equal(screen.screen_limit, plan.screen_limit);
+      for (const name of Object.keys(names)) assert(screen.screen_limit.includes(name));
+      const { withSessionOutcome } = await import('./lyric_workflow.js');
+      const task = structuredClone(sessions.record(id, 'lyrics').session.native.task);
+      const { multiword_relations, screen_limit, ...bare } = screen;
+      assert(screen_limit);
+      const projected = () =>
+        verdictOf(
+          withSessionOutcome(task, 'lyric_screen', {
+            content: [{ type: 'text', text: JSON.stringify(bare) }],
+          })
+        ).multiword_relations;
+      assert.deepEqual(projected(), multiword_relations);
+      task.plan.sha256 = sha(task.plan.args);
+      assert.notEqual(task.plan.sha256, task.workflow.plan.sha256);
+      assert.equal(projected(), undefined);
+      task.plan = null;
+      assert.equal(projected(), undefined);
+      assert.equal(screen.pairs.length, (WORDS.words.length * (WORDS.words.length - 1)) / 2);
+      const grade = await run('lyric_grade', {
+        seed,
+        draft: Array(plan.plan_lines).fill(SCREEN_WORDS[0]),
+      });
+      assert.equal(grade.exit_code, 3, JSON.stringify(grade).slice(0, 1200));
+      assert.equal(
+        grade.blocking.filter(
+          (s) =>
+            s.includes('SCHEME_VIOLATION') && Object.keys(names).some((name) => s.includes(name))
+        ).length,
+        pairs
+      );
+    }
   }
 );

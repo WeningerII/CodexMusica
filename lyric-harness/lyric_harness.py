@@ -5869,9 +5869,10 @@ def _stress_digits(phones):
     return "".join(ph[-1] for ph in phones if ph[-1:] in ("0", "1", "2"))
 
 
-def _reading_provenance(reader, piece, phones, is_oov):
+def _reading_provenance(reader, piece, phones, is_oov, *, alternative=False):
     """-> (source, detail) for the reading `reader.transcribe_word(piece)`
-    returned. `source` is one of dictionary / rule / guessed / declared /
+    returned (or another listed variant when requested).
+    `source` is one of dictionary / rule / guessed / declared /
     unknown, or `unclassified` when the reader took a path this function
     cannot reproduce exactly -- every branch below re-derives the phones it
     attributes and claims nothing on a mismatch, EXCEPT `guessed`: that one
@@ -5888,13 +5889,34 @@ def _reading_provenance(reader, piece, phones, is_oov):
                 if hasattr(reader, "pronunciation_variants") else [])
     v2 = _scheme_of(reader) == "v2"
     w = fold_apostrophes(normalise_word(piece) if v2 else piece).lower()
-    w = w.strip("'\"“”‘’.,;:!?()[]")
+    raw = w.strip('"“”.,;:!?()[]')
+    w = raw.strip("'")
     entries = getattr(reader, "entries", {})
-    if variants and list(variants[0]) == phones:
-        rows = [list(r) for r in entries.get(w, ())]
-        if phones in rows:
+    if variants and (list(variants[0]) == phones or alternative and phones in variants):
+        # Explicit -in' takes a CMU reduction before its own matching
+        # entry, except when the supplement leads with an exact reading.
+        reduced = w.endswith("in") and any(
+            list(row[-2:]) == ["IH0", "NG"] and list(row[:-1]) + ["N"] == phones
+            for row in getattr(reader, "cmu_entries", entries).get(w + "g", ()))
+        if (reduced and raw.endswith("in'")
+                and (raw, tuple(phones)) not in getattr(reader, "_reading_sources", {})):
+            return "rule", {"rule": "dropped g (-in')", "from": w + "g"}
+        # Mirror pronunciation_variants: the first eligible marked entry,
+        # then the bare spelling. Never credit a spelling by letters alone.
+        keys = [w]
+        if v2 and raw != w:
+            for key in (raw, raw.rstrip("'"), raw.lstrip("'")):
+                if key != w and key in entries and not (key.endswith("s'") and w in entries):
+                    keys.insert(0, key)
+                    break
+        for key in keys:
+            rows = [list(r) for r in entries.get(key, ())]
+            if phones not in rows:
+                continue
             detail = {"index": rows.index(phones), "readings": len(variants)}
-            src = (reader.reading_source(w, phones)
+            if raw != w:
+                detail["key"] = key
+            src = (reader.reading_source(key, phones)
                    if hasattr(reader, "reading_source") else None)
             # "accent-derived" only for a reading `derive_accent_readings`
             # wrote (it is in `reading_rules` under that rule's name). A
@@ -5903,7 +5925,7 @@ def _reading_provenance(reader, piece, phones, is_oov):
             # reading, so it is named by its source and not given a family
             # it does not belong to.
             accent = getattr(reader, "reading_rules", {}).get(
-                (w, tuple(phones)))
+                (key, tuple(phones)))
             detail["reading"] = (
                 "cmudict" if src == "cmudict" else
                 f"accent-derived ({accent})"
@@ -5912,14 +5934,16 @@ def _reading_provenance(reader, piece, phones, is_oov):
                 if src and src.startswith("rule:") else
                 "lexicon")
             return "dictionary", detail
-        # Not a row: `pronunciation_variants` reduced `-ing` to `-in'`.
-        # Re-derive that reduction exactly, or claim nothing.
-        if w.endswith("in"):
-            for row in entries.get(w + "g", ()):
-                row = list(row)
-                if row[-2:] == ["IH0", "NG"] and row[:-1] + ["N"] == phones:
-                    return "rule", {"rule": "dropped g (-in')",
-                                    "from": w + "g"}
+        if v2 and phones in Lexicon.marked_letter_readings(reader, piece):
+            plain, marks = _mark_split(w)
+            for suffix in ("'s", "s"):
+                at = len(plain) - len(suffix) - 1
+                if plain.endswith(suffix) and any(i == at for i, _ in marks):
+                    plain = plain[:at + 1]
+                    break
+            return "rule", {"rule": MARKED_LETTER_RULE, "from": plain}
+        if reduced:
+            return "rule", {"rule": "dropped g (-in')", "from": w + "g"}
         return "unclassified", {}
     if not variants:
         for suffix in ("'s", "s"):
@@ -9075,7 +9099,9 @@ def _catalog_creation(args, lex):
                 selection["counts"] = json.loads(selected["--catalog-counts"])
     except (ValueError, RecursionError) as error:
         _refuse(f"invalid catalog selection: {error}")
-    lex.catalog_selection, contract = _resolve_catalog(selection, seeded=seeded, supplied=supplied)
+    lex.catalog_line_requirements = []
+    lex.catalog_selection, contract = _resolve_catalog(
+        selection, seeded=seeded, supplied=supplied, line_requirements=lex.catalog_line_requirements)
     from quality.grid import setting_roles
     lex.catalog_placement_roles = setting_roles(contract)
     return rest, contract if seeded else None
@@ -9087,7 +9113,7 @@ def _contract_selector(contract):
     return {key: contract[key] for key in ("id", "variant", "counts")}
 
 
-def _resolve_catalog(selection, *, seeded, supplied=None):
+def _resolve_catalog(selection, *, seeded, supplied=None, line_requirements=None):
     import subprocess
     compiler = os.path.join(os.path.dirname(HERE), "scripts", "song_forms.mjs")
     try:
@@ -9102,6 +9128,10 @@ def _resolve_catalog(selection, *, seeded, supplied=None):
         _refuse("catalog form unavailable for this operation",
                 detail=[json.dumps(diagnostic, ensure_ascii=False)], machine={"catalog_selection": diagnostic})
     if not seeded:
+        # A positioned line can have an exact count without a section map.
+        if line_requirements is not None:
+            line_requirements.extend(dict(r, line=r["index"]) for r in result["lines"]
+                                     if r.get("positionKnown") and "syllables" in r)
         # Pasted scores can declare a form without carrying a seeded plan. Only
         # a completely positioned catalog section sequence may qualify placement.
         placement = result if result["coverage"]["sections"] == "complete" else None
@@ -9123,6 +9153,7 @@ def _bind_blueprint_catalog(lex, blueprint):
     if previous is not None and previous != selection:
         _refuse("the blueprint and command line select different catalog forms, variants or counts")
     lex.catalog_selection = selection
+    lex.catalog_line_requirements = contract.get("lineRequirements", ())
     from quality.grid import setting_roles
     lex.catalog_placement_roles = setting_roles(contract)
 
@@ -12274,6 +12305,59 @@ def _request_scoped_reader_scheme(fn):
     return wrapper
 
 
+def _request_scoped_memos(fn):
+    """Run one request under its song's own memos (quality/memo_scope.py).
+
+    The connector names the song a lyric session call belongs to in
+    `LYRIC_MEMO_SCOPE` (mcp/python_bridge.js). On the warm worker the
+    process-wide memos would otherwise carry one song's pairs, scores and
+    replay runs into the next song's run and its printed report; under a
+    scope each song sees only what it stored itself, and the connector
+    deletes that when the song finishes. No scope keeps the shared memos.
+    """
+    @functools.wraps(fn)
+    def wrapper(*a, **kw):
+        from quality import memo_scope
+        scope = os.environ.get("LYRIC_MEMO_SCOPE") or None
+        memo_scope.enter(scope)
+        try:
+            return fn(*a, **kw)
+        finally:
+            memo_scope.leave()
+    return wrapper
+
+
+def _report_inspector(rv):
+    # Hand the selected inspection to this report only. The same
+    # Reviser owns the lexicon, declaration and floor throughout.
+    selected = None
+
+    def inspect_for_report(draft, mandate, *, profile, blueprint,
+                           subdivision, assume):
+        from pathlib import Path
+        nonlocal selected
+        previous, selected = selected, None
+        data = None
+        if isinstance(blueprint, (str, Path)):
+            try:
+                data = Path(blueprint).read_bytes()
+            except OSError:
+                return rv.inspect(draft, mandate, profile, blueprint,
+                                  subdivision, assume)
+        inputs = (draft, mandate, profile, blueprint, data, subdivision, assume,
+                  rv.decl, rv.rdecl, rv.writing, rv.lex.pronunciations,
+                  rv.lex.strip_parens, rv._pronunciation_origin)
+        if previous is not None and previous[0] == inputs:
+            return previous[1]
+        snapshot = copy.deepcopy(inputs)
+        result = rv.inspect(draft, mandate, profile, blueprint, subdivision, assume)
+        selected = snapshot, result
+        return result
+
+    return inspect_for_report
+
+
+@_request_scoped_memos
 @_request_scoped_reader_scheme
 def main():
     # One worker process serves many requests: a record emitted before this
@@ -13875,6 +13959,10 @@ def main():
         # No flag leaves the default: the planner draws the narrative.
         narrative_raw = _flag_value(rest, "--narrative")
         sweep_raw = _flag_value(rest, "--sweep")
+        check_path = None
+        if sweep_raw is not None and os.environ.get("LYRIC_CONTROL_TOKEN"):
+            check_path = _flag_value(rest, "--catalog-check")
+            rest = _strip_flag(rest, "--catalog-check")
         candidates_path = _flag_value(rest, "--catalog-candidates")
         rest = _strip_flag(rest, "--catalog-candidates")
         if candidates_path is not None and (
@@ -13959,8 +14047,46 @@ def main():
                            "names no seed (HI is exclusive)"),
                         machine={"sweep": {"version": 1, "outcome": "arguments refused"}})
             try:
-                wants = [PLN.parse_sweep_want(w)
-                         for w in str(want_raw or "").split(";") if w.strip()]
+                wants, refused_wants = [], []
+                for index, w in enumerate(str(want_raw or "").split(";")):
+                    if not w.strip():
+                        continue
+                    try:
+                        wants.append(PLN.parse_sweep_want(w))
+                    except PLN.PlanRefused as exc:
+                        refused_wants.append(dict(index=index, reason=str(exc)))
+                if refused_wants:
+                    _refuse(refused_wants[0]["reason"],
+                            machine={"sweep": {"version": 1, "outcome": "arguments refused",
+                                               "refused_wants": refused_wants}})
+                inline_check = None
+                if check_path is not None and not relation:
+                    try:
+                        with open(check_path, encoding="utf-8") as source:
+                            sweep_input = json.load(source)
+                        if sweep_input["version"] == 1:
+                            settings = sweep_input["settings"]
+                            result = dict(version=sweep_input["version"], digest=sweep_input["digest"],
+                                          size=len(settings), excluded={})
+                            try:
+                                result["excluded"] = PLN.catalog_exclusions(
+                                    [item.get("contract") for item in settings],
+                                    wants=wants, form=form, lines=parsed_nlines,
+                                    functions=plan_kw["functions"], group_types=plan_kw["group_types"],
+                                    narrative=narrative, melody=plan_kw["melody"])
+                            except (PLN.SeedRefused, PLN.CountSearchPastBound, PLN.NoBuiltPattern):
+                                result["limited"] = True
+                            except PLN.PlanRefused as exc:
+                                result["request"] = str(exc)
+                            inline_check = result
+                    except (OSError, ValueError, TypeError, LookupError, AttributeError,
+                            ArithmeticError, RuntimeError, AssertionError):
+                        inline_check = None
+                    # Without a native form this invocation only checks. The
+                    # connector supplies the settings for the actual sweep.
+                    if form is None:
+                        _lyric_result(sweep_check=inline_check)
+                        return
                 if candidates_path is None:
                     res = PLN.sweep(range(lo, hi), wants=wants, **plan_kw)
                 else:
@@ -14110,19 +14236,20 @@ def main():
             if res["refusals"]:
                 print(f"    THE PLANNER'S REASONS ({res['refused']} seed(s) "
                       f"refused; first line of each):")
-                for g in res["refusals"][:12]:
-                    ss, more = g["seeds"][:12], len(g["seeds"]) - 12
-                    print(f"      {g['scope']} — seed(s) "
-                          + ", ".join(str(x) for x in ss)
-                          + (f" and {more} more" if more > 0 else "")
-                          + f": {g['reason']}")
+                for i, g in enumerate(res["refusals"]):
+                    if i < 12:
+                        ss, more = g["seeds"][:12], len(g["seeds"]) - 12
+                        print(f"      {g['scope']} — seed(s) "
+                              + ", ".join(str(x) for x in ss)
+                              + (f" and {more} more" if more > 0 else "")
+                              + f": {g['reason']}")
                     # `text`: the refusal's lines after the first, kept
                     # for a reader who asks (a session's detail read); only
                     # where there are any.
                     reasons.append({"scope": g["scope"], "reason": g["reason"],
                                     **({"text": g["text"]} if g.get("text")
                                        and g["text"] != g["reason"] else {}),
-                                    "seeds": ss, "more_seeds": max(0, more)})
+                                    "seeds": g["seeds"], "more_seeds": 0})
                 if len(res["refusals"]) > 12:
                     print(f"      … and {len(res['refusals']) - 12} more "
                           f"reason(s)")
@@ -14134,6 +14261,8 @@ def main():
                       "planner_refused": res["refused"],
                       "accepted_count": len(res["accepted"]),
                       "held_by": held_by, "planner_refusals": reasons}
+            if inline_check is not None:
+                record["sweep_check"] = inline_check
             if not res["accepted"] and not res["planned"]:
                 # "TRY OTHER SEEDS" IS SAID ONLY FOR A REASON ABOUT A SEED
                 # (writer plan, stage 2). This line used to end "or try other
@@ -14415,6 +14544,7 @@ def main():
         else:
             print(json.dumps(payload, indent=1, sort_keys=True))
         _lyric_result(**_lexicon_kw(), status="planned", exit=0,
+                      multiword_relations=PLN.multiword_relations(the_plan),
                       plan_lines=the_plan["total_lines"],
                       plan_version=the_plan["plan_version"])
         print()
@@ -16230,9 +16360,11 @@ def main():
               THE EVIDENCE  everything not rolled up, in full, flagged lines
                             first — the paragraphs that used to be first.
             """
-            briefs, found = rv._brief_with_inspection(
-                lines, scheme, blueprint=blueprint, subdivision=subdivision,
-                assume=assume, profile=rv_profile, include_offers=(cmd == "brief"))
+            inspect_for_report = _report_inspector(rv)
+            briefs = rv.brief(lines, scheme, blueprint=blueprint,
+                              subdivision=subdivision, assume=assume,
+                              profile=rv_profile, include_offers=(cmd == "brief"),
+                              _inspect=inspect_for_report)
             if cmd != "brief":
                 print("  ASSESSMENT: all declared findings and coverage are measured; "
                       "repair candidate menus are generated when a writer question is requested.")
@@ -16274,6 +16406,10 @@ def main():
             # reason by `LoopResult.disclosure()`. Same move here, on the
             # same grounds: the per-line half stays per-line, and the
             # thing that names no line is printed as what it is.
+            #
+            found = inspect_for_report(lines, scheme, profile=rv_profile,
+                                       blueprint=blueprint, subdivision=subdivision,
+                                       assume=assume)
             whole = dedupe_findings(found["whole"])
             from dataclasses import asdict as _finding_dict
             _machine_findings = [_finding_dict(f)

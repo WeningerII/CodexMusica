@@ -5587,6 +5587,11 @@ await check('validation: actionable errors', () => {
       'mcp/test_reader_integration.mjs':
         'local catalog Library reader interruption/resume regressions',
       'mcp/test_lookup_queue.mjs': 'offline lookup-does-not-queue-behind-a-grade regression',
+      'mcp/test_song_deletion.mjs':
+        'offline regressions: a song is deleted at exit 0 and after an hour idle',
+      'mcp/test_song_no_leak.mjs':
+        "offline many-seed check that no song reaches another song's output",
+      'mcp/song_leak_probe.mjs': "the no-leak check's child process, run only by that test",
       'mcp/test_lyric_state.mjs': 'offline lyric state and SDK regressions',
       'mcp/test_turn_lifecycle.mjs': 'offline chat lifetime and signed continuation regressions',
       'mcp/test_battery_lifecycle.mjs': 'offline real battery transport regressions',
@@ -5626,6 +5631,9 @@ await check('validation: actionable errors', () => {
         'session adapter regressions that drive the real lyric harness, executed by CI',
       'mcp/test_chatgpt_revise.mjs':
         'session adapter revise-loop regressions on the real lyric harness, executed by CI',
+      'mcp/test_chatgpt_recheck.mjs':
+        'offline edit-session recheck regression on the real lyric harness',
+      'mcp/chatgpt_revise_fixture.mjs': 'shared offline session and corpus helpers for edit tests',
       'mcp/test_chatgpt_parked.mjs':
         'session adapter parked-song continuation on the real lyric harness, executed by CI',
       'mcp/test_release_gates.mjs': 'offline verified CI and battery acceptance regressions',
@@ -9619,6 +9627,8 @@ if (!runs('offline') || PART === null) {
           cleanCheck.findings.filter((f) => f.severity === 'flag'),
           []
         );
+        assert.match(cleanCheck.meaning, /Check complete/);
+        assert.deepEqual(cleanCheck.outcome, { kind: 'finished' });
         assert.equal(cleanCheck.next, undefined, 'a clean check names no next step');
         assert.equal(cleanCheck.next_call, undefined);
         // The one large field is asked for. Left out, the result says how to
@@ -10224,6 +10234,9 @@ if (!runs('offline') || PART === null) {
           groups: '1,2',
           relation: V_RELATION,
         });
+        assert.equal(ok.outcome.call.tool, 'lyric_revise');
+        assert.equal(bad.outcome.call.tool, 'lyric_verify');
+        assert.match(bad.meaning, /Keep the before lines/);
         assert.equal(bad.accepted, false, 'a no-op revision is REJECTED');
         assert.equal(bad.exit_code, ok.exit_code, 'and BOTH exit with the same code');
         assert.equal(bad.exit_code, 0, '...which is 0 — the verdict is an answer, not an error');

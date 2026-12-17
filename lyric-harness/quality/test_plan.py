@@ -6712,6 +6712,56 @@ def test_a_refusal_names_what_was_sent():
           (d_refused, d_planned, d_longest, d_wrong[:3], d_cut[:2]))
 
 
+def _draw_satisfied_want(seed, plain):
+    from quality import corpus_lines
+    rng = random.Random(f"{corpus_lines.seed()}:{seed}")
+    name = rng.choice(sorted(PLN.SWEEP_MEASURES))
+    measure = PLN.SWEEP_MEASURES[name][1]
+    def observed(plan):
+        value = measure(plan)
+        if name not in PLN.SWEEP_REAL:
+            assert int(value) == value
+            value = int(value)
+        return f"{name}={value}"
+
+    # Bootstrap the recurrence policy, then read the value on the sweep's plan.
+    predicate = PLN.parse_sweep_want(observed(plain))
+    judged = make_plan(seed=seed, _recurrence_wants=[predicate])
+    want = observed(judged)
+    assert PLN.parse_sweep_want(want) == predicate and PLN.sweep_holds(judged, predicate)
+    return want, judged
+
+
+def test_satisfied_wants_keep_the_drawn_shape():
+    from quality import catalog_draw, corpus_lines
+    seeds = list(range(len(catalog_draw.forms())))
+    random.Random(corpus_lines.seed()).shuffle(seeds)
+    measures = Counter()
+    skipped = recurrence = changed = 0
+    for seed in seeds:
+        try:
+            plain = make_plan(seed=seed)
+        except PlanRefused:
+            continue
+        want, judged = _draw_satisfied_want(seed, plain)
+        predicate = PLN.parse_sweep_want(want)
+        measures[predicate[0]] += 1
+        recurrence += PLN._recurrence_policy([predicate], generated=False).stated
+        planned = make_plan(seed=seed, wants=[want])
+        drawn = judged["choices"]["drawn_shape"]
+        skipped += bool(drawn["refused"])
+        changed += drawn["refused"] != plain["choices"]["drawn_shape"]["refused"]
+        if (planned["choices"]["drawn_shape"] != drawn
+                or planned["sections"] != judged["sections"]
+                or planned["request"]["wants"] != [want]):
+            check("satisfied wants preserve the seed's shape and sections", False, (seed, want))
+            return
+    check("satisfied wants replay drawn shapes including a refused prefix",
+          bool(measures and skipped and recurrence),
+          dict(replayed=sum(measures.values()), measures=len(measures),
+               recurrence=recurrence, skipped=skipped, changed_reasons=changed))
+
+
 def test_satisfied_wants_remain_in_the_request():
     """Keeping the swept shape must keep its declared planning predicates."""
     base = make_plan(seed=31, lines=12)
@@ -13683,6 +13733,7 @@ _SECTIONS = (
     test_a_refusal_names_what_was_sent,
     test_the_stop_rules,
     test_the_said_once_classes,
+    test_satisfied_wants_keep_the_drawn_shape,
 )
 
 if __name__ == "__main__":

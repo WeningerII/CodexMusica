@@ -380,6 +380,7 @@ test('a finished screen publishes one line per pair and the report’s own count
   assert.equal(short.report, undefined, 'the table stays with the operation');
   assert.equal(short.exit_code, 0);
   assert.equal(short.measurement_status, 'screened');
+  assert.equal(short.screen_limit, undefined);
   assert.deepEqual(short.pairs, [
     `${W[0]} ~ ${W[1]} 1.000 — BANNED: HOMEOTELEUTON — ASSONANCE, RHYME — schemas: perfect rhyme — 15 schema(s) undecided`,
     `${W[0]} ~ ${W[2]} 0.818 — no coarse relation — grade: the default relation remains unresolved in 3 schema(s) — 15 schema(s) undecided`,
@@ -593,6 +594,146 @@ test('a sweep publishes each planner reason as its first line; detail returns th
   const refused = [{ type: 'text', text: JSON.stringify({ exit_code: 2, refusal: '<refusal>' }) }];
   assert.deepEqual(sessionView('lyric_sweep', refused), refused);
   assert.deepEqual(verdictShape('lyric_sweep', refused), { ready: false, lines: null });
+});
+
+test('a catalog sweep keeps grouped conflicts in seed order with every address', async (t) => {
+  const { automaticFormCandidates } = await import('./lyric_form.js');
+  const seed_from = DRAWN.song.seed;
+  const candidates = await automaticFormCandidates({ seed_from });
+  const settings = candidates.filter((c) => c.lineRequirements?.length);
+  const { LYRIC_TOOL_SCHEMAS } = await import('./lyric_tools.js');
+  const swept = LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue;
+  const probe = `
+import json, sys
+from quality.plan import sweep
+start, count, settings = json.load(sys.stdin)
+samples = []
+for seed, setting in enumerate(settings, start):
+    rows = sweep(range(seed, seed + count), song_form=setting)["refusals"]
+    if any("; L" in row["reason"] for row in rows):
+        samples.append([seed, setting, rows])
+print(json.dumps(samples))
+`;
+  const samples = JSON.parse(
+    execFileSync('python3', ['-c', probe], {
+      cwd: new URL('../lyric-harness/', import.meta.url),
+      input: JSON.stringify([seed_from, swept, settings]),
+      encoding: 'utf8',
+    })
+  );
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+  const { WorkflowSessions, verdictOf } = await import('./workflow_sessions.js');
+  const { JobStore } = await import('./job_store.js');
+  const { buildWorkflowServer } = await import('./workflow_tools.js');
+  const { catalogSelection } = await import('./lyric_workflow.js');
+  const { stated } = await import('./statement_fixture.mjs');
+  const directory = await mkdtemp(join(tmpdir(), 'sweep-detail-'));
+  const sessions = new WorkflowSessions({ store: new JobStore(directory) });
+  const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+  const client = new Client({ name: 'sweep-detail', version: '1' });
+  t.after(async () => {
+    await client.close();
+    await server.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  await client.connect(b);
+  const call = async (name, args) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert(!result.isError, JSON.stringify(result.content));
+    return result.structuredContent;
+  };
+  // One sample for each variant: the first in the seeded order.
+  const seen = new Set();
+  const sampled = samples.filter(([, { id, variant }]) => {
+    const key = JSON.stringify([id, variant]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  assert(sampled.length > 1);
+  const receipts = [];
+  let compressed = false;
+  for (const [seed_from, song_form, oracle] of sampled) {
+    const { session_id } = await call('begin_lyrics', {});
+    const { operation_id } = await call('lyric_sweep', {
+      session_id,
+      ...stated({ seed_from, count: swept, ...catalogSelection({ song_form }) }),
+    });
+    await sessions.wait(operation_id);
+    const read = async (detail) => {
+      const receipt = await call('get_operation', { operation_id, detail });
+      assert.equal(receipt.operation_id, operation_id);
+      assert.equal(receipt.status, 'completed');
+      const verdict = verdictOf(receipt.tool_result);
+      if (!detail) assert.match(verdict.detail, /detail "refusals"/);
+      if (detail === 'full') receipts.push(verdict);
+      return verdict.planner_refusals;
+    };
+    const groups = await read();
+    const rows = await read('full');
+    assert.deepEqual(await read('refusals'), rows);
+    assert.deepEqual(
+      rows.map(({ scope, seeds, reason, text }) => ({
+        scope,
+        seeds,
+        reason,
+        text: text ?? reason,
+      })),
+      oracle
+    );
+    const expected = [];
+    for (const { scope, seeds, reason } of rows) {
+      const parts = [...reason.matchAll(/(L\d+) (CATALOG_\w+: .*?)(?=; L\d+ CATALOG_|$)/g)];
+      if (!parts.length) parts.push([reason, null, reason]);
+      for (const [, address, detail] of parts)
+        for (const seed of seeds) expected.push(JSON.stringify([scope, seed, address, detail]));
+    }
+    assert(expected.length);
+    const sorted = (seeds) => [...seeds].sort((a, b) => a - b);
+    const starts = groups.map((g) => g.seeds[0]);
+    assert.deepEqual(starts, sorted(starts));
+    const actual = [];
+    const keys = new Set();
+    for (const { scope, seeds, reason, lines_by_seed } of groups) {
+      assert.deepEqual(seeds, sorted(seeds));
+      const key = JSON.stringify([scope, reason]);
+      assert(!keys.has(key));
+      keys.add(key);
+      for (const seed of seeds)
+        for (const address of lines_by_seed?.[seed] ?? [null])
+          actual.push(JSON.stringify([scope, seed, address, reason]));
+    }
+    assert.deepEqual(actual.sort(), expected.sort());
+    assert(groups.some((g) => g.lines_by_seed));
+    compressed ||= actual.length > keys.size;
+    t.diagnostic(
+      JSON.stringify({ distinct: keys.size, occurrences: actual.length, rows: rows.length })
+    );
+  }
+  assert(compressed);
+  // Feed the real minimum windows to the formatter in reverse order so
+  // sorting across seeds cannot pass just because the input was sorted.
+  const planner_refusals = receipts.flatMap((r) => r.planner_refusals).reverse();
+  const combined = { ...receipts[0], planner_refusals };
+  const content = [{ type: 'text', text: JSON.stringify(combined) }];
+  const grouped = JSON.parse(sessionView('lyric_sweep', content)[0].text).planner_refusals;
+  const starts = grouped.map((row) => row.seeds[0]);
+  assert(new Set(starts).size > 1);
+  assert.deepEqual(
+    starts,
+    [...starts].sort((a, b) => a - b)
+  );
+  for (const { seeds } of grouped)
+    assert.deepEqual(
+      seeds,
+      [...seeds].sort((a, b) => a - b)
+    );
 });
 
 test('a stopped revise names the session continuation, not run_id or state', () => {

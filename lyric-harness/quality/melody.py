@@ -13,10 +13,14 @@ import math
 NOTE_DENOMINATORS = (1, 2, 4, 8, 16, 32, 64)
 
 
+class MelodyValidationError(ValueError):
+    """A phrase failed validation, distinct from a section layout conflict."""
+
+
 def validate_melody(value):
     """Return an owned, canonical declaration or raise ValueError by coordinate."""
     def refuse(message):
-        raise ValueError('melody: ' + message)
+        raise MelodyValidationError('melody: ' + message)
 
     if not isinstance(value, dict) or set(value) != {'meter', 'bars', 'subdivision', 'notes'}:
         refuse('expected exactly meter, bars, subdivision, notes')

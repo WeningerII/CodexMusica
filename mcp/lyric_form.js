@@ -1,4 +1,6 @@
 // Connect the declared catalog pattern to the sung-line coordinates of the reader.
+import readyCounts from './catalog_ready.js';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { checkReaderForm, describeForm, pindaricTriads, realizeForm } from '../src/song-forms.mjs';
 import {
@@ -37,6 +39,10 @@ function seededInts(seed) {
   };
 }
 
+export function sweepCount(seed, { minValue, maxValue }) {
+  return minValue + seededInts(`count:${seed}`)(maxValue - minValue + 1);
+}
+
 function shuffled(values, next) {
   const result = [...values];
   for (let i = result.length - 1; i > 0; i--) {
@@ -46,7 +52,8 @@ function shuffled(values, next) {
   return result;
 }
 
-// THE AUTOMATIC DRAW'S SETTINGS (#902).
+// The spread below still drives multi-path settings and the shared shuffle.
+// A single template path uses the full generated domain on its own stream.
 // Each count path of a variant takes its own value. A variant offers:
 //   - the lockstep vectors: every path at min, at min+1, at min+2;
 //   - each path stepped alone from the anchor, the others held there: at
@@ -90,6 +97,18 @@ function withinExtent({ lines, sections }) {
   return lines <= CREATION_LIMITS.maxLines && sections <= CREATION_LIMITS.maxSections;
 }
 
+// The existing form, variant and window streams must not consume count draws.
+function repeatInts(seed, id, variant) {
+  const next = seededInts(JSON.stringify(['repeat', seed, id, variant]));
+  const size = 2 ** 32;
+  return (bound) => {
+    let word;
+    do word = next(size) >>> 0;
+    while (word >= size - (size % bound));
+    return word % bound;
+  };
+}
+
 function knownLines(contract) {
   return contract.sections.reduce((sum, section) => sum + (section.lines ?? 0), 0);
 }
@@ -107,10 +126,11 @@ function withinLimits(contract) {
   );
 }
 
-function variantSettings(forms, id, root, { index, counts: paths }) {
+function variantSettings(forms, id, root, { index, counts: paths }, named) {
   const projected = new Map();
   const kept = new Map();
   function project(selected) {
+    if (named) selected = { ...selected, ...named.counts };
     const key = JSON.stringify(selected);
     if (!projected.has(key)) {
       let contract = null;
@@ -118,15 +138,18 @@ function variantSettings(forms, id, root, { index, counts: paths }) {
         try {
           const realization = realizeForm(forms, id, { variant: index, counts: selected });
           const result = projectSongFormCreation(realization, selected);
+          if (named && result.status !== 'ready')
+            for (const reason of result.reasons) named.reasons.add(reason.code);
           if (
             result.status === 'ready' &&
             result.contract &&
-            !result.contract.sections.some((section) => section.textualFunction) &&
+            (named || !result.contract.sections.some((section) => section.textualFunction)) &&
             withinLimits(result.contract)
           )
             contract = result.contract;
         } catch (error) {
           if (!(error instanceof RangeError)) throw error;
+          named?.reasons.add(error.message);
         }
       }
       projected.set(key, contract);
@@ -180,7 +203,19 @@ function variantSettings(forms, id, root, { index, counts: paths }) {
     }
     keep(at(path, top));
   }
+  let scalar;
+  if (paths.length === 1) {
+    const [{ path, min, max }] = paths;
+    const values = readyCounts[forms.findIndex((form) => form.id === id)][index];
+    // A supplied occurrence can change eligibility. Project the actual pins.
+    const domain =
+      named && Object.keys(named.counts).length && max != null
+        ? Array.from({ length: max - min + 1 }, (_, offset) => min + offset)
+        : values;
+    scalar = domain.map((value) => project({ [path]: value })).filter(Boolean);
+  }
   return {
+    scalar,
     id,
     variant: index,
     root,
@@ -311,26 +346,68 @@ async function automaticTable() {
   return automaticForms;
 }
 
-export async function automaticFormCandidates({ lines, seed_from }) {
+export async function automaticFormCandidates({ lines, seed_from }, previous) {
   const table = await automaticTable();
   // The order is drawn from the sweep's first seed, so the same request
   // over the same window tries the same settings in the same order.
-  const next = seededInts(seed_from ?? 0);
+  const start = seed_from ?? 0;
+  const next = seededInts(start);
   // Each form gets one place in the draw, however many variants or settings
   // it has.
   return shuffled(table, next).flatMap((variants) =>
-    shuffled(variants, next).flatMap((variant) => {
-      const fitted = lines == null || !variant.paths.length ? null : fitLength(variant, lines);
-      return shuffled(
-        [...variant.settings, ...(fitted?.contract ? [fitted.contract] : [])].filter((contract) => {
-          if (lines == null) return true;
-          const known = knownLines(contract);
-          return openLength(contract) ? known <= lines : known === lines;
-        }),
-        next
-      );
-    })
+    shuffledSettings(variants, lines, next, start, previous)
   );
+}
+
+function shuffledSettings(variants, lines, next, seed, previous) {
+  return shuffled(variants, next).flatMap((variant) => {
+    const fitted = lines == null || !variant.paths.length ? null : fitLength(variant, lines);
+    const fits = (contract) => {
+      if (lines == null) return true;
+      const known = knownLines(contract);
+      return openLength(contract) ? known <= lines : known === lines;
+    };
+    // Preserve every subsequent variant and multi-path shuffle in the shared stream.
+    const prior = shuffled(
+      [...variant.settings, ...(fitted?.contract ? [fitted.contract] : [])].filter(fits),
+      next
+    );
+    if (!variant.scalar) return prior;
+    previous?.push([variant.id, variant.variant, prior.map((contract) => contract.counts)]);
+    return shuffled(variant.scalar.filter(fits), repeatInts(seed, variant.id, variant.variant));
+  });
+}
+
+// Only incomplete named sweeps come here. Pin supplied paths before searching,
+// including counts outside the automatic sample. Realization validates occurrence
+// overrides and every candidate still has to pass the native sweep.
+export async function namedFormCandidates(args, counts) {
+  const forms = await formCatalog();
+  const id = args.catalog_form;
+  const { patterns, variants } = describeForm(forms, id);
+  const named = { counts, reasons: new Set() };
+  const choices = variants
+    .filter(({ index }) => args.catalog_variant === undefined || index === args.catalog_variant)
+    .map(({ index, counts: paths }) => {
+      const pinned = paths.map((bound) => {
+        const value = counts[bound.path];
+        return value === undefined ? bound : { ...bound, min: value, max: value };
+      });
+      return variantSettings(forms, id, patterns[index], { index, counts: pinned }, named);
+    });
+  const candidates = shuffledSettings(
+    choices,
+    args.lines,
+    seededInts(args.seed_from),
+    args.seed_from
+  );
+  if (!candidates.length) {
+    const why = choices.some((v) => (v.scalar ?? v.settings).length)
+      ? `no matching setting was found for lines=${args.lines}`
+      : [...named.reasons].join(', ') || 'no setting within creation limits';
+    throw new RangeError(`catalog_form ${id}: ${why}`);
+  }
+  return candidates;
 }
 
 // For tests: each variant with count paths, in catalog order, with its
@@ -341,6 +418,15 @@ export const _formInternals = {
       .flat()
       .filter((variant) => variant.paths.length)
       .map((variant) => {
+        if (variant.scalar) {
+          const fixed = variant.scalar.filter((c) => !openLength(c));
+          const outcome = !fixed.length
+            ? 'open'
+            : fixed.some((c) => knownLines(c) === lines)
+              ? 'kept'
+              : 'infeasible';
+          return { id: variant.id, variant: variant.variant, outcome, projected: 0, counted: 0 };
+        }
         const { contract: _found, ...outcome } = fitLength(variant, lines);
         return { id: variant.id, variant: variant.variant, ...outcome };
       }),
@@ -365,13 +451,126 @@ export async function prepareFormReview(args) {
       throw new RangeError('catalog_variant and catalog_counts require catalog_form');
     return null;
   }
+  const options = { variant: args.catalog_variant, counts: suppliedCounts(args) };
+  return { options, plan: realizeForm(await formCatalog(), args.catalog_form, options) };
+}
+
+const duplicateCount = (path) => 'Duplicate count at ' + path;
+function suppliedCounts(args) {
   const counts = Object.create(null);
   for (const entry of args.catalog_counts ?? []) {
-    if (Object.hasOwn(counts, entry.path)) throw new RangeError('Duplicate count at ' + entry.path);
+    if (Object.hasOwn(counts, entry.path)) throw new RangeError(duplicateCount(entry.path));
     counts[entry.path] = entry.count;
   }
-  const options = { variant: args.catalog_variant, counts };
-  return { options, plan: realizeForm(await formCatalog(), args.catalog_form, options) };
+  return counts;
+}
+
+export async function catalogCorrection(args, reason) {
+  const { catalog_form: id, catalog_variant: selected, catalog_counts: entries = [] } = args;
+  const refused = [];
+  const indices = new Map();
+  for (const [index, { path }] of entries.entries()) {
+    if (!indices.has(path)) indices.set(path, []);
+    indices.get(path).push(index);
+  }
+  for (const [key, positions] of indices)
+    if (positions.length > 1)
+      for (const index of positions)
+        refused.push({ path: `catalog_counts[${index}].path`, reason: duplicateCount(key) });
+  if (id === undefined) {
+    for (const path of ['catalog_form', 'catalog_variant', 'catalog_counts'])
+      if (path === 'catalog_form' || args[path] !== undefined) refused.push({ path, reason });
+    return { refused };
+  }
+  const forms = await formCatalog();
+  let variants;
+  try {
+    ({ variants } = describeForm(forms, id));
+  } catch (error) {
+    if (forms.some((f) => f.id === id)) throw error;
+    return {
+      refused: [...refused, { path: 'catalog_form', reason: error.message }],
+      alternatives: { catalog_form: forms.map((f) => f.id) },
+    };
+  }
+  if (!variants.length) return refused.length ? { refused } : undefined;
+  const choices = variants.filter((v) => selected === undefined || v.index === selected);
+  if (!choices.length) {
+    try {
+      realizeForm(forms, id, { variant: selected });
+    } catch (error) {
+      return {
+        refused: [...refused, { path: 'catalog_variant', reason: error.message }],
+        alternatives: { catalog_variant: variants.map((v) => v.index) },
+      };
+    }
+    return;
+  }
+  const catalog_counts = choices.map(({ index: variant, counts }) => ({ variant, counts }));
+  // Only refusals of the original counts on every applicable variant count.
+  // A sampled completion can fail even when a sibling setting is live.
+  if (!refused.length) {
+    if (!entries.length) return;
+    const counts = suppliedCounts(args);
+    for (const { variant } of catalog_counts) {
+      try {
+        realizeForm(forms, id, { variant, counts });
+        return;
+      } catch (error) {
+        if (!error.cause?.refused?.length) return;
+        for (const { key, field, reason } of error.cause.refused) {
+          const [index] = indices.get(key);
+          refused.push({ path: `catalog_counts[${index}].${field}`, reason, variant });
+        }
+      }
+    }
+  }
+  return { refused, alternatives: { catalog_counts } };
+}
+
+export async function catalogDigest() {
+  return createHash('sha256')
+    .update(JSON.stringify(await formCatalog()))
+    .digest('hex');
+}
+
+// Source positions survive selection, projection and refusal. A missing count
+// is a live draw, even when the bounded sweep has no matching sample.
+export async function catalogPopulation(args) {
+  const forms = await formCatalog();
+  const settings = [];
+  const counts = suppliedCounts(args);
+  const named = args.catalog_form !== undefined;
+  if (args.form === undefined) {
+    for (const [row, { id }] of forms.entries()) {
+      if (named && id !== args.catalog_form) continue;
+      const { variants } = describeForm(forms, id);
+      if (!variants.length && args.catalog_variant === undefined)
+        settings.push({ row, variant: null, status: 'deferred' });
+      for (const { index: variant } of variants) {
+        if (args.catalog_variant !== undefined && variant !== args.catalog_variant) continue;
+        const at = { row, variant };
+        let plan;
+        try {
+          plan = realizeForm(forms, id, { variant, counts });
+        } catch (error) {
+          if (error instanceof RangeError)
+            settings.push({ ...at, status: 'limited', reason: error.message });
+          else if (error instanceof TypeError && args.catalog_counts?.length)
+            settings.push({ ...at, status: 'invalid', reason: error.message });
+          else throw error;
+          continue;
+        }
+        const { status, needs, reasons, contract } = projectSongFormCreation(plan, counts);
+        if (status === 'needs-input') settings.push({ ...at, status: 'unresolved', needs });
+        else if (!contract) settings.push({ ...at, status, reasons });
+        else if (!named && contract.sections.some((s) => s.textualFunction))
+          settings.push({ ...at, status: 'ineligible' });
+        else settings.push({ ...at, status: 'fixed', contract });
+      }
+    }
+  }
+  return { digest: await catalogDigest(), settings };
 }
 
 // The source reader retains the complete printed header. The page places its
