@@ -690,7 +690,7 @@
           "group": "remaining"
         },
         {
-          "name": "a window that kept no seed says each count, and offers only what was not done",
+          "name": "a window that kept no seed reports the measured counts and bound without advice",
           "group": "remaining"
         },
         {
@@ -702,7 +702,7 @@
           "group": "remaining"
         },
         {
-          "name": "a window that kept no seed advises a length to a call that only bounds it; the gate counts any bound",
+          "name": "a window that kept no seed preserves a drawn or bounded length and the gate counts any bound",
           "group": "remaining"
         },
         {

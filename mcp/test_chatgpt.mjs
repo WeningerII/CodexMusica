@@ -2259,6 +2259,230 @@ test('automatic sweep journals one start before dispatch and resumes the origina
   }
 });
 
+test('a later accounting failure revokes the pre-execution retry', async (t) => {
+  const { childExecutionContext, withExecutionContext } = await import('./execution_context.js');
+  const { verdictOf } = await import('./workflow_sessions.js');
+  const { LYRIC_PHASES } = await import('./contract_version.js');
+  const { creationRefusal, workflowFor } = await import('./lyric_workflow.js');
+  const { store } = storeFor(t);
+  let failClose = true;
+  const sessions = new WorkflowSessions({
+    store,
+    createBudget: () => {
+      const budget = createOperationBudget();
+      if (!failClose) return budget;
+      return {
+        ...budget,
+        close() {
+          budget.close();
+          throw new Error(t.name);
+        },
+      };
+    },
+    execute: async (...input) => {
+      const result = await withExecutionContext(
+        childExecutionContext({ deadlineAt: performance.now() }),
+        () => executeNative(...input)
+      );
+      const v = verdictOf(result.result);
+      assert.equal(v.retained.stage, 'not_started');
+      assert.equal(v.outcome.kind, 'next_call');
+      return result;
+    },
+  });
+  const send = async (client, session_id, name, args) => {
+    const { operation_id } = data(await call(client, name, { session_id, ...args }));
+    await sessions.wait(operation_id);
+    const receipt = data(await call(client, 'get_operation', { operation_id }));
+    assert.equal(receipt.status, 'completed');
+    assert.ok(!receipt.tool_error);
+    return receipt;
+  };
+  const seed = checkWindow.seed_from;
+  const request = { seed, lines: PASTED.length };
+  const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  const plan_sha256 = digest(request);
+  const words = DRAWN.lines.lines.map((row) => row.last_word).slice(-PASTED.length);
+  const groups = PASTED.map((_, i) => i + 1).join(',');
+  const argsFor = (shape, phase) => {
+    if (shape.seed_from) return { ...checkWindow };
+    if (shape.words) return { words };
+    if (shape.before) return { before: PASTED, after: LINES.slice(0, PASTED.length), groups };
+    if (shape.draft)
+      return { draft: PASTED, ...(shape.groups && phase === 'edit' ? { groups } : { seed }) };
+    if (shape.seed) return { seed };
+    if (shape.lines) return { lines: PASTED, ...(shape.groups ? { groups } : {}) };
+    assert.fail('Missing session input');
+  };
+  const lyrics = await connect(t, 'lyrics', sessions);
+  for (const [surface, client] of Object.entries({
+    lyrics,
+    compatibility: await connectShared(t, sessions),
+  })) {
+    const tools = (await client.listTools()).tools.filter(({ name }) => name.startsWith('lyric_'));
+    assert.deepEqual(
+      new Set(tools.map((tool) => tool.name)),
+      new Set(Object.keys(LYRIC_TOOL_SCHEMAS))
+    );
+    for (const { name, inputSchema } of tools) {
+      if (!inputSchema.properties.session_id) {
+        const [word_a, word_b] = words;
+        const lookup = await call(client, name, { word_a, word_b });
+        assert.equal(verdictOf(lookup)?.exit_code, 0);
+        assert.ok(!lookup.structuredContent?.operation_id);
+        continue;
+      }
+      let admitted = false;
+      for (const phase of LYRIC_PHASES) {
+        const task = { domain: 'lyrics', phase };
+        // Supply the gate's prerequisites without running a song or a provider.
+        const w = workflowFor(task);
+        if (w) {
+          w.sweeps.push({ args: { ...checkWindow }, accepted: [seed] });
+          w.plan = { request, sha256: plan_sha256, lines: request.lines };
+          w.screen = { plan_sha256 };
+          w.grade = { plan_sha256, draft: PASTED, draft_sha256: digest(PASTED) };
+        }
+        const args = argsFor(inputSchema.properties, phase);
+        const refusal = creationRefusal(task, name, structuredClone(args));
+        if (refusal) {
+          assert.match(refusal, /^CREATION_PLAN: .*phase '(create|edit)'/);
+          continue;
+        }
+        admitted = true;
+        await t.test([surface, phase, name].join(' '), async () => {
+          const id = seededRecord(store, 'lyrics', (session) => {
+            session.task.phase = phase;
+            session.native.task = task;
+          });
+          const receipt = await send(client, id, name, args);
+          assert.equal(receipt.uncertain_proposal, true);
+          const v = verdictOf(receipt.tool_result);
+          assert.equal(v.exit_code, -1);
+          assert.notEqual(v.retained.stage, 'not_started');
+          assert.equal(v.proposer_usage_unknown, true);
+          const saved = store.get(receipt.operation_id);
+          assert.equal(saved.proposer_usage.accounting_unknown, true);
+          const raw = verdictOf(saved.response.body.result);
+          assert.deepEqual(raw.outcome, {
+            kind: 'unknown',
+            by: 'writer',
+            call:
+              inputSchema.properties.seed_from ||
+              (inputSchema.properties.seed && !inputSchema.properties.draft)
+                ? null
+                : { tool: 'lyric_revise', args: { recover_only: true } },
+          });
+          assert.deepEqual(receipt.outcome, {
+            kind: 'next_call',
+            by: 'writer',
+            call: { tool: 'begin_lyrics', args: { phase } },
+          });
+          assert.deepEqual(v.outcome, receipt.outcome);
+          assert.deepEqual(v, { ...raw, outcome: receipt.outcome });
+          const next = v.outcome.call;
+          const fresh = data(await call(client, next.tool, next.args));
+          assert.notEqual(fresh.session_id, receipt.session_id);
+          assert.equal(sessions.record(fresh.session_id, 'lyrics').session.task.phase, phase);
+        });
+      }
+      assert.ok(admitted, name);
+    }
+  }
+  await t.test('a retained journal still exports', async () => {
+    const journal = { input_draft: PASTED, accepted_lines: PASTED };
+    const id = seededRecord(store, 'lyrics', (session) => {
+      session.task.phase = 'edit';
+      session.native.task.phase = 'edit';
+      session.recovery = encodeState(journal);
+    });
+    const receipt = await send(lyrics, id, 'lyric_recover', { lines: PASTED });
+    const next = verdictOf(receipt.tool_result).outcome.call;
+    assert.deepEqual(next, { tool: 'lyric_revise', args: { recover_only: true } });
+    assert.deepEqual(receipt.outcome.call, next);
+    const exported = data(
+      await call(lyrics, next.tool, { session_id: receipt.session_id, ...next.args })
+    );
+    assert.deepEqual(value(exported).journal, journal);
+  });
+  await t.test('a clean close preserves the original request', async () => {
+    failClose = false;
+    const { session_id } = data(await call(lyrics, 'begin_lyrics', { phase: 'edit' }));
+    const args = { lines: PASTED };
+    const receipt = await send(lyrics, session_id, 'lyric_recover', args);
+    const v = verdictOf(receipt.tool_result);
+    assert.equal(receipt.uncertain_proposal, false);
+    assert.equal(v.exit_code, -1);
+    assert.equal(v.retained.stage, 'not_started');
+    assert.deepEqual(v.outcome, {
+      kind: 'next_call',
+      by: 'writer',
+      call: { tool: 'lyric_recover', args },
+    });
+  });
+  await t.test('exit 1 keeps its published verdict bytes', async () => {
+    const crash = { exit_code: 1, measurement_status: 'no_authenticated_verdict' };
+    const baseline = new WorkflowSessions({
+      store: new JobStore(),
+      execute: async (session) => ({
+        session,
+        result: {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                ...crash,
+                outcome: { kind: 'unknown', by: 'writer', call: null },
+              }),
+            },
+          ],
+        },
+      }),
+    });
+    const { session_id } = baseline.open('lyrics');
+    const { operation_id } = baseline.submit(session_id, 'lyrics', 'lyric_sweep', {});
+    await baseline.wait(operation_id);
+    const read = baseline.status(operation_id, 'lyrics', { deliver: true });
+    const outcome = {
+      kind: 'next_call',
+      by: 'writer',
+      call: { tool: 'begin_lyrics', args: { phase: 'create' } },
+    };
+    assert.deepEqual(read.outcome, outcome);
+    assert.equal(read.tool_result.content[0].text, JSON.stringify({ ...crash, outcome }));
+  });
+});
+
+test('a hosted retry omits private continuation data and yields to an uncertain proposal', async () => {
+  const { withSessionOutcome } = await import('./lyric_workflow.js');
+  const { verdictOf } = await import('./workflow_sessions.js');
+  const { childExecutionContext, withExecutionContext } = await import('./execution_context.js');
+  const session = new WorkflowSessions({ store: new JobStore() }).fresh('lyrics', {
+    phase: 'edit',
+  });
+  const args = { draft_text: PASTED.join('\n'), groups: PASTED.map((_, i) => i + 1).join(',') };
+  const tool = 'lyric_revise';
+  const { result } = await withExecutionContext(
+    childExecutionContext({ deadlineAt: performance.now() }),
+    () => executeNative(session, tool, args)
+  );
+  const secrets = {
+    state: randomBytes(32).toString('hex'),
+    checkpoint: JSON.stringify({ accepted_lines: PASTED }),
+    run_id: randomBytes(32).toString('hex'),
+  };
+  const host = (carried) =>
+    verdictOf(withSessionOutcome(session.task, tool, result, carried, { ...args, ...secrets }));
+  assert.deepEqual(host(null).outcome, { kind: 'next_call', by: 'writer', call: { tool, args } });
+  const held = host({ uncertain_proposal: true });
+  assert.notEqual(held.retained.stage, 'not_started');
+  assert.deepEqual(held.outcome, {
+    kind: 'unknown',
+    by: 'writer',
+    call: { tool, args: { recover_only: true } },
+  });
+});
+
 // A check is private. Only its authenticated argument refusal can answer a sweep.
 const checkWindow = {
   seed_from: DRAWN.lines.seed % (LYRIC_TOOL_SCHEMAS.lyric_sweep.seed_from.maxValue + 1),

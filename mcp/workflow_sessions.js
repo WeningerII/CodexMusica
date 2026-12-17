@@ -45,7 +45,9 @@ import {
   failedScreenNote,
   retainedDraftCall,
   nextCreationCall,
+  neverStarted,
   outcomeOf,
+  sessionOutcome,
   planChanged,
   sameDeclaration,
   sweepRefusal,
@@ -293,6 +295,13 @@ export function receiptOutcome(receipt, session, domain, args = null) {
       ? act('decision', 'lyric_revise', { new_run: true })
       : act('decision', 'lyric_grade');
   }
+  if (
+    receipt.status === 'completed' &&
+    receipt.tool === 'lyric_sweep' &&
+    !receipt.tool_error &&
+    !verdictOf(receipt.tool_result)
+  )
+    return outcomeOf(receipt.tool, null);
   if (receipt.tool_error && session?.task?.domain === 'lyrics') {
     if (session.task.phase === 'edit') {
       const reason = receipt.tool_result?.content?.[0]?.text;
@@ -502,6 +511,7 @@ function resultNotKeptSession(session, out, name) {
     // A grade that found the plan stale keeps saying so: its way on is a
     // new plan, which a result too large to keep does not change.
     cause: measured.cause === 'plan_changed' ? 'plan_changed' : 'not_kept',
+    ...(measured.group_sweep ? { group_sweep: measured.group_sweep } : {}),
   };
   return kept;
 }
@@ -841,7 +851,12 @@ export async function executeNative(session, name, input) {
       };
     }
     const result = await withExecutionContext(
-      childExecutionContext({ hostDraft, drawnSweepCount, sweepCheck }),
+      childExecutionContext({
+        hostDraft,
+        drawnSweepCount,
+        sweepCheck,
+        originalLyricArgs: requestContext().originalLyricArgs ?? input,
+      }),
       () => client.call(name, args)
     );
     // The client drops a stopped run's continuation itself: a stop's archived
@@ -852,6 +867,7 @@ export async function executeNative(session, name, input) {
       if (value.workspace) next.workspace = value.workspace;
     }
     const verdict = verdictOf(result);
+    if (neverStarted(verdict)) return { session, result };
     if (name === 'lyric_revise' && verdict && !result.isError) {
       // The last journal a revision returned. recover_only exports it on request.
       next.recovery = verdict.state || verdict.checkpoint || next.recovery || null;
@@ -1240,10 +1256,15 @@ export class WorkflowSessions {
       }
       if (args.count !== undefined) session.given_sweep_count = args.count;
       // Older interrupted sweeps had a required count in the original action.
-      effectiveCount = resumed
-        ? (parent.intent.effective_count ?? args.count)
-        : (session.given_sweep_count ??
-          this.drawSweepCount(effectiveSeed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count));
+      const retry =
+        parent.intent.action?.tool === tool &&
+        requestDigest(parent.intent.action.arguments) === requestDigest(action.arguments) &&
+        neverStarted(verdictOf(parent.response?.body?.result));
+      effectiveCount =
+        resumed || retry
+          ? (parent.intent.effective_count ?? args.count)
+          : (session.given_sweep_count ??
+            this.drawSweepCount(effectiveSeed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count));
       args = { ...args, seed_from: effectiveSeed, count: effectiveCount };
     }
     // A receipt written by an earlier release is copied here unchanged, so the
@@ -1327,6 +1348,7 @@ export class WorkflowSessions {
           signal: controller.signal,
           budget,
           jobId: id,
+          originalLyricArgs: original,
           originalSweep: name === 'lyric_sweep' ? original : undefined,
           // Files what this operation stores under its song (song_scope.js).
           songScope: scope,
@@ -1340,7 +1362,16 @@ export class WorkflowSessions {
       // storage fault: the finished result is kept, the session is marked
       // uncertain so its run cannot be replayed, and the store stays healthy.
       const accountingError = closeBudget(budget);
-      if (accountingError || budget.snapshot().unknownUsd > 0) out.session.uncertain = true;
+      if (accountingError || budget.snapshot().unknownUsd > 0) {
+        out.session.uncertain = true;
+        const v = verdictOf(out.result);
+        if (neverStarted(v)) {
+          v.retained.stage = 'spawned';
+          v.proposer_usage_unknown = true;
+          v.outcome = sessionOutcome(session.task, name, v, { uncertain_proposal: true }, args);
+          out.result = { content: [{ type: 'text', text: JSON.stringify(v) }] };
+        }
+      }
       if (accountingError)
         this.store.proposerUsage(id, {
           ...this.store.get(id)?.proposer_usage,
@@ -1659,10 +1690,15 @@ export class WorkflowSessions {
           ...receipt,
           ...fields,
           outcome,
-          ...(verdict?.exit_code === 1
+          ...(verdict?.exit_code === 1 ||
+          (verdict?.exit_code === -1 &&
+            receipt.uncertain_proposal &&
+            outcome.kind === 'next_call' &&
+            outcome.by === 'writer' &&
+            outcome.call?.tool === 'begin_lyrics')
             ? {
                 tool_result: withOutcome(receipt.tool, receipt.tool_result, {}, (_, v) =>
-                  v?.exit_code === 1 ? outcome : null
+                  v?.exit_code === verdict.exit_code ? outcome : null
                 ),
               }
             : {}),
@@ -1726,6 +1762,10 @@ export class WorkflowSessions {
       const note = creationNote(receipt, outcome);
       if (note) receipt.note = note;
     }
+    // The outer receipt's optional call is an object when present. Keep
+    // the raw verdict's explicit null on the tool result alone.
+    if (outcome?.kind === 'unknown' && outcome.call === null)
+      return { ...receipt, outcome: { kind: outcome.kind, by: outcome.by } };
     const read = outcome ? { ...receipt, outcome } : receipt;
     if (!done) return read;
     this.deleteSong(record, session, done);

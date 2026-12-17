@@ -93,7 +93,6 @@ import {
   isAutomaticForm,
   automaticSweepArgs,
   noneKeptMeaning,
-  noneKeptDeclared,
 } from './lyric_workflow.js';
 import {
   applyLexiconBasis,
@@ -390,11 +389,22 @@ const lookupBridge = createPythonBridge({
   maxAdmitted: LOOKUP_MAX_ADMITTED,
 });
 const admissionScope = new AsyncLocalStorage();
-const runVerb = (args, options = {}) =>
-  bridge.runVerb(args, {
+// Stop the whole tool, including a revision that would otherwise fall
+// through from a preliminary plan or a numbering comparison to another verb.
+export class BridgeStop extends Error {
+  constructor(result) {
+    super(result.stderr);
+    this.verdict = verdictOf(result);
+  }
+}
+const runVerb = async (args, options = {}) => {
+  const result = await bridge.runVerb(args, {
     ...options,
     admission: options.admission || admissionScope.getStore(),
   });
+  if (result.stage === 'not_started') throw new BridgeStop(result);
+  return result;
+};
 export const lyricCapacity = () => bridge.capacity();
 // M-187(a): whether the warm worker exists and whether it is warm in the sense
 // that matters — it has answered at least one request in this process, so its
@@ -1761,10 +1771,15 @@ function checkLines(lines) {
 }
 
 async function withTempDir(fn) {
-  const token = bridge.admit({
-    bytes: requestContext().inputBytes || 0,
-    context: requestContext(),
-  });
+  let token;
+  try {
+    token = bridge.admit({
+      bytes: requestContext().inputBytes || 0,
+      context: requestContext(),
+    });
+  } catch (error) {
+    throw new BridgeStop(bridge.admissionFailure(error));
+  }
   let dir;
   try {
     dir = await mkdtemp(path.join(tmpdir(), 'lyric-'));
@@ -2187,14 +2202,22 @@ function extractSweepCounts(stdout) {
 // record (an earlier release) falls back to the counts its report prints;
 // that is the only prose-derived count.
 const SWEEP_COUNTS = ['swept', 'planned', 'planner_refused', 'accepted_count'];
-function sweepVerdict(v, r, { from, n, declared = {} }) {
+function sweepVerdict(v, r, { from, n }) {
   const sweep =
     r.lyric_result?.version === 1 && r.lyric_result.sweep?.version === 1
       ? r.lyric_result.sweep
       : null;
+  // An argument refusal carries no per-seed tally. In particular, do not
+  // discard a partial tally and then treat it as a valid catalog interval.
+  if (
+    sweep?.outcome === 'arguments refused' &&
+    (SWEEP_COUNTS.some((key) => Object.hasOwn(sweep, key)) ||
+      (sweep.catalog != null && !Number.isInteger(sweep.catalog.settings)))
+  )
+    return { ...v, sweep_outcome: null };
   const recorded = sweep && SWEEP_COUNTS.every((key) => Number.isInteger(sweep[key]));
   const stdout = r.stdout || '';
-  const legacy = sweep ? null : extractSweepCounts(stdout); // no machine record
+  const legacy = r.lyric_result?.sweep === undefined ? extractSweepCounts(stdout) : null;
   if (recorded) for (const key of SWEEP_COUNTS) v[key] = sweep[key];
   else if (legacy) Object.assign(v, legacy);
   const unkept = sweep?.outcome === 'arguments refused' && sweep.catalog?.planned_settings > 0;
@@ -2221,7 +2244,7 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
       if (typeof sweep?.accept_share_bound === 'number')
         v.accept_share_bound = sweep.accept_share_bound;
       if (Array.isArray(sweep?.held_by)) v.held_by = sweep.held_by.slice(0, 24);
-      v.window_meaning = noneKeptMeaning(v, declared);
+      v.window_meaning = noneKeptMeaning(v);
     }
   }
   v.sweep_outcome = sweep?.outcome ?? null;
@@ -3448,7 +3471,7 @@ export function registerLyricTools(server, tool) {
         }
         // A refused plan says whether another seed can help, from the
         // planner's own record and never from its sentence.
-        if (r.code === 2 && verdict.plan_refusal)
+        if (r.code === 2 && ['seed', 'request'].includes(verdict.plan_refusal?.scope))
           verdict.next = planRefusedNext(verdict.plan_refusal.scope);
         return verdict;
       })
@@ -3548,6 +3571,7 @@ export function registerLyricTools(server, tool) {
         const verdict = verdictOf(p3);
         verdict.plan_sha256 = planSha256Of(plan);
         verdict.plan_request = planRequest(plan);
+        requestContext().recordRebuild?.(plan, verdict.plan_sha256);
         // The grade verdict's `next`: the call that takes this exact draft on.
         // Set only at exit 0 or 3 on a grade the creation gate records as a
         // receipt (gradeVerdictQualifies). At exit 2 the gate admits two moves
@@ -4178,8 +4202,12 @@ export function registerLyricTools(server, tool) {
                 const expected = requestContext().expectedPlanSha256;
                 const named = typeof expected === 'string';
                 if (built.code === 0) {
-                  planSha256 = planSha256Of(JSON.parse(await readFile(planPath, 'utf8')));
-                  if (named && expected !== planSha256) throw refuse(planChangedRefusal(a.seed));
+                  const plan = JSON.parse(await readFile(planPath, 'utf8'));
+                  planSha256 = planSha256Of(plan);
+                  if (named && expected !== planSha256) {
+                    requestContext().recordRebuild?.(plan, planSha256);
+                    throw refuse(planChangedRefusal(a.seed));
+                  }
                 } else if (named) {
                   const stopped = verdictOf(built);
                   if (!stopped.plan_refusal) {
@@ -4906,7 +4934,7 @@ export function registerLyricTools(server, tool) {
             Number(/seed (-?\d+)/.exec(seed[0])[1])
           )
         );
-      const result = sweepVerdict(v, r, { from, n, declared: noneKeptDeclared(a) });
+      const result = sweepVerdict(v, r, { from, n });
       const rejected = r.lyric_result?.sweep?.refused_wants;
       if (
         result.exit_code === 2 &&
@@ -5269,6 +5297,7 @@ export function registerLyricTools(server, tool) {
         a.word_b,
         `--position=${a.position || 'end'}`,
       ]);
+      if (r.stage === 'not_started') throw new BridgeStop(r);
       const v = verdictOf(r);
       // A lookup grades nothing, so it never says "no flag stands": a typed
       // pair is a classification, an indeterminate one is undecided, and an
