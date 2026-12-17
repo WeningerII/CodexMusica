@@ -1690,10 +1690,15 @@ export class WorkflowSessions {
           ...receipt,
           ...fields,
           outcome,
-          ...(verdict?.exit_code === 1
+          ...(verdict?.exit_code === 1 ||
+          (verdict?.exit_code === -1 &&
+            receipt.uncertain_proposal &&
+            outcome.kind === 'next_call' &&
+            outcome.by === 'writer' &&
+            outcome.call?.tool === 'begin_lyrics')
             ? {
                 tool_result: withOutcome(receipt.tool, receipt.tool_result, {}, (_, v) =>
-                  v?.exit_code === 1 ? outcome : null
+                  v?.exit_code === verdict.exit_code ? outcome : null
                 ),
               }
             : {}),
