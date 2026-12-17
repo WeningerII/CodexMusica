@@ -13959,6 +13959,10 @@ def main():
         # No flag leaves the default: the planner draws the narrative.
         narrative_raw = _flag_value(rest, "--narrative")
         sweep_raw = _flag_value(rest, "--sweep")
+        check_path = None
+        if sweep_raw is not None and os.environ.get("LYRIC_CONTROL_TOKEN"):
+            check_path = _flag_value(rest, "--catalog-check")
+            rest = _strip_flag(rest, "--catalog-check")
         candidates_path = _flag_value(rest, "--catalog-candidates")
         rest = _strip_flag(rest, "--catalog-candidates")
         if candidates_path is not None and (
@@ -14043,8 +14047,46 @@ def main():
                            "names no seed (HI is exclusive)"),
                         machine={"sweep": {"version": 1, "outcome": "arguments refused"}})
             try:
-                wants = [PLN.parse_sweep_want(w)
-                         for w in str(want_raw or "").split(";") if w.strip()]
+                wants, refused_wants = [], []
+                for index, w in enumerate(str(want_raw or "").split(";")):
+                    if not w.strip():
+                        continue
+                    try:
+                        wants.append(PLN.parse_sweep_want(w))
+                    except PLN.PlanRefused as exc:
+                        refused_wants.append(dict(index=index, reason=str(exc)))
+                if refused_wants:
+                    _refuse(refused_wants[0]["reason"],
+                            machine={"sweep": {"version": 1, "outcome": "arguments refused",
+                                               "refused_wants": refused_wants}})
+                inline_check = None
+                if check_path is not None and not relation:
+                    try:
+                        with open(check_path, encoding="utf-8") as source:
+                            sweep_input = json.load(source)
+                        if sweep_input["version"] == 1:
+                            settings = sweep_input["settings"]
+                            result = dict(version=sweep_input["version"], digest=sweep_input["digest"],
+                                          size=len(settings), excluded={})
+                            try:
+                                result["excluded"] = PLN.catalog_exclusions(
+                                    [item.get("contract") for item in settings],
+                                    wants=wants, form=form, lines=parsed_nlines,
+                                    functions=plan_kw["functions"], group_types=plan_kw["group_types"],
+                                    narrative=narrative, melody=plan_kw["melody"])
+                            except (PLN.SeedRefused, PLN.CountSearchPastBound, PLN.NoBuiltPattern):
+                                result["limited"] = True
+                            except PLN.PlanRefused as exc:
+                                result["request"] = str(exc)
+                            inline_check = result
+                    except (OSError, ValueError, TypeError, LookupError, AttributeError,
+                            ArithmeticError, RuntimeError, AssertionError):
+                        inline_check = None
+                    # Without a native form this invocation only checks. The
+                    # connector supplies the settings for the actual sweep.
+                    if form is None:
+                        _lyric_result(sweep_check=inline_check)
+                        return
                 if candidates_path is None:
                     res = PLN.sweep(range(lo, hi), wants=wants, **plan_kw)
                 else:
@@ -14219,6 +14261,8 @@ def main():
                       "planner_refused": res["refused"],
                       "accepted_count": len(res["accepted"]),
                       "held_by": held_by, "planner_refusals": reasons}
+            if inline_check is not None:
+                record["sweep_check"] = inline_check
             if not res["accepted"] and not res["planned"]:
                 # "TRY OTHER SEEDS" IS SAID ONLY FOR A REASON ABOUT A SEED
                 # (writer plan, stage 2). This line used to end "or try other

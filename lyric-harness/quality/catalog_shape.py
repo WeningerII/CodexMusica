@@ -354,7 +354,7 @@ def _validate_shape(contract):
 
 
 def resolve_catalog_shape(contract, rng, *, totals, lines=None, functions=None,
-                          form="open", minimum=1, melody_bars=None):
+                          form="open", minimum=1, melody_bars=None, check_only=False):
     """Place the declared roles in order and assign each its native line count."""
     parts = _validate_shape(contract)
     if melody_bars is not None and any("melodyGroup" in part for part in parts):
@@ -443,6 +443,13 @@ def resolve_catalog_shape(contract, rng, *, totals, lines=None, functions=None,
                            for option in options for n in option[-1]):
         raise plan.PlanRefused("no split of the line total keeps the closing ensemble "
                                "reprise no longer than the solo verse before it")
+    if check_only:
+        # The roles are fixed before the partition. A choice of bar divisors
+        # stays with the draw, as do all the open line shares.
+        facts = {"sections": [{"function": fn} for fn in funcs]}
+        if len(options) == 1 and options[0][0] is not None:
+            facts["bars_per_line"] = options[0][0]
+        return facts
     feasible = sorted({n for *_, lengths in options for n in lengths})
     while True:
         total = rng.choice(feasible)

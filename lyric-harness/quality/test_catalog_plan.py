@@ -29,6 +29,32 @@ def ends(*lines, relation=None):
 
 
 class CatalogPlannerTests(unittest.TestCase):
+    def test_catalog_check_keeps_unresolved_and_exceptional_settings_live(self):
+        from itertools import cycle
+        from quality import catalog_order, catalog_shape, corpus_lines
+        settings = catalog_order.order(corpus_lines.seed())
+        cases = (plan.SeedRefused, plan.CountSearchPastBound, plan.NoBuiltPattern, plan.PlanRefused)
+        self.assertGreaterEqual(len(settings), len(cases))
+        faults = [kind(kind.__name__) for _, kind in zip(settings, cycle(cases))]
+        with patch.object(catalog_shape, "resolve_catalog_shape", side_effect=faults) as resolve:
+            excluded = plan.catalog_exclusions([None, *settings])
+        self.assertEqual(resolve.call_count, len(settings))
+        self.assertEqual(excluded, {i: str(fault) for i, fault in enumerate(faults, 1)
+                                    if type(fault) is plan.PlanRefused})
+        for call in resolve.call_args_list:
+            self.assertIsNone(call.args[1])
+            self.assertTrue(call.kwargs["check_only"])
+
+    def test_catalog_check_validates_the_actual_legacy_form(self):
+        for form in plan.PLAN_FORMS:
+            with patch.object(plan, "_plan_declarations", wraps=plan._plan_declarations) as actual:
+                plan.catalog_exclusions([], form=form)
+            self.assertEqual(actual.call_args.args[0], form)
+            self.assertTrue(actual.call_args.kwargs["generated"])
+        for form in plan.BLOCKED_FORMS:
+            with self.assertRaises(plan.PlanRefused):
+                plan.catalog_exclusions([], form=form)
+
     def test_repeated_riff_and_break_are_measured_in_the_filled_score(self):
         import json
         import subprocess

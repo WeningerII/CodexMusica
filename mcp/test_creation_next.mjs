@@ -136,7 +136,7 @@ const SHAPES = {
 
 // The sweep's NEXT before any sweep, and the form a stated shape names.
 const SWEEP_LINE =
-  "NEXT: lyric_sweep stating form, lines, functions and melody, each as a value or in `draw` (form as a catalog_form name, or neither form field for the sweep to choose); the plan repeats the sweep's form, lines, functions, melody and `want`.";
+  "NEXT: lyric_sweep with what the person gave and nothing else. The program draws the rest from the catalog by seed; the plan repeats the sweep's form, lines, functions, melody and `want`.";
 const FORM = JSON.stringify(SHAPES.none.sweep.form);
 
 function planReceipt(shape, seed) {
@@ -377,7 +377,11 @@ function parseNext(text, ctx) {
   // A sweep is sent with no legacy `form` (#902): the refused call's other
   // arguments where the line names them, or else the shape's own sweep.
   const formless = ({ form: _legacy, ...rest }) => rest;
-  if (line.startsWith("lyric_sweep with this call's other arguments and no `form`"))
+  if (
+    line.startsWith(
+      'lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none.'
+    )
+  )
     return [['lyric_sweep', formless(clone(ctx.refused))]];
   if (line.startsWith('lyric_sweep')) return [['lyric_sweep', formless(clone(ctx.sweepArgs))]];
   if (line.startsWith('lyric_plan with ')) {
@@ -1585,6 +1589,50 @@ const chosen = {
   catalog_counts: [],
 };
 const automatic = ({ form: _legacy, ...rest }) => rest;
+
+test('a stale catalog plan retains its declared groups through later sweeps', () => {
+  const t = fresh();
+  const original = CATALOG_IDS.length;
+  const sweep = { ...chosen, seed_from: original, count: FORM_ROWS.length };
+  const declared = { group_types: [{ group: 1, type: 2 }] };
+  const planArgs = { ...chosen, seed: original, ...declared };
+  const song_form = { id: chosen.catalog_form, variant: chosen.catalog_variant, counts: {} };
+  const p = planReceipt({ request: { song_form, ...declared } }, original);
+  recordCreation(t, 'lyric_sweep', sweep, { exit_code: 0, accepted_shown: [original] });
+  recordCreation(t, 'lyric_plan', planArgs, p);
+  recordCreation(t, 'lyric_screen', WORDS, { exit_code: 0 });
+  const rebuilt = clone(p);
+  rebuilt.plan.sections.push(...p.plan.sections);
+  rebuilt.plan_sha256 = sha(rebuilt.plan);
+  recordCreation(t, 'lyric_grade', { seed: original, draft: LINES }, gradeReceipt(rebuilt, LINES));
+  assert.equal(t.workflow.grade_attempt.cause, 'plan_changed');
+  for (const seed of CATALOG_IDS.keys()) {
+    recordCreation(
+      t,
+      'lyric_sweep',
+      { ...sweep, seed_from: seed },
+      { exit_code: 0, accepted_shown: [seed] }
+    );
+  }
+  const expected = {
+    kind: 'next_call',
+    by: 'writer',
+    call: { tool: 'lyric_plan', args: planArgs },
+  };
+  const accepted = t.workflow.sweeps.at(-1);
+  const result = { exit_code: 0, sweep_outcome: 'accepted', accepted_shown: accepted.accepted };
+  assert.deepEqual(sessionOutcome(t, 'lyric_sweep', result, null, accepted.args), expected);
+  assert.deepEqual(
+    receiptOutcome(
+      { operation_id: 'x', status: 'completed', tool_error: true, tool: 'lyric_grade' },
+      { task: { domain: 'lyrics' }, native: { task: clone(t) } },
+      'lyrics',
+      { seed: original, draft: LINES }
+    ),
+    expected
+  );
+  assert.equal(creationRefusal(t, expected.call.tool, clone(expected.call.args)), null);
+});
 
 test('/chat: a sweep result shows the derived NEXT to the model', async () => {
   const { at, sweepArgs } = states('every');

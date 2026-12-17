@@ -22,7 +22,7 @@ import {
   recordCreation,
 } from './lyric_workflow.js';
 import { stated } from './statement_fixture.mjs';
-import { _verdictInternals, BRIEFS } from './lyric_tools.js';
+import { _verdictInternals, BRIEFS, LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
 import { JobStore } from './job_store.js';
 import { INTEGRATION, WorkflowSessions, executeNative } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
@@ -34,19 +34,20 @@ const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
 // A catalog form id, picked by seed from the Song Forms catalog: the gate
 // reads only that one is named (the tool resolves it).
 const CATALOG_IDS = JSON.parse(source('../data/song-forms.json')).map((f) => f.id);
-const catalogForm = CATALOG_IDS[17 % CATALOG_IDS.length];
+
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const hex = () => randomBytes(32).toString('hex');
 // Every line and screened word is drawn by seed from the song collection (the
 // owner's rule, 1 Dec 2026: no typed writing in tests); no refusal here reads
 // what they say.
-const DRAWN = drawLines({
+const corpusDraw = drawLines({
   n: 8,
   tag: 'refusal-promise/lines',
   words: '3-8',
   plain: true,
   keyed: true,
-}).lines.map((d) => d.line);
+});
+const DRAWN = corpusDraw.lines.map((d) => d.line);
 const draft = DRAWN.slice(0, 2);
 const other = DRAWN.slice(2, 4);
 // One line of a saved run, the third line a changed draft adds, the third line
@@ -250,15 +251,20 @@ row({
 // A named form is a catalog form (#902), which states the sections too.
 row({
   code: 'CREATION_STATEMENT',
-  where: 'lyric_workflow.js: a new-song sweep that leaves a thing out',
+  where: 'lyric_workflow.js: a named form with a conflicting draw',
   shape: 'receipt',
-  phrases: ['NEXT: lyric_sweep stating', 'in `draw`'],
+  phrases: [
+    'NEXT: lyric_sweep. For lines, keep the value the person gave',
+    'or keep the draw if the person gave none.',
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
-      seed_from: 0,
-      count: 1,
-      catalog_form: catalogForm,
+      seed_from: corpusDraw.seed,
+      count: LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue,
+      catalog_form: CATALOG_IDS[corpusDraw.seed % CATALOG_IDS.length],
+      lines: FORM_ROWS[corpusDraw.seed % FORM_ROWS.length].min_lines,
+      draw: ['lines'],
     }),
 });
 // #902: a new song's form is a catalog form; the legacy `form` is refused.
@@ -266,7 +272,10 @@ row({
   code: 'CREATION_FORM',
   where: 'lyric_workflow.js: a new-song sweep that sends the legacy form',
   shape: 'receipt',
-  phrases: ['catalog_form', "NEXT: lyric_sweep with this call's other arguments and no `form`"],
+  phrases: [
+    'catalog_form',
+    "NEXT: lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none. Keep this call's other arguments unchanged.",
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
@@ -279,7 +288,10 @@ row({
   code: 'CREATION_STATEMENT',
   where: 'lyric_workflow.js: a new-song sweep that gives one field a value and a draw',
   shape: 'receipt',
-  phrases: ['send one of the two', 'NEXT: lyric_sweep with lines as a value or in `draw`'],
+  phrases: [
+    'send one of the two',
+    'NEXT: lyric_sweep. For lines, keep the value the person gave, or keep the draw if the person gave none.',
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
@@ -1357,7 +1369,7 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   assert.deepEqual(shapes, { receipt: 34, bare: 27 });
 });
 
-test('every coded refusal in the source has a row, and the gate has 19 texts', () => {
+test('every coded refusal in the source has a row, and the gate has 18 texts', () => {
   const rowsFor = (code) => ROWS.filter((r) => r.code === code).length;
   const sessions = source('./workflow_sessions.js');
   const sites = {};
@@ -1389,10 +1401,10 @@ test('every coded refusal in the source has a row, and the gate has 19 texts', (
       .match(/[`'"]CREATION_[A-Z]+: [^`'"$]*/g)
       .map((s) => s.slice(1));
   const gate = literals('./lyric_workflow.js');
-  // REPINNED 2026-11-29: ~~18~~ 19. The new text is planChangedResult's, the
-  // result a host returns when a revise built another plan than the one on
-  // record; its two rows are above.
-  assert.equal(gate.length, 19, gate.join('\n'));
+  // #11 removes the missing-coordinate refusal. Both named and automatic
+  // value/draw conflicts still run through the shared statementConflict.
+  assert.equal(gate.length, 18, gate.join('\n'));
+  assert.equal(rowsFor('CREATION_STATEMENT'), 2);
   const client = literals('./client.js');
   assert.equal(client.length, 2, client.join('\n'));
   for (const prefix of [...gate, ...client]) {

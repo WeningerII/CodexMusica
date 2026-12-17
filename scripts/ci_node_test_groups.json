@@ -327,7 +327,7 @@
           "group": "b"
         },
         {
-          "name": "a creation sweep refuses deferred forms and unselected alternatives without recording an accepted seed",
+          "name": "a creation sweep refuses deferred forms and incompatible selections without recording an accepted seed",
           "group": "d"
         },
         {
@@ -694,7 +694,7 @@
           "group": "remaining"
         },
         {
-          "name": "a session adds up the windows that kept no seed, and stops offering another",
+          "name": "a session adds up the windows that kept no seed and continues with the next window",
           "group": "remaining"
         },
         {
@@ -759,6 +759,161 @@
         },
         {
           "name": "a session gives a refused window’s reasons whole, and their complete text as a detail",
+          "group": "remaining"
+        }
+      ]
+    },
+    {
+      "source": "mcp/test_statements.mjs",
+      "environment": "TEST_STATEMENTS_GROUP",
+      "groups": ["plan-revision", "remaining"],
+      "tests": [
+        {
+          "name": "a new-song sweep admits every subset of STATEABLE and fills only omitted draws",
+          "group": "remaining"
+        },
+        {
+          "name": "catalog instructions and refusal templates suggest no values",
+          "group": "remaining"
+        },
+        {
+          "name": "a value and a draw for one field are refused on the sweep and the plan, and NEXT names the fix",
+          "group": "remaining"
+        },
+        {
+          "name": "a second sweep refused for a conflict names that sweep again, not the earlier plan",
+          "group": "remaining"
+        },
+        {
+          "name": "the plan takes the sweep's form and draw; a sweep saved before this rule keeps its NEXT and plan",
+          "group": "remaining"
+        },
+        {
+          "name": "a plan's own `draw` does not rewrite what its sweep drew",
+          "group": "remaining"
+        },
+        {
+          "name": "a sweep saved with a relation, stated or drawn, admits a plan that sends none, and its NEXT sends none",
+          "group": "remaining"
+        },
+        {
+          "name": "a sweep saved with a relation in any spelling names a plan without one, and that plan is recorded",
+          "group": "remaining"
+        },
+        {
+          "name": "the texts that list what a plan repeats from its sweep are read from SWEEP_COORDINATES",
+          "group": "remaining"
+        },
+        {
+          "name": "the documents name exactly the wants and the length ways STATEABLE gives",
+          "group": "remaining"
+        },
+        {
+          "name": "the title's description states the planner's word-run rule",
+          "group": "remaining"
+        },
+        {
+          "name": "every STATEABLE field's description says what a new-song session's sweep needs of it",
+          "group": "remaining"
+        },
+        {
+          "name": "the raw engine refuses a value with a draw and requires nothing",
+          "group": "remaining"
+        },
+        {
+          "name": "the plan result's statements hold the plan's own values, said as value, want or draw, and a draw changes no plan byte",
+          "group": "plan-revision"
+        },
+        {
+          "name": "a grade and a revise that reorder the recorded declarations rebuild the recorded plan and record normally",
+          "group": "plan-revision"
+        },
+        {
+          "name": "a revise run resent its roster in another order on every call continues through its question",
+          "group": "plan-revision"
+        },
+        {
+          "name": "every catalog name resolves to its own executable settings or a concrete projection refusal",
+          "group": "remaining"
+        },
+        {
+          "name": "partial named counts stay pinned while the seed orders compatible completions",
+          "group": "remaining"
+        },
+        {
+          "name": "sweep and plan share declarations and preserve the first call that carries them",
+          "group": "remaining"
+        },
+        {
+          "name": "a named draw preserves variants and repeat counts through the SDK plan",
+          "group": "remaining"
+        },
+        {
+          "name": "the SDK client refuses a named form with conflicting statements before dispatch, and plans and records a stated one",
+          "group": "remaining"
+        },
+        {
+          "name": "a plan with group_types records each group's rhyme as the plan chose it, and its statements hold no rhyme row",
+          "group": "remaining"
+        },
+        {
+          "name": "through the SDK client and the real planner, a job saved with a relation on its sweep plans without one and records the plan",
+          "group": "remaining"
+        },
+        {
+          "name": "/mcp: a named form uses its fixed length and draws time without a decision",
+          "group": "remaining"
+        },
+        {
+          "name": "/mcp/chatgpt: a named form uses its fixed length and draws time without a decision",
+          "group": "remaining"
+        },
+        {
+          "name": "the website chat preserves explicit named form choices through sweep and plan",
+          "group": "remaining"
+        },
+        {
+          "name": "malformed sweeps identify the refused arguments without dispatching a correction",
+          "group": "remaining"
+        },
+        {
+          "name": "the first sweep covers source alternatives, supplied counts and unresolved occurrences",
+          "group": "remaining"
+        },
+        {
+          "name": "a fixed clash is private and the refused sweep keeps its real window",
+          "group": "remaining"
+        },
+        {
+          "name": "the raw and session sweep schemas refuse a song relation before dispatch",
+          "group": "remaining"
+        },
+        {
+          "name": "/mcp: a new-song sweep that sends `form` is refused and nothing runs; the same sweep without it is admitted and runs",
+          "group": "remaining"
+        },
+        {
+          "name": "/mcp/chatgpt: a new-song sweep that sends `form` is refused and nothing runs; the same sweep without it is admitted and runs",
+          "group": "remaining"
+        },
+        {
+          "name": "the SDK client refuses a new-song sweep that sends `form` before dispatch, and dispatches it without",
+          "group": "remaining"
+        },
+        {
+          "name": "the website chat: a sweep that sends `form` is refused and nothing runs; the model reads NEXT and the same sweep without it runs",
+          "group": "remaining"
+        },
+        {
+          "name": "schema and runtime agree on `form`: refused on a new song by every session surface, accepted by the raw engine",
+          "group": "remaining"
+        },
+        {
+          "name": "a saved legacy job plans, grades and revises under its form; a conflicting selector is refused and never overwrites the record",
+          "group": "plan-revision"
+        },
+        {
+          "name": "the instructions say what a section said in one row of the brief is",
           "group": "remaining"
         }
       ]

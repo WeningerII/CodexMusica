@@ -292,6 +292,7 @@
       "literal": "off",
       "category": "field-or-value",
       "at": [
+        "lyric_sweep input.properties.narrative.description",
         "lyric_plan input.properties.narrative.description",
         "lyric_grade input.properties.narrative.description",
         "lyric_revise input.properties.narrative.description"
@@ -368,6 +369,7 @@
       "literal": "is the title in the hook?",
       "category": "quoted-check",
       "at": [
+        "lyric_sweep input.properties.title.description",
         "lyric_plan input.properties.title.description",
         "lyric_grade input.properties.title.description",
         "lyric_revise input.properties.title.description"

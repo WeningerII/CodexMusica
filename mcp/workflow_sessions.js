@@ -22,7 +22,11 @@ import { connectConnector } from './client.js';
 import { requestDigest } from './job_store.js';
 import { draftFromText, normalizeDraftLines, textRows } from './lyric_text.js';
 import { createOperationBudget } from './paid_budget.js';
-import { childExecutionContext, withExecutionContext } from './execution_context.js';
+import {
+  childExecutionContext,
+  requestContext,
+  withExecutionContext,
+} from './execution_context.js';
 import { CONNECTOR_CONTRACT_VERSION } from './contract_version.js';
 import {
   assertContinuationSemantics,
@@ -318,6 +322,24 @@ export function receiptOutcome(receipt, session, domain, args = null) {
         return act('decision', receipt.tool);
       return editRecoveryCall(session, args);
     }
+    if (receipt.tool === 'lyric_sweep') {
+      const block = receipt.tool_result?.content?.[1];
+      if (block?.type === 'text') {
+        try {
+          const { tool, outcome, refused } = JSON.parse(block.text);
+          if (
+            tool === receipt.tool &&
+            outcome?.kind === 'decision' &&
+            outcome.by === 'writer' &&
+            !outcome.call &&
+            refused?.length
+          )
+            return outcome;
+        } catch {
+          /* A plain text refusal has no structured evidence. */
+        }
+      }
+    }
     // On a copy: reading the creation receipts fills in an empty workflow.
     // After the brief gate's refusal the caller reaches for the grade of the
     // draft with its lines put back, whatever run the session carries.
@@ -328,16 +350,6 @@ export function receiptOutcome(receipt, session, domain, args = null) {
       brief ? 'lyric_grade' : receipt.tool,
       args
     );
-    // A sweep refused for what it leaves out: what the song is to be is the
-    // person's to say, so the sweep waits on their answer. The rows it left
-    // out travel as data. A value stated twice is the writer's to settle.
-    if (next?.missing?.length)
-      return {
-        kind: 'decision',
-        by: 'person',
-        call: { tool: next.tool, args: next.args },
-        missing: next.missing.map(({ thing, field, draw }) => ({ thing, field, draw })),
-      };
     if (next?.conflict?.length)
       return {
         kind: 'decision',
@@ -810,8 +822,26 @@ export async function executeNative(session, name, input) {
       verifySurface: false,
     });
     const drawnSweepCount = name === 'lyric_sweep' && session.given_sweep_count === undefined;
+    let sweepCheck;
+    if (name === 'lyric_sweep') {
+      const { originalSweep, onCheckpoint } = requestContext();
+      const { checksum, ...previous } = next.sweep_check ?? {};
+      delete next.sweep_check;
+      sweepCheck = {
+        original: originalSweep ?? input,
+        previous: checksum === requestDigest(previous) ? previous : null,
+        reuse: () => {
+          next.sweep_check = session.sweep_check;
+        },
+        save: (value) => {
+          const receipt = { ...value, checksum: requestDigest(value) };
+          onCheckpoint?.({ sweep_check: receipt });
+          next.sweep_check = receipt;
+        },
+      };
+    }
     const result = await withExecutionContext(
-      childExecutionContext({ hostDraft, drawnSweepCount }),
+      childExecutionContext({ hostDraft, drawnSweepCount, sweepCheck }),
       () => client.call(name, args)
     );
     // The client drops a stopped run's continuation itself: a stop's archived
@@ -1255,7 +1285,7 @@ export class WorkflowSessions {
     }
     if (domain === 'lyrics') this.queued.add(id);
     const promise = new Promise((resolve) => setImmediate(resolve))
-      .then(() => this.run(id, session, tool, args))
+      .then(() => this.run(id, session, tool, args, action.arguments))
       .finally(() => {
         this.active.delete(id);
         this.queued.delete(id);
@@ -1264,7 +1294,7 @@ export class WorkflowSessions {
     return this.status(id, domain);
   }
 
-  async run(id, session, name, args) {
+  async run(id, session, name, args, original) {
     // Only the pending -> completed write owns the event. Polls and retries
     // read that receipt, and interrupted work has no finished step yet.
     const complete = (body) => {
@@ -1297,6 +1327,7 @@ export class WorkflowSessions {
           signal: controller.signal,
           budget,
           jobId: id,
+          originalSweep: name === 'lyric_sweep' ? original : undefined,
           // Files what this operation stores under its song (song_scope.js).
           songScope: scope,
           onCheckpoint: (value) => this.store.checkpoint(id, value),
@@ -1355,6 +1386,9 @@ export class WorkflowSessions {
                   type: 'text',
                   text: notKept ? resultNotKept(name, session.task, error, stale) : error.message,
                 },
+                ...(name === 'lyric_sweep' && error.beforeDispatch && error.correction
+                  ? [{ type: 'text', text: JSON.stringify(error.correction) }]
+                  : []),
               ],
             },
             accounting: budget?.snapshot() || null,
@@ -1387,6 +1421,8 @@ export class WorkflowSessions {
     if (record.intent.action.tool !== 'lyric_revise') {
       if (session.task.domain === 'lyrics' && unresolvedWrite(record, session))
         throw fail('CONTINUATION_UNCERTAIN', restartStep(session.task.domain));
+      if (record.intent.action.tool === 'lyric_sweep' && record.progress?.sweep_check)
+        session.sweep_check = clone(record.progress.sweep_check);
       return session;
     }
     const progress = record.progress;

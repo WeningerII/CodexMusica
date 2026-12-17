@@ -3,6 +3,10 @@ import { projectSongFormCreation } from '../src/song-form-creation.mjs';
 import { formMandate, printedPhraseSetting } from '../src/song-form-mandate.mjs';
 import {
   automaticFormCandidates,
+  catalogCorrection,
+  catalogDigest,
+  catalogPopulation,
+  namedFormCandidates,
   catalogReadingFlag,
   prepareFormReview,
   reviewRecoveredForm,
@@ -65,6 +69,8 @@ import {
   planStatements,
   STATEABLE,
   statementConflict,
+  sweepCorrection,
+  formatNextCall,
   sweepNeeds,
   statementsOf,
   gradeVerdictQualifies,
@@ -1983,18 +1989,103 @@ async function pastedFormMandate(a, lines) {
   return catalogCheck;
 }
 
-async function creationFormArgs(a) {
+// A window changes which seeds are tried, never which settings the request rules out.
+function sweepDeclarations({ seed_from: _start, count: _count, ...declarations }) {
+  return declarations;
+}
+
+async function checkSweep(dir, original, effective, argv) {
+  const sink = requestContext().sweepCheck;
+  const previous = sink?.previous;
+  if (
+    previous?.version === 1 &&
+    previous.digest === (await catalogDigest()) &&
+    isDeepStrictEqual(sweepDeclarations(previous.original), sweepDeclarations(original))
+  ) {
+    sink.reuse();
+    return;
+  }
+  const { digest, settings } = await catalogPopulation(original);
+  if (!settings.length && original.form === undefined) return;
+  const { seed_from, count, draw } = effective;
+  const input = { version: 1, original, window: { seed_from, count, draw }, digest };
+  const file = path.join(dir, 'catalog-check.json');
+  await writeFile(file, JSON.stringify({ ...input, settings }), 'utf8');
+  const check = `--catalog-check=${file}`;
+  // Only raw calls can use a native form. They have no settings to project
+  // or checkpoint and can run both phases in the same invocation.
+  if (!sink && original.form !== undefined) {
+    argv.push(check);
+    return;
+  }
+  const result = await runVerb([...argv, check]);
+  const record = result.lyric_result;
+  if (record?.version !== 1) return;
+  if (result.code !== 0) {
+    if (
+      result.code === 2 &&
+      record.status === 'refused' &&
+      record.exit === result.code &&
+      record.sweep?.version === 1 &&
+      record.sweep.outcome === 'arguments refused'
+    )
+      return result;
+    return;
+  }
+  const checked = record.sweep_check;
+  if (
+    checked?.version !== input.version ||
+    checked.digest !== digest ||
+    checked.size !== settings.length ||
+    !checked.excluded
+  )
+    return;
+  const coverage = settings.map(({ contract: _contract, ...entry }, index) => {
+    const reason = checked.excluded[index];
+    return reason === undefined ? entry : { ...entry, reason };
+  });
+  const incompatible =
+    !checked.limited &&
+    coverage.some((s) => s.status === 'fixed') &&
+    coverage.every(
+      (s) =>
+        ['unsupported', 'ineligible', 'deferred'].includes(s.status) ||
+        (s.status === 'fixed' && (s.reason || checked.request))
+    );
+  sink?.save({
+    ...input,
+    coverage,
+    incompatible,
+    ...(checked.request ? { request: checked.request } : {}),
+    ...(checked.limited ? { limited: true } : {}),
+  });
+}
+
+function refusedSweep(a, reason, refused, alternatives) {
+  const correction = sweepCorrection(a, refused, alternatives);
+  return {
+    isError: true,
+    content: [
+      { type: 'text', text: `Error: ${reason} ${formatNextCall({ ...correction, args: a })}` },
+      { type: 'text', text: JSON.stringify(correction) },
+    ],
+  };
+}
+
+async function creationSetting(a, sweep = false) {
   if (a.catalog_form !== undefined && a.form !== undefined)
     throw refuse('Select catalog_form or form; they specify alternate song structures.');
   try {
     const selection = await prepareFormReview(a);
-    if (!selection) return [];
+    if (!selection) return {};
+    if (sweep && selection.plan.status === 'needs-input')
+      return { candidates: await namedFormCandidates(a, selection.options.counts) };
     const result = projectSongFormCreation(selection.plan, selection.options.counts);
     if (result.status !== 'ready')
       throw refuse(
         `catalog_form ${result.id}: ${result.status}; ${JSON.stringify({ needs: result.needs, reasons: result.reasons })}`
       );
-    return [`--catalog-contract=${JSON.stringify(result.contract)}`];
+    return { contract: result.contract };
   } catch (error) {
     if (error instanceof RangeError || error instanceof TypeError) throw refuse(error.message);
     throw error;
@@ -2006,7 +2097,23 @@ async function creationFormArgs(a) {
 // builds its argv here, so none falls back to the native default form when
 // the run's form is a catalog one (#902).
 export async function seededPlanArgs(a) {
-  return [...planArgs(a), ...(await creationFormArgs(a))];
+  const { contract } = await creationSetting(a);
+  return [...planArgs(a), ...(contract ? [`--catalog-contract=${JSON.stringify(contract)}`] : [])];
+}
+
+function declarationArgs(args, a) {
+  if (a.group_types?.length) args.push(groupTypesArg(a.group_types));
+  if (a.functions) args.push(`--functions=${a.functions}`);
+  // The `=` spelling is mandatory here and not a style choice: the harness's
+  // `--title X` form takes exactly ONE argv token, so a multi-word title is
+  // only reachable through `--title=`. Guarded on truthiness like its two
+  // neighbours -- an empty string must not emit a bare `--title=`, which the
+  // harness reads back as `""`, which is what NOBODY DECLARED already means.
+  if (a.title) args.push(`--title=${a.title}`);
+  // `--narrative=` mirrors `--title=`: guarded on truthiness, and `off` is
+  // a legal value the CLI reads as "silence the layer" (M-189).
+  if (a.melody !== undefined) args.push(`--melody=${a.melody}`);
+  if (a.narrative) args.push(`--narrative=${a.narrative}`);
 }
 
 function planArgs(a) {
@@ -2033,18 +2140,7 @@ function planArgs(a) {
   // coordinate off the tool call while groups and returns come off the plan
   // artifact -- a second statement of the mandate (doctrine 1).
   if (a.relation) args.push(`--relation=${a.relation}`);
-  if (a.group_types?.length) args.push(groupTypesArg(a.group_types));
-  if (a.functions) args.push(`--functions=${a.functions}`);
-  // The `=` spelling is mandatory here and not a style choice: the harness's
-  // `--title X` form takes exactly ONE argv token, so a multi-word title is
-  // only reachable through `--title=`. Guarded on truthiness like its two
-  // neighbours -- an empty string must not emit a bare `--title=`, which the
-  // harness reads back as `""`, which is what NOBODY DECLARED already means.
-  if (a.title) args.push(`--title=${a.title}`);
-  // `--narrative=` mirrors `--title=`: guarded on truthiness, and `off` is
-  // a legal value the CLI reads as "silence the layer" (M-189).
-  if (a.melody !== undefined) args.push(`--melody=${a.melody}`);
-  if (a.narrative) args.push(`--narrative=${a.narrative}`);
+  declarationArgs(args, a);
   if (a.wants?.length) args.push(`--want=${a.wants.join(';')}`);
   return args;
 }
@@ -2101,7 +2197,8 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
   const legacy = sweep ? null : extractSweepCounts(stdout); // no machine record
   if (recorded) for (const key of SWEEP_COUNTS) v[key] = sweep[key];
   else if (legacy) Object.assign(v, legacy);
-  if (recorded || legacy) {
+  const unkept = sweep?.outcome === 'arguments refused' && sweep.catalog?.planned_settings > 0;
+  if (recorded || legacy || unkept) {
     Object.assign(v, extractAcceptedList(stdout));
     v.window = { seed_from: from, count: n, next_seed_from: nextSweepStart(from + n) };
     // What emptied the window, as the planner and the predicates said.
@@ -2118,9 +2215,9 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
             ? ` None of the ${v.swept} seed(s) planned, so at most ${(100 * bound).toFixed(1)}% of seeds plan under this request (95% bound).`
             : '')
         : reasons.some((g) => g?.scope === 'request')
-          ? 'the planner refused every seed in this window for a reason about the request itself, so another window will refuse the same way until the request changes; the predicates never ran.'
+          ? 'the planner refused every seed in this window for a reason about the request itself; the predicates never ran.'
           : 'the planner refused every seed in this window; the predicates never ran.';
-    else if (r.code === 2) {
+    else if (r.code === 2 && !unkept) {
       if (typeof sweep?.accept_share_bound === 'number')
         v.accept_share_bound = sweep.accept_share_bound;
       if (Array.isArray(sweep?.held_by)) v.held_by = sweep.held_by.slice(0, 24);
@@ -2234,7 +2331,7 @@ const drawField = (role) =>
     .optional()
     .describe(
       `Fields the planner draws, named here instead of given a value: ${joinedNames([...DRAWABLE])}. ` +
-        `With an explicit form, a new-song session's lyric_sweep states each of ${joinedNames(STATEABLE.map((r) => r.field))}: a value, ` +
+        `The sweep uses the form's fixed choices and draws the rest from the catalog by seed. Send a value, ` +
         `a \`want\` (${STATEABLE.filter((r) => r.wants.length)
           .map(
             (r) =>
@@ -2242,7 +2339,7 @@ const drawField = (role) =>
           )
           .join(
             ', '
-          )}), or its name here (${joinedNames(STATEABLE.filter((r) => !r.draw).map((r) => r.field))} takes a value). A value and its name here together refuse. ` +
+          )}) or its name here only when the person gave it. A value and its name here together refuse. ` +
         role +
         ` Not stateable yet: ${joinedNames(NOT_STATEABLE_YET.map((r) => r.thing))}.`
     );
@@ -2299,7 +2396,7 @@ const groupTypesField = z
   .max(MAX_LINES)
   .optional()
   .describe(
-    "One type per group, each written {group, type}: the group is judged by that type alone, and a member with no written place is judged where that type places it. On lyric_plan, lyric_grade and a planned song's lyric_revise the group is the plan's N-th group and its type is kept, never drawn; a type the planner cannot plan for the song's language is refused with its reason. On lyric_check, lyric_verify and a pasted song's lyric_revise the group is the N-th group written in `groups`, a repeated group counted again, and two groups on the same lines with different types are two requirements, both judged; it is refused beside a letter `scheme`. A whole number only: anything else is refused, never rounded. Carry it unchanged from plan to grade and revise."
+    "One type per group, each written {group, type}: the group is judged by that type alone, and a member with no written place is judged where that type places it. On lyric_sweep the group is the N-th group of each seed's plan, and the type the person gave for it is kept, never drawn. On lyric_plan, lyric_grade and a planned song's lyric_revise the group is the plan's N-th group and its type is kept, never drawn; a type the planner cannot plan for the song's language is refused with its reason. On lyric_check, lyric_verify and a pasted song's lyric_revise the group is the N-th group written in `groups`, a repeated group counted again, and two groups on the same lines with different types are two requirements, both judged; it is refused beside a letter `scheme`. A whole number only: anything else is refused, never rounded. Carry it unchanged from plan to grade and revise."
   );
 
 const functionsField = z
@@ -2600,7 +2697,13 @@ export function answerFromRows(rows, pending) {
 // THE VERDICT'S EXTRACTORS, exported for mcp/test.mjs to drive on synthetic
 // reports (M-186): a live check proves one draft; the unit cases prove the
 // regexes against every spelling the harness prints.
-export const _argvInternals = { globalsFor, planArgs, checkLines, PLAN_ONLY_FIELDS };
+export const _argvInternals = {
+  globalsFor,
+  creationSetting,
+  planArgs,
+  checkLines,
+  PLAN_ONLY_FIELDS,
+};
 
 export const _verdictInternals = {
   sweepVerdict,
@@ -2884,6 +2987,9 @@ export const LYRIC_TOOL_SCHEMAS = {
     form: formField,
     lines: linesField,
     functions: functionsField,
+    group_types: groupTypesField,
+    title: titleField,
+    narrative: narrativeField,
     melody: melodyField,
     draw: drawField('Repeats are read once.'),
   },
@@ -3128,8 +3234,12 @@ for (const name of ['lyric_sweep', 'lyric_plan', 'lyric_grade', 'lyric_revise'])
     catalog_form: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_form.describe(
       'Song Forms catalog ID. For a new song, select a supported named section sequence instead of form. The planner keeps its role order and declared lengths. Other writing constraints must be supported by the operation. For an edit this selects the catalog pattern of the supplied draft.'
     ),
-    catalog_variant: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_variant,
-    catalog_counts: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_counts,
+    catalog_variant: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_variant.describe(
+      "Zero-based alternative. Send it only when the person gave it. Otherwise the sweep uses the form's fixed choice or draws one from the catalog by seed. A session keeps what the sweep selected. On a raw call, send any selection the sweep returns on the calls that follow, except lyric_revise with recover_only: true, which takes no selection."
+    ),
+    catalog_counts: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_counts.describe(
+      "Repeat counts by template path or parent occurrence. Send them only when the person gave them. Otherwise the sweep uses the form's fixed counts and draws the rest by seed. A session keeps what the sweep selected. On a raw call, send any selection the sweep returns on the calls that follow, except lyric_revise with recover_only: true, which takes no selection."
+    ),
   });
 }
 // The website chat's full revise shape. Stored run declarations are parsed with
@@ -4681,7 +4791,7 @@ export function registerLyricTools(server, tool) {
         'already passed, and an argmax over a swept parameter is biased toward whichever end has more freedom. Plan ' +
         `any seed in \`accepted_shown\` with the same ${joinedNames(SWEEP_COORDINATES)}; ` +
         "a creation session requires them and this `want` list as lyric_plan's `wants`. " +
-        'Name a form with catalog_form, or omit catalog_form and form to select an executable setting from the catalog automatically. Unspecified dimensions are drawn on that path. ' +
+        'Name a form with catalog_form, or omit catalog_form and form to select an executable setting from the catalog automatically. In either case the sweep keeps what the person gave, derives fixed choices and draws the rest by seed, including variants and repeat counts. ' +
         'A new-song session refuses `form` (CREATION_FORM); it remains for raw, low-level callers and songs planned before. FOUR COUNTS, NEVER ' +
         'SUMMED: swept, planned, planner_refused and accepted_count (accepted_shown lists the accepted seeds) — ' +
         'planner_refused is the planner turning a request down (an unbuildable roster, an unattainable length) and ' +
@@ -4693,20 +4803,30 @@ export function registerLyricTools(server, tool) {
       inputSchema: LYRIC_TOOL_SCHEMAS.lyric_sweep,
     },
     async (a) => {
+      const original = requestContext().sweepCheck?.original ?? a;
       const automatic = isAutomaticForm(a);
-      if (automatic && (a.catalog_variant !== undefined || a.catalog_counts !== undefined))
-        throw refuse('catalog_variant and catalog_counts require catalog_form.');
+      if (automatic && (a.catalog_variant !== undefined || a.catalog_counts !== undefined)) {
+        const reason = 'catalog_variant and catalog_counts require catalog_form.';
+        const { refused, alternatives } = await catalogCorrection(a, reason);
+        return refusedSweep(original, reason, refused, alternatives);
+      }
       a = automaticSweepArgs(a);
       const from = a.seed_from;
       const n = a.count;
-      const wants = (a.want || []).map((w) => String(w).trim()).filter(Boolean);
-      for (const w of wants)
-        if (!WANT_RE.test(w))
-          throw refuse(
+      const predicates = (a.want || [])
+        .map((w, i) => ({ text: String(w).trim(), path: `want[${i}]` }))
+        .filter((w) => w.text);
+      const malformed = predicates
+        .filter((w) => !WANT_RE.test(w.text))
+        .map(({ text: w, path }) => ({
+          path,
+          reason:
             `'${w}' is not a predicate — write NAME<=N, NAME>=N or NAME=VALUE ` +
-              "(the names are listed in this tool's `want` description, and an " +
-              'undeclared one refuses by name with the whole table)'
-          );
+            "(the names are listed in this tool's `want` description, and an " +
+            'undeclared one refuses by name with the whole table)',
+        }));
+      if (malformed.length) return refusedSweep(original, malformed[0].reason, malformed);
+      const wants = predicates.map((w) => w.text);
       // HI IS EXCLUSIVE in the harness (`range(lo, hi)`), so composing the
       // range HERE from a count rather than asking the caller for an endpoint
       // removes the off-by-one from the caller entirely — and makes the
@@ -4714,33 +4834,55 @@ export function registerLyricTools(server, tool) {
       // by construction rather than by validation.
       const args = ['plan', `--sweep=${from}-${from + n}`];
       if (wants.length) args.push(`--want=${wants.join(';')}`);
-      if (!automatic) {
-        if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
-        args.push(...(await creationFormArgs(a)));
-      }
+      if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
       if (a.lines != null) args.push(`--lines=${a.lines}`);
-      if (a.functions) args.push(`--functions=${a.functions}`);
       if (a.relation) args.push(`--relation=${a.relation}`);
-      if (a.melody !== undefined) args.push(`--melody=${a.melody}`);
+      declarationArgs(args, a);
       // Raw engine: a value and a draw for one field refuse; nothing is
-      // required (a session's gate requires every statement).
+      // required when the form and seed can supply it.
+      let setting;
+      try {
+        setting = automatic ? {} : await creationSetting(a, true);
+      } catch (error) {
+        if (!error.isRefusal) throw error;
+        const reason = error.message;
+        const details =
+          a.form !== undefined && a.catalog_form !== undefined
+            ? { refused: ['form', 'catalog_form'].map((path) => ({ path, reason })) }
+            : await catalogCorrection(a, reason);
+        if (!details) throw error;
+        return refusedSweep(original, reason, details.refused, details.alternatives);
+      }
       const conflict = statementConflict(statementsOf(a).conflict, 'STATEMENT_CONFLICT');
-      if (conflict) throw refuse(conflict);
-      const r = automatic
-        ? await withTempDir(async (dir) => {
-            const candidates = await automaticFormCandidates(a);
-            if (!candidates.length)
-              throw refuse('No setting in the automatic catalog draw fits the supplied length.');
-            const file = path.join(dir, 'form-candidates.json');
-            await writeFile(file, JSON.stringify(candidates), 'utf8');
-            return runVerb([...args, `--catalog-candidates=${file}`]);
-          })
-        : await runVerb(args);
+      if (conflict) return refusedSweep(original, conflict, []);
+      const { contract, candidates: named } = setting;
+      const r = await withTempDir(async (dir) => {
+        const failure = await checkSweep(dir, original, a, args);
+        if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
+        if (automatic || named) {
+          const candidates = named ?? (await automaticFormCandidates(a));
+          if (!candidates.length)
+            throw refuse('No setting in the automatic catalog draw fits the supplied length.');
+          const file = path.join(dir, 'form-candidates.json');
+          await writeFile(file, JSON.stringify(candidates), 'utf8');
+          args.push(`--catalog-candidates=${file}`);
+        }
+        return failure ?? runVerb(args);
+      });
       const v = verdictOf(r);
       const selected = r.lyric_result?.sweep?.catalog_selection;
-      if (automatic && selected && v.exit_code === 0) {
+      if ((automatic || named) && selected && v.exit_code === 0) {
         v.catalog_selection = catalogSelection({ song_form: selected });
         Object.assign(a, v.catalog_selection);
+      }
+      if (!automatic && v.exit_code === 0) {
+        const setting =
+          contract ??
+          named?.find(
+            (c) => c.variant === selected?.variant && isDeepStrictEqual(c.counts, selected.counts)
+          );
+        if (setting?.sections.every((section) => Number.isInteger(section.lines)))
+          v.catalog_fixed_lines = setting.sections.reduce((sum, section) => sum + section.lines, 0);
       }
       // The harness's NEXT line carries every flag the sweep planned under;
       // publishedReport keeps only its seed, so the line is rebuilt here from
@@ -4765,6 +4907,29 @@ export function registerLyricTools(server, tool) {
           )
         );
       const result = sweepVerdict(v, r, { from, n, declared: noneKeptDeclared(a) });
+      const rejected = r.lyric_result?.sweep?.refused_wants;
+      if (
+        result.exit_code === 2 &&
+        r.lyric_result?.status === 'refused' &&
+        r.lyric_result.exit === result.exit_code &&
+        result.sweep_outcome === 'arguments refused' &&
+        Array.isArray(rejected) &&
+        rejected.length &&
+        rejected.every(
+          (row) =>
+            Number.isInteger(row?.index) &&
+            predicates[row.index] &&
+            typeof row.reason === 'string' &&
+            row.reason
+        )
+      ) {
+        result.tool = 'lyric_sweep';
+        result.refused = rejected.map(({ index, reason }) => ({
+          path: predicates[index].path,
+          reason,
+        }));
+        result.report = `${result.report.trimEnd()}\n${formatNextCall(result)}\n`;
+      }
       if (v.catalog_selection && result.accepted_shown?.length) {
         const { tool, args: next } = sweepNextCall(a, result.accepted_shown[0]);
         result.next_call = { tool, args: next };
@@ -5156,7 +5321,7 @@ export function lyricInstructions({ kitchen = false } = {}) {
       ? "the service's writer answering every question, so ONE call returns the stop condition. "
       : 'the loop asking one question per suspended call (`answer`, or `answers` for a batch or group) until it stops. ') +
     'For a new song with no named form, omit the form fields. The sweep selects a compatible catalog setting and draws omitted dimensions. Carry forward the recorded selection. Preserve all explicit user choices. ' +
-    'A named form is a catalog_form. A new-song session refuses `form` on lyric_sweep (CREATION_FORM); it remains for raw, low-level callers and songs planned before. ' +
+    'A named form is a catalog_form. Send what the person gave and nothing else. The program draws every other choice from the catalog by seed. A new-song session refuses `form` on lyric_sweep (CREATION_FORM); it remains for raw, low-level callers and songs planned before. ' +
     "The sweep's NEXT line, a grade verdict's `next` and each CREATION_* refusal name the next call; a create " +
     'session refuses any other (CREATION_*). The first text block of a lyric_grade result, and of a lyric_revise ' +
     'result at a stop condition, holds the draft under its bracket headers ([NAME — N lines — B bars ' +
