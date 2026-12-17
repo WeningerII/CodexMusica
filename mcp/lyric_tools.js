@@ -3306,7 +3306,7 @@ export function registerLyricTools(server, tool) {
         }
         // A refused plan says whether another seed can help, from the
         // planner's own record and never from its sentence.
-        if (r.code === 2 && verdict.plan_refusal)
+        if (r.code === 2 && ['seed', 'request'].includes(verdict.plan_refusal?.scope))
           verdict.next = planRefusedNext(verdict.plan_refusal.scope);
         return verdict;
       })

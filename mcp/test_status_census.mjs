@@ -184,7 +184,7 @@ const CASES = [
     'a plan the planner refused',
     'lyric_plan',
     { exit_code: 2, refusal: '<why>' },
-    { kind: 'decision', by: 'person', call: call('lyric_sweep') },
+    { kind: 'unknown', by: 'writer', call: null },
   ],
   [
     'a plan refused for the request itself',
@@ -539,6 +539,31 @@ test('the raw engine publishes the outcome on real results', { timeout: 600_000 
     assert.equal(plan.exit_code, 0);
     assert.equal(plan.outcome.kind, 'next_call');
     assert.deepEqual(plan.outcome.call, plan.next_call);
+    const lost = structuredClone(plan);
+    delete lost.next;
+    delete lost.outcome;
+    delete lost.next_call;
+    const publish = (v) =>
+      verdictOf(
+        withOutcome(
+          'lyric_plan',
+          { content: [{ type: 'text', text: JSON.stringify(v) }] },
+          { seed }
+        )
+      );
+    for (const v of [lost, { ...lost, next_call: null }, { ...lost, next_call: {} }])
+      assert.deepEqual(publish(v), plan);
+    const crash = outcomeOf('lyric_plan', { exit_code: 1 });
+    for (const v of [
+      { exit_code: 0 },
+      { ...lost, plan_sha256: null },
+      { ...lost, plan_request: null },
+      { ...lost, plan_refusal: { scope: 'request' } },
+      { ...plan, plan_refusal: { scope: 'request' } },
+      { exit_code: 2, plan_refusal: {} },
+    ])
+      assert.deepEqual(outcomeOf('lyric_plan', v), crash);
+    assert.deepEqual(outcomeOf('lyric_plan', lost, { seed: seed + 1 }), crash);
     // A seed outside every form's range is refused by the planner or the schema;
     // either way no result without a verdict gains a field.
     const types = await client.callTool({ name: 'lyric_types', arguments: {} });

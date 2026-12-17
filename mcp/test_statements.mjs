@@ -38,6 +38,8 @@ import {
   sweepNeeds,
   formatNextCall,
   withNextCall,
+  withSessionOutcome,
+  withSweepNext,
 } from './lyric_workflow.js';
 import {
   LYRIC_TOOL_SCHEMAS,
@@ -1413,6 +1415,22 @@ test('sweep and plan share declarations and preserve the first call that carries
 test('a named draw preserves variants and repeat counts through the SDK plan', async () => {
   const server = buildServer({ task: { domain: 'lyrics' } });
   const [a, b] = InMemoryTransport.createLinkedPair();
+  // Damage only the response in transit, before the client records the plan.
+  const forward = a.send.bind(a);
+  let change;
+  a.send = async (message, ...rest) => {
+    if (change && message.result?.content) {
+      const block = message.result.content.at(-1);
+      const v = JSON.parse(block.text);
+      delete v.next;
+      delete v.outcome;
+      v.next_call = {};
+      change(v);
+      change = null;
+      block.text = JSON.stringify(v);
+    }
+    return forward(message, ...rest);
+  };
   await server.connect(a);
   const c = await connectConnector({ task: 'lyrics', transport: b });
   try {
@@ -1421,6 +1439,7 @@ test('a named draw preserves variants and repeat counts through the SDK plan', a
     const namedOnly = supported.filter((id) => !automatic.has(id));
     assert.ok(namedOnly.length);
     const named = { args: { ...variant.args, catalog_form: pick(rng(drawSeed), namedOnly) } };
+    const admitted = [];
     for (const { args } of [named, variant, repeat]) {
       const sweep = verdictOf(await c.call('lyric_sweep', args));
       assert.equal(sweep.exit_code, 0, sweep.report);
@@ -1430,11 +1449,63 @@ test('a named draw preserves variants and repeat counts through the SDK plan', a
         sweep.catalog_selection.catalog_counts
       );
       const plan = verdictOf(await c.call('lyric_plan', sweep.outcome.call.args));
+      admitted.push(sweep.outcome.call.args);
       assert.equal(plan.exit_code, 0, plan.report);
+      const lost = structuredClone(plan);
+      delete lost.next;
+      delete lost.next_call;
+      delete lost.outcome;
+      const recover = (task) => {
+        const result = { content: [{ type: 'text', text: JSON.stringify(lost) }] };
+        return verdictOf(
+          withSessionOutcome(
+            task,
+            'lyric_plan',
+            withSweepNext(task, 'lyric_plan', result, null),
+            null,
+            sweep.outcome.call.args
+          )
+        );
+      };
+      const task = c.snapshot().task;
+      assert.equal(plan.next_call.tool, 'lyric_screen');
+      assert.deepEqual(recover(task), plan);
+      assert.deepEqual(recover(fresh()).outcome, { kind: 'unknown', by: 'writer', call: null });
+      assert.equal(creationRefusal(task, plan.next_call.tool, plan.next_call.args), null);
       assert.deepEqual(
         catalogSelection(plan.request ?? plan.plan.request),
         sweep.catalog_selection
       );
+    }
+    const selected = pick(rng(drawSeed), admitted);
+    const probe = async (mutate) => {
+      change = mutate;
+      const v = verdictOf(await c.call('lyric_plan', selected));
+      assert.equal(change, null);
+      return v;
+    };
+    const recovered = await probe(() => {});
+    assert.equal(recovered.outcome.kind, 'next_call');
+    assert.equal(recovered.next_call.tool, 'lyric_screen');
+    assert.deepEqual(recovered.outcome.call, recovered.next_call);
+    assert.equal(c.snapshot().task.workflow.plan.sha256, recovered.plan_sha256);
+    for (const damage of [
+      (v) => {
+        v.plan_request.seed++;
+      },
+      (v) => {
+        v.plan_refusal = { scope: 'request' };
+        v.next_call = null;
+      },
+      (v) => {
+        delete v.plan.request.song_form.counts;
+      },
+    ]) {
+      const v = await probe(damage);
+      assert.deepEqual(v.outcome, { kind: 'unknown', by: 'writer', call: null });
+      assert.equal(v.next_call, undefined);
+      assert.equal(v.next, undefined);
+      assert.equal(c.snapshot().task.workflow.plan, null);
     }
   } finally {
     await c.close();

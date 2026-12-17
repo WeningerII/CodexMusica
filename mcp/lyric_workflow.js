@@ -1242,6 +1242,32 @@ export function noneKeptMeaning(v, declared = {}, row = null) {
       : ' What is left is to change or remove a predicate.')
   );
 }
+const planRefusal = (v) =>
+  v.plan_refusal != null || v.refusal != null || v.measurement_status === 'refused';
+const hasPlanCall = (v) =>
+  ['lyric_grade', 'lyric_screen', 'lyric_revise'].includes(v.next_call?.tool) &&
+  v.next_call.args != null &&
+  typeof v.next_call.args === 'object' &&
+  !Array.isArray(v.next_call.args);
+const recordedPlan = (w, v) =>
+  w.plan?.sha256 === v.plan_sha256 && same(w.plan?.request, v.plan_request);
+// The same authenticated plan must support both admission and recovery.
+function verifiedPlan(v) {
+  const p = v.plan;
+  return (
+    v.exit_code === 0 &&
+    !planRefusal(v) &&
+    p?.plan_version === 3 &&
+    v.plan_sha256 === hash(p) &&
+    p.request &&
+    same(planRequest(p), v.plan_request) &&
+    Number.isInteger(p.total_lines) &&
+    Array.isArray(p.line_slots) &&
+    p.line_slots.length === p.total_lines &&
+    Array.isArray(p.sections) &&
+    p.sections.length > 0
+  );
+}
 export function recordCreation(task, name, args, verdict, isError = false) {
   if (isRecoveryOnly(name, args)) return;
   const w = workflowFor(task);
@@ -1313,21 +1339,11 @@ export function recordCreation(task, name, args, verdict, isError = false) {
     w.grade = null;
     w.started = null;
     delete w.grade_attempt;
+    if (!verifiedPlan(verdict)) return;
     const p = verdict.plan;
     const request = toolRequest(planRequest(p));
     if (
-      verdict.exit_code !== 0 ||
-      !p ||
-      p.plan_version !== 3 ||
-      verdict.plan_sha256 !== hash(p) ||
-      !p.request ||
-      !same(planRequest(p), verdict.plan_request) ||
       !PLAN_FIELDS.every((key) => sameDeclared(key, args[key], request[key])) ||
-      !Number.isInteger(p.total_lines) ||
-      !Array.isArray(p.line_slots) ||
-      p.line_slots.length !== p.total_lines ||
-      !Array.isArray(p.sections) ||
-      !p.sections.length ||
       // ~~The relation the gate matched to the sweep is the one sent~~: a
       // plan states no relation (2026-12-07), so the request alone is matched.
       !sweepFor(w, request)
@@ -1750,7 +1766,22 @@ export function outcomeOf(tool, v, args = {}) {
       ? takeOn(callOf('lyric_grade'))
       : choose('writer', callOf('lyric_screen'));
   if (tool === 'lyric_plan') {
-    if (code === 0 && named) return takeOn(named);
+    if (code === 0) {
+      if (planRefusal(v)) return fault();
+      if (hasPlanCall(v)) return takeOn(named);
+      if (!verifiedPlan(v) || !Number.isInteger(v.plan_request.seed)) return fault();
+      const request = toolRequest(v.plan_request);
+      if (
+        !PLAN_FIELDS.every(
+          (key) => args[key] === undefined || sameDeclared(key, args[key], request[key])
+        )
+      )
+        return fault();
+      return takeOn(
+        callOf('lyric_grade', { seed: request.seed, ...catalogSelection(v.plan_request) })
+      );
+    }
+    if (code !== 2 || !['request', 'seed'].includes(v.plan_refusal?.scope)) return fault();
     // Refused for what this seed drew: the sweep finds another seed. Refused
     // for the request: the declaration is the person's to change.
     return v.plan_refusal?.scope === 'seed'
@@ -1837,7 +1868,20 @@ export function withOutcome(tool, result, args = {}, derive = outcomeOf) {
     changed = true;
     // Kept ahead of `next_call` and `next`, which stay the verdict's last
     // fields where they exist.
-    const { next_call, next, ...rest } = v;
+    let { next_call, next, ...rest } = v;
+    if (tool === 'lyric_plan' && v.exit_code === 0) {
+      if (outcome.kind === 'unknown') {
+        next_call = undefined;
+        next = undefined;
+      } else if (
+        !hasPlanCall(v) &&
+        outcome.kind === 'next_call' &&
+        outcome.call.tool === 'lyric_grade'
+      ) {
+        next_call = outcome.call;
+        next = planNext(next_call, v.plan.total_lines);
+      }
+    }
     return {
       ...block,
       text: JSON.stringify({
@@ -1881,6 +1925,8 @@ export function sessionOutcome(task, name, v, carried, args = {}) {
   }
   if (base.call.args.new_run) return base;
   const w = workflowFor(task);
+  if (w && name === 'lyric_plan' && v.exit_code === 0 && !hasPlanCall(v) && !recordedPlan(w, v))
+    return fault();
   const stopped =
     name === 'lyric_revise' && ![4, 5].includes(v.exit_code) && v.status !== 'interrupted';
   if (!w) {
@@ -2113,14 +2159,17 @@ function withPlanNext(task, result, carried) {
     } catch {
       return block;
     }
-    if (!v || typeof v !== 'object' || !Number.isInteger(v.exit_code) || !v.next) return block;
-    // A refused plan's `next` is about the refusal and is true on every
-    // host: it is kept. Only a finished plan's call is the receipts' to name.
-    if (v.exit_code !== 0) return block;
+    // A refused plan's scope and next step are the planner's. Recover a
+    // missing call only for the plan the session just admitted.
+    if (v?.exit_code !== 0) return block;
+    const call =
+      !planRefusal(v) &&
+      (hasPlanCall(v) || (verifiedPlan(v) && recordedPlan(task.workflow, v))) &&
+      nextCreationCall(task, carried);
+    const admitted = call && ['lyric_screen', 'lyric_grade', 'lyric_revise'].includes(call.tool);
+    if (!admitted && v.next === undefined && v.next_call === undefined) return block;
     changed = true;
     const { next: _text, next_call: _call, ...rest } = v;
-    const call = nextCreationCall(task, carried);
-    const admitted = call && ['lyric_screen', 'lyric_grade', 'lyric_revise'].includes(call.tool);
     return {
       ...block,
       text: JSON.stringify(
