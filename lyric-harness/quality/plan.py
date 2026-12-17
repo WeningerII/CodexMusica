@@ -7044,9 +7044,13 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
         if not assign_imitative_score(rng, plan, song_form["imitationRepeats"]):
             raise SeedRefused("the selected voice entries and loops do not fit this score grid")
     if song_form and any("melodyGroup" in p for p in song_form["sections"]):
-        from quality.melody import assign_section_melodies
+        from quality.melody import MelodyValidationError, assign_section_melodies
         try:
             assign_section_melodies(rng, plan["sections"], song_form["sections"], sub)
+        except MelodyValidationError as exc:
+            # Only these section scores came from the draw. A stated
+            # phrase was validated separately before the section layout.
+            raise SeedRefused(str(exc)) from exc
         except ValueError as exc:
             raise PlanRefused(str(exc)) from exc
     plan["writer_brief"] = writer_brief(plan)
