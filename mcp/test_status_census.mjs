@@ -493,6 +493,9 @@ test('a status alone never finishes a check or grade; a verdict-less result has 
   assert.equal(withOutcome('lyric_revise', refused), refused);
   const recipe = { content: [{ type: 'text', text: JSON.stringify({ exit_code: 0 }) }] };
   assert.equal(withOutcome('render_recipe', recipe), recipe);
+  const { expectedSharedSurface } = await import('./workflow_tools.js');
+  const { tools } = await expectedSharedSurface({ domain: 'lyrics', compatibility: false });
+  const served = new Set(tools.map((tool) => tool.name));
   const noted = new Set();
   for (const [, tool, verdict] of CASES) {
     if (!['lyric_grade', 'lyric_revise'].includes(tool)) continue;
@@ -515,7 +518,8 @@ test('a status alone never finishes a check or grade; a verdict-less result has 
     noted.add(executable);
     if (!executable || action.kind === 'unknown') continue;
     const move = receipt.note.split(' Show only after ')[0];
-    assert.deepEqual(move.match(/lyric_\w+/g), [action.call.tool]);
+    const named = move.split(/\b/).filter((word) => served.has(word));
+    assert.deepEqual(named, [action.call.tool]);
     if (verdict.exit_code === 4) assert.match(move, /pending question yourself/);
   }
   assert.deepEqual(noted, new Set([false, true]));
