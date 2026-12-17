@@ -1961,8 +1961,20 @@ async function checkSweep(dir, original, effective, argv) {
     return;
   }
   const result = await runVerb([...argv, check]);
-  if (result.code !== 0) return result;
-  const checked = result.lyric_result?.sweep_check;
+  const record = result.lyric_result;
+  if (record?.version !== 1) return;
+  if (result.code !== 0) {
+    if (
+      result.code === 2 &&
+      record.status === 'refused' &&
+      record.exit === result.code &&
+      record.sweep?.version === 1 &&
+      record.sweep.outcome === 'arguments refused'
+    )
+      return result;
+    return;
+  }
+  const checked = record.sweep_check;
   if (
     checked?.version !== input.version ||
     checked.digest !== digest ||
