@@ -674,7 +674,7 @@
           "group": "remaining"
         },
         {
-          "name": "a clean grade or check is never finished; a verdict-less result has no outcome",
+          "name": "a status alone never finishes a check or grade; a verdict-less result has no outcome",
           "group": "remaining"
         },
         {

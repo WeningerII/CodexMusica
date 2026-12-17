@@ -182,6 +182,10 @@ const storeAdmissionRefusal = (error, maxRecords, domain, admission) => {
 //   says to put lines back and grade that draft first, so it is the writer's
 //   decision, and its call the one the gate admits for that grade.
 const act = (kind, tool, args = {}) => ({ kind, by: 'writer', call: { tool, args } });
+const editRecoveryCall = (session, args) =>
+  !args?.recover_only && (session.recovery || session.native?.continuation?.args?.state)
+    ? act('next_call', 'lyric_revise', { recover_only: true })
+    : act('decision', 'lyric_recover');
 const NO_RESULT =
   "No result from the failed call was kept. Call begin_lyrics in the same phase and continue from the person's original request.";
 const reopen = (phase) => act('next_call', 'begin_lyrics', { phase });
@@ -286,6 +290,34 @@ export function receiptOutcome(receipt, session, domain, args = null) {
       : act('decision', 'lyric_grade');
   }
   if (receipt.tool_error && session?.task?.domain === 'lyrics') {
+    if (session.task.phase === 'edit') {
+      const reason = receipt.tool_result?.content?.[0]?.text;
+      if (
+        !reason ||
+        receipt.uncertain_proposal ||
+        args?.recover_only ||
+        /^(?:Error: )?BRIEF_LEDGER_UNAVAILABLE:/.test(reason)
+      )
+        return editRecoveryCall(session, args);
+      if (
+        receipt.tool === 'lyric_revise' &&
+        reason.includes('Call lyric_revise with the latest session_id and `recover_only: true`')
+      )
+        return act('next_call', 'lyric_revise', { recover_only: true });
+      if (briefRefused(receipt)) return act('decision', 'lyric_revise', { new_run: true });
+      if (
+        ['lyric_sweep', 'lyric_plan', 'lyric_grade'].includes(receipt.tool) ||
+        (receipt.tool === 'lyric_revise' && args?.seed != null)
+      )
+        return act('decision', 'lyric_recover');
+      if (
+        ['lyric_recover', 'lyric_check', 'lyric_verify', 'lyric_revise', 'lyric_types'].includes(
+          receipt.tool
+        )
+      )
+        return act('decision', receipt.tool);
+      return editRecoveryCall(session, args);
+    }
     // On a copy: reading the creation receipts fills in an empty workflow.
     // After the brief gate's refusal the caller reaches for the grade of the
     // draft with its lines put back, whatever run the session carries.
@@ -441,12 +473,19 @@ function visible(value) {
 // because creation admits revision only of a draft graded against its plan.
 const BRIEF_KEEP =
   ' A line the loop replaced keeps its new text: a draft that puts the old text back is refused (BRIEF_REQUIRED).';
-export function continueNote(footnote, task = null) {
+export function continueNote(footnote, task = null, exitCode = null) {
   if (!/no question is pending/.test(footnote))
     return (
       '\n\nCONTINUE: call lyric_revise with the latest session_id and `answer` (one line of song ' +
       'text) or `answers` (one {line, text} per asked line). The session carries the run, its ' +
       'state and its draft.'
+    );
+  if (task?.phase === 'edit' && exitCode === 2)
+    return (
+      '\n\nCONTINUE: no question is pending. Rewrite the open line(s), then check the complete ' +
+      'rewritten draft with lyric_check, with the same declarations, no seed and the latest session_id. ' +
+      "Follow that check's `outcome`: finished when clean, the named call when a flag stands." +
+      BRIEF_KEEP
     );
   return task?.phase === 'edit'
     ? '\n\nCONTINUE: no question is pending. Rewrite the open line(s), then call lyric_revise with ' +
@@ -598,7 +637,7 @@ export function publicToolResult(result, task = null, view = {}) {
       // every session.
       const text = briefNote(
         block.text.replace(/\n\nCONTINUE: (?:(?!\n\n)[\s\S])*/, (footnote) =>
-          continueNote(footnote, task)
+          continueNote(footnote, task, verdictOf(result)?.exit_code)
         ),
         task
       );
@@ -1640,8 +1679,8 @@ export class WorkflowSessions {
 
   // The verdict of a lyric song's final result, or null: a completed
   // lyric_revise that finished clean (exit 0, certified), or a completed
-  // lyric_check of supplied lyrics, exit 0, measured and certified, which
-  // names no further call.
+  // lyric_check of supplied lyrics, exit 0, measured and certified, whose
+  // outcome is finished.
   finalVerdict(record, session, result) {
     if (session?.task?.domain !== 'lyrics' || record.state !== 'completed' || result?.isError)
       return null;
@@ -1652,8 +1691,7 @@ export class WorkflowSessions {
       return null;
     const outcome = outcomeOf(tool, v, record.intent.action?.arguments || {});
     if (tool === 'lyric_revise' && outcome?.kind === 'finished') return { tool, v };
-    if (tool === 'lyric_check' && outcome?.kind === 'decision' && outcome.call == null)
-      return { tool, v };
+    if (tool === 'lyric_check' && outcome?.kind === 'finished') return { tool, v };
     return null;
   }
 

@@ -11,12 +11,13 @@ import {
   WorkflowSessions,
   SESSION_STORE_LIMITS,
   publicToolResult,
+  receiptOutcome,
   executeNative,
 } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { LYRIC_TOOL_SCHEMAS, _verdictInternals } from './lyric_tools.js';
 import { automaticFormCandidates, sweepCount } from './lyric_form.js';
-import { catalogSelection } from './lyric_workflow.js';
+import { catalogSelection, sessionOutcome } from './lyric_workflow.js';
 import { stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
 import { startRecipe, editRecipe, renderRecipe } from './engine.js';
@@ -1966,6 +1967,82 @@ test('a finished lyric_check is read as the short verdict, and its parts with de
   );
 });
 
+test('a rejected diff can be corrected in either lyrics phase without committing the change', () => {
+  for (const phase of ['create', 'edit']) {
+    const task = { domain: 'lyrics', phase };
+    const outcome = sessionOutcome(task, 'lyric_verify', { exit_code: 0, accepted: false }, null);
+    assert.deepEqual(outcome, {
+      kind: 'decision',
+      by: 'writer',
+      call: { tool: 'lyric_verify', args: {} },
+    });
+  }
+});
+
+test('every registered lyric tool has an outcome when refused in an edit session', async (t) => {
+  const sessions = new WorkflowSessions({ store: storeFor(t).store });
+  const client = await connect(t, 'lyrics', sessions);
+  const tools = (await client.listTools()).tools.filter(({ name }) => name.startsWith('lyric_'));
+  assert.ok(tools.length);
+  for (const { name } of tools) {
+    const { session_id } = data(await call(client, 'begin_lyrics', { phase: 'edit' }));
+    const { operation_id } = sessions.submit(session_id, 'lyrics', name, { [name]: true });
+    await sessions.wait(operation_id);
+    const receipt = data(await call(client, 'get_operation', { operation_id }));
+    assert.equal(receipt.tool, name);
+    assert.equal(receipt.tool_error, true, name);
+    assert.ok(receipt.outcome?.call?.tool, name);
+  }
+});
+
+test('edit refusals name the next edit or a safe read without replay', () => {
+  const task = { domain: 'lyrics', phase: 'edit' };
+  const operation_id = randomBytes(32).toString('hex');
+  const refused = (tool, text, args = {}, uncertain_proposal = false, held = {}) =>
+    receiptOutcome(
+      {
+        operation_id,
+        uncertain_proposal,
+        tool,
+        status: 'completed',
+        tool_error: true,
+        tool_result: { content: [{ type: 'text', text }] },
+      },
+      { task, ...held },
+      'lyrics',
+      args
+    );
+  for (const tool of ['lyric_recover', 'lyric_check', 'lyric_verify'])
+    assert.deepEqual(refused(tool, 'invalid input').call, { tool, args: {} });
+  const blocked = 'Error: BRIEF_LEDGER_UNAVAILABLE: offline';
+  const recover = { kind: 'decision', by: 'writer', call: { tool: 'lyric_recover', args: {} } };
+  const journal = {
+    kind: 'next_call',
+    by: 'writer',
+    call: { tool: 'lyric_revise', args: { recover_only: true } },
+  };
+  for (const [held, expected] of [
+    [{}, recover],
+    [{ recovery: {} }, journal],
+    [{ native: { continuation: { args: { state: {} } } } }, journal],
+    [{ native: { continuation: { args: {} } } }, recover],
+  ]) {
+    assert.deepEqual(refused('lyric_revise', blocked, {}, false, held), expected);
+    assert.deepEqual(refused('lyric_revise', blocked, {}, true, held), expected);
+    assert.deepEqual(refused('lyric_revise', undefined, {}, false, held), expected);
+    assert.deepEqual(refused(undefined, 'invalid input', {}, false, held), expected);
+    assert.deepEqual(
+      refused('lyric_revise', 'nothing to recover', { recover_only: true }, false, held),
+      recover
+    );
+  }
+  assert.equal(refused('lyric_types', 'invalid input').call.tool, 'lyric_types');
+  assert.deepEqual(refused('lyric_revise', 'BRIEF_REQUIRED: restore changes').call, {
+    tool: 'lyric_revise',
+    args: { new_run: true },
+  });
+});
+
 test('get_operation refuses a detail or lines the operation cannot serve; an edit grade of an unplanned song is refused toward lyric_recover', async (t) => {
   const { store } = storeFor(t);
   const sessions = new WorkflowSessions({ store });
@@ -2025,6 +2102,11 @@ test('get_operation refuses a detail or lines the operation cannot serve; an edi
     verdict.tool_result.content[0].text,
     /^CREATION_PLAN: lyric_grade with a seed is for a new song, and a new song needs begin_lyrics phase 'create'\. .*structure them with lyric_recover, grade them with lyric_check/
   );
+  assert.deepEqual(verdict.outcome, {
+    kind: 'decision',
+    by: 'writer',
+    call: { tool: 'lyric_recover', args: {} },
+  });
   const pairs = await read(graded.operation_id, { detail: 'pairs' });
   assert.match(
     text(pairs),
