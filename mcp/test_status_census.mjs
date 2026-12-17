@@ -1949,6 +1949,10 @@ async function checkStartOrigin(t, { given, continuation, manual, legacy }) {
         : _verdictInternals.verdictOf({ code: 1, stdout: '', stderr: '' });
       const task = session.native.task;
       recordCreation(task, name, args, v);
+      // As executeNative and the client do together: a count the program drew is not copied
+      // into the next call.
+      const sent = { ...args };
+      if (name === 'lyric_sweep' && session.given_sweep_count === undefined) delete sent.count;
       return {
         session,
         result: withSessionOutcome(
@@ -1956,7 +1960,7 @@ async function checkStartOrigin(t, { given, continuation, manual, legacy }) {
           name,
           { content: [{ type: 'text', text: JSON.stringify(v) }] },
           null,
-          args
+          sent
         ),
       };
     },
