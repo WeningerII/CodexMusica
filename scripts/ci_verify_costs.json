@@ -27,6 +27,7 @@
   ],
   "estimator": "Per-command maximum of four hosted observations where complete; Library24-part inherited per-ID estimates are retained conservatively with actual fourth-run walls; new grouped files use actual cold-process local walls and completed per-case maxima plus5s; censored file timeouts are excluded as complete costs",
   "notes": [
+    "test_chatgpt_recheck.mjs uses the local cold process wall for the full search. A temporary probe continued in draw order through the last candidate, ran recovery and check for each and kept the first clean result for the remaining session steps. The file limit rounds twice that wall up to a whole minute.",
     "All220 mandatory leaf commands are retained. Unchanged commands use the largest complete measured wall duration across four hosted verify matrices. The third session-repairs and fourth native-pronunciation file timeouts remain censored evidence; they are never complete timings.",
     "Library retains24 partitions of the same216 sorted unittest IDs,9 IDs per partition. Its weights retain conservative sums of per-ID maxima from three complete hosted12-part runs plus3.502 seconds maximum measured process overhead, and take the maximum with each actual successful fourth-run24-part command wall. All24 actual summaries passed9 tests without skips.",
     "The four recipe commands request the existing inline path with REGRESSION_SERIAL=1. Their weights take the maximum of actual local serial measurements, the third hosted serial observation, and the first two hosted parallel-mode observations; those first two observations are labeled as aliases, not hosted measurements of serial mode.",
@@ -118,6 +119,7 @@
     "node --test --test-concurrency=1 --test-timeout=120000 mcp/test_revise_repeat_guard.mjs": 0.6,
     "node --test --test-concurrency=1 --test-timeout=120000 mcp/test_runtime_assets.mjs": 5.9,
     "node --test --test-concurrency=1 --test-timeout=120000 mcp/test_state_codec.mjs": 1.9,
+    "node --test --test-concurrency=1 --test-timeout=360000 mcp/test_chatgpt_recheck.mjs": 158.789,
     "node --test --test-concurrency=1 --test-timeout=300000 mcp/test_statements.mjs": 173.2,
     "node --test --test-concurrency=1 --test-timeout=300000 mcp/test_short_line.mjs": 120.3,
     "node --test --test-concurrency=1 --test-timeout=300000 mcp/test_creation_next.mjs": 140.3,

@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
 import { BRIEFS, LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
+import { songScopeOf } from './song_scope.js';
 import { legacySession, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
 import { drawLines } from './corpus_lines.mjs';
 
@@ -85,7 +86,17 @@ test('a parked new song continues exactly as its note says', { timeout: 300_000 
   // website chat's parked note says, and the rewrite below may change it.
   BRIEFS.resetForTests();
   t.after(() => BRIEFS.resetForTests());
-  await BRIEFS.capture({ runId: 'an-earlier-run', cur: draft, input: draft, flagged: [3] });
+  // That run was this song's: the ledger holds a song's briefs apart from
+  // every other song's (song_scope.js), so it is captured under this
+  // session's song.
+  const { session } = sessions.record(session_id, 'lyrics');
+  const scopeOf = BRIEFS.scopeOf;
+  BRIEFS.scopeOf = () => songScopeOf(session);
+  try {
+    await BRIEFS.capture({ runId: 'an-earlier-run', cur: draft, input: draft, flagged: [3] });
+  } finally {
+    BRIEFS.scopeOf = scopeOf;
+  }
   const parked = await run('lyric_revise', { seed, draft, ...budget });
   assert.equal(verdictOf(parked.tool_result).exit_code, 3, `${SEED}: ${JSON.stringify(parked)}`);
   for (const e of BRIEFS.free.values())

@@ -1121,6 +1121,8 @@ MUTATIONS = [
     # unnecessary.
     Mutation(
         name="QR7", layer="structure", file=REVISE,
+        # RE-ANCHORED 2026-12-17 after count trials began sharing floor
+        # findings. Keep the intervening store intact in both versions.
         old='            if key in bucket:\n'
             '                return\n'
             '            bucket.add(key)\n'
@@ -1138,7 +1140,17 @@ MUTATIONS = [
             '                "those anchors; no line-end predictability, suffix or stock-pair "\n'
             '                "finding stands in for that measurement. Lexical and other "\n'
             '                "whole-draft checks still run on the complete draft.", []))\n'
-            '        for f in fl.check(lines, pseudo):\n'
+            '        work = self._count_work\n'
+            '        if work is None or type(fl) is not SlopFloor:\n'
+            '            findings = fl.check(lines, pseudo)\n'
+            '        else:\n'
+            '            # The floor has its own fixed lexicon. _floor_for supplies the\n'
+            '            # projected pair list and pseudo-scheme, never the trial reader.\n'
+            '            key = (tuple(lines), pseudo, tuple(fl._pairs(lines, pseudo)))\n'
+            '            if key not in work:\n'
+            '                work[key] = fl.check(lines, pseudo)\n'
+            '            findings = copy.deepcopy(work[key])\n'
+            '        for f in findings:\n'
             '            if f.locations:\n'
             '                for ln in dict.fromkeys(f.locations):',
         new='            bucket.add(key)\n'
@@ -1156,7 +1168,17 @@ MUTATIONS = [
             '                "those anchors; no line-end predictability, suffix or stock-pair "\n'
             '                "finding stands in for that measurement. Lexical and other "\n'
             '                "whole-draft checks still run on the complete draft.", []))\n'
-            '        for f in fl.check(lines, pseudo):\n'
+            '        work = self._count_work\n'
+            '        if work is None or type(fl) is not SlopFloor:\n'
+            '            findings = fl.check(lines, pseudo)\n'
+            '        else:\n'
+            '            # The floor has its own fixed lexicon. _floor_for supplies the\n'
+            '            # projected pair list and pseudo-scheme, never the trial reader.\n'
+            '            key = (tuple(lines), pseudo, tuple(fl._pairs(lines, pseudo)))\n'
+            '            if key not in work:\n'
+            '                work[key] = fl.check(lines, pseudo)\n'
+            '            findings = copy.deepcopy(work[key])\n'
+            '        for f in findings:\n'
             '            if f.locations:\n'
             '                for ln in f.locations:',
         subset=T_LOOP,

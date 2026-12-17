@@ -29,6 +29,7 @@ import { createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadChatSecret } from './job_store.js';
+import { SONG_IDLE_MS, SONG_SCOPE } from './song_scope.js';
 
 export const BRIEF_RETAIN_MS = 3 * 60 * 60 * 1000;
 export const BRIEF_CAP = 2000; // free partition, by count, plus the TTL
@@ -142,6 +143,7 @@ function validEntry(e) {
   )
     return false;
   if (e.retired !== undefined && typeof e.retired !== 'boolean') return false;
+  if (e.sc !== undefined && !DIGEST(e.sc)) return false;
   return Array.isArray(e.wires) && e.wires.every(WIRE);
 }
 
@@ -162,7 +164,20 @@ export class BriefLedger {
     lineBudget = BRIEF_LINE_BUDGET,
     saveGapMs = BRIEF_SAVE_GAP_MS,
     log = console.error,
+    // ONE SONG'S ENTRIES ARE ITS OWN (owner's ruling, 2026-12-14). The song
+    // a call belongs to (song_scope.js), or null for a call outside a lyric
+    // session. An entry is filed under the song that captured it, and only a
+    // call of that same song is checked against it, matched by it or freed by
+    // it: nothing one song kept reaches another. A song's entries go when its
+    // final result is delivered (forgetScope) or after songIdleMs with no
+    // activity on the song.
+    scope = () => null,
+    songIdleMs = SONG_IDLE_MS,
   } = {}) {
+    this.scopeOf = scope;
+    this.songIdleMs = songIdleMs;
+    // scope digest -> the song's last activity here (memory only).
+    this.songSeen = new Map();
     this.file = file;
     this.keySource = key;
     this.now = now;
@@ -268,13 +283,12 @@ export class BriefLedger {
       return;
     }
     this.loadFailed = false;
-    const cutoff = this.now() - this.retainMs;
     for (const [part, map] of [
       ['free', this.free],
       ['paid', this.paid],
     ])
       for (const e of raw[part])
-        if (e.t >= cutoff && !this.get(e.id)) {
+        if (!this.expired(e) && !this.get(e.id)) {
           const entry = {
             id: e.id,
             t: e.t,
@@ -285,6 +299,7 @@ export class BriefLedger {
             undo: e.undo.map((u) => [u[0], u[1]]),
             wires: e.wires.slice(-MAX_WIRES),
             ...(e.retired ? { retired: true } : {}),
+            ...(e.sc ? { sc: e.sc } : {}),
           };
           map.set(e.id, entry);
           this.indexAdd(entry);
@@ -348,14 +363,64 @@ export class BriefLedger {
       .slice(0, 32);
   }
 
-  // True when this server returned that wire (its wireKey) for a live run.
+  // The digest an entry of the current call's song is filed under, or
+  // undefined outside a song.
+  songKey() {
+    let scope = null;
+    try {
+      scope = this.scopeOf();
+    } catch {
+      scope = null;
+    }
+    if (!SONG_SCOPE(scope) || !this.key) return undefined;
+    const sc = this.mac('s', scope);
+    this.songSeen.set(sc, this.now());
+    return sc;
+  }
+
+  // Whether an entry belongs to the song with this key (undefined: no song).
+  sameSong(e, sc) {
+    return (e.sc ?? undefined) === sc;
+  }
+
+  // When an entry stops being kept: a song's entry an hour after the song's
+  // last activity, any other after the retention.
+  expired(e, now = this.now()) {
+    if (!e.sc) return e.t < now - this.retainMs;
+    return Math.max(e.t, this.songSeen.get(e.sc) ?? 0) < now - this.songIdleMs;
+  }
+
+  // True when this server returned that wire (its wireKey) for a live run of
+  // this call's song.
   minted(wireKey) {
     if (typeof wireKey !== 'string' || !this.key) return false;
     const d = this.wireDigest(wireKey);
-    const cutoff = this.now() - this.retainMs;
+    const sc = this.songKey();
     for (const map of [this.free, this.paid])
-      for (const e of map.values()) if (e.t >= cutoff && e.wires.includes(d)) return true;
+      for (const e of map.values())
+        if (!this.expired(e) && this.sameSong(e, sc) && e.wires.includes(d)) return true;
     return false;
+  }
+
+  // The song is active now: its entries stay another songIdleMs.
+  touchSong(scope) {
+    if (SONG_SCOPE(scope) && this.key) this.songSeen.set(this.mac('s', scope), this.now());
+  }
+
+  // Deletes every entry the song with this scope captured. Returns the count.
+  forgetScope(scope) {
+    if (!SONG_SCOPE(scope) || !this.key) return 0;
+    const sc = this.mac('s', scope);
+    let count = 0;
+    for (const map of [this.free, this.paid])
+      for (const [id, e] of [...map])
+        if (e.sc === sc) {
+          this.drop(id);
+          count++;
+        }
+    this.songSeen.delete(sc);
+    if (count) this.save();
+    return count;
   }
 
   get(id) {
@@ -401,11 +466,12 @@ export class BriefLedger {
   // oldest of the rest. Entries are in recency order. `keep` is the entry a
   // capture has just written: it is never the one dropped to make room.
   prune(keep = null) {
-    const cutoff = this.now() - this.retainMs;
+    const now = this.now();
     let changed = false;
+    for (const [sc, t] of this.songSeen) if (t < now - this.songIdleMs) this.songSeen.delete(sc);
     for (const map of [this.free, this.paid])
       for (const [id, e] of map)
-        if (e.t < cutoff) {
+        if (this.expired(e, now)) {
           this.drop(id);
           changed = true;
         }
@@ -434,7 +500,7 @@ export class BriefLedger {
   // a protected one included, is a different song: it is not checked
   // against that run, and it neither takes over nor inherits its protection.
   // Newest first.
-  matches(sets, exclude) {
+  matches(sets, exclude, sc = undefined) {
     const ids = new Set();
     for (const fo of sets)
       for (const d of new Set(fo)) for (const id of this.index.get(d) || []) ids.add(id);
@@ -442,7 +508,7 @@ export class BriefLedger {
     const hits = [];
     for (const id of ids) {
       const e = this.get(id);
-      if (!e) continue;
+      if (!e || !this.sameSong(e, sc)) continue;
       const hit = sets.some((fo) => {
         const have = new Set(fo);
         let shared = 0;
@@ -506,8 +572,10 @@ export class BriefLedger {
   check({ runId = null, lineSets = [], wires = [] } = {}) {
     if (this.prune()) this.save();
     const sets = lineSets.filter(Array.isArray).map((l) => this.digests(l).fo);
+    const sc = this.songKey();
     const ownId = runId ? runDigest(runId) : null;
-    const own = ownId ? this.get(ownId) : null;
+    const found = ownId ? this.get(ownId) : null;
+    const own = found && this.sameSong(found, sc) ? found : null;
     const wireList = wires.filter((w) => typeof w === 'string');
     const exempt = wireList.length > 0 && wireList.every((w) => this.minted(w));
     const cands = own ? [own] : [];
@@ -517,11 +585,12 @@ export class BriefLedger {
       const ds = new Set(wireList.map((w) => this.wireDigest(w)));
       for (const map of [this.free, this.paid])
         for (const e of map.values())
-          if (e.id !== ownId && e.wires.some((d) => ds.has(d))) cands.push(e);
+          if (e.id !== ownId && this.sameSong(e, sc) && e.wires.some((d) => ds.has(d)))
+            cands.push(e);
       // Every live entry the draft descends from is a candidate: a cap on
       // their number would let newer runs on look-alike songs push the one
       // that protects a line out of the check.
-    } else cands.push(...this.matches(sets, ownId));
+    } else cands.push(...this.matches(sets, ownId, sc));
     const inherited = { prot: [], undo: [] };
     // A wire often carries the same lines twice (its accepted lines and its
     // final draft): a line set equal to an earlier one is compared once.
@@ -605,6 +674,7 @@ export class BriefLedger {
   } = {}) {
     if (!runId || !this.key) return;
     if (!STATUSES.has(status)) throw new Error(`unknown brief status ${status}`);
+    const sc = this.songKey();
     const id = runDigest(runId);
     const curFo = this.digests(cur).fo;
     const inFo = this.digests(input).fo;
@@ -612,7 +682,8 @@ export class BriefLedger {
     const align = alignLines(inFo, curFo);
     const map = mapOf(align, inFo.length);
     const at = (line) => (LINE(line, inFo.length) ? map[line - 1] + 1 : 0);
-    const prev = this.get(id);
+    const held = this.get(id);
+    const prev = held && this.sameSong(held, sc) ? held : null;
     // A protected line carried over stays protected only where its text was
     // kept: a line the loop itself replaced was asked about, and its old text
     // is held by the undo rule instead.
@@ -654,7 +725,7 @@ export class BriefLedger {
     // content, but a run set aside on it can still continue on its own wire.
     for (const s of supersedes || []) {
       const old = s && s.id !== id ? this.get(s.id) : null;
-      if (old && old.t === s.t && !old.retired) {
+      if (old && this.sameSong(old, sc) && old.t === s.t && !old.retired) {
         this.indexDrop(old);
         old.retired = true;
       }
@@ -671,6 +742,7 @@ export class BriefLedger {
         prot,
         undo: undo.slice(-MAX_UNDO),
         wires: wires.slice(-MAX_WIRES),
+        ...(sc ? { sc } : {}),
       },
       paid === true
     );

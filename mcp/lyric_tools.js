@@ -82,6 +82,8 @@ import {
   SWEEP_NEXT,
   sweepNextLine,
   sweepNextCall,
+  MAX_SWEEP_START,
+  nextSweepStart,
   isAutomaticForm,
   automaticSweepArgs,
   noneKeptMeaning,
@@ -131,6 +133,7 @@ import {
 } from './run_store.js';
 import { createBriefLedger, alignLines, fold } from './brief_ledger.js';
 import { parkedChangeable, declaredGroups, declaredReturns } from './parked_lines.js';
+import { SONG_IDLE_MS } from './song_scope.js';
 
 const HARNESS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lyric-harness');
 const PYTHON = process.env.LYRIC_PYTHON || 'python3';
@@ -460,7 +463,10 @@ function wireKey(wire) {
     return wire;
   }
 }
-export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey });
+// The song the current call belongs to (song_scope.js): set by a lyric
+// session's operation, absent on a raw call.
+const songScope = () => requestContext().songScope ?? null;
+export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey, scope: songScope });
 
 // BRIEF PROVENANCE (Refs #665). Which lines a revise run flagged without
 // asking about them, and which lines its loop replaced, kept across calls and
@@ -468,7 +474,42 @@ export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey });
 // draft that hand-edits a flagged line or puts a replaced line back. One store
 // per process, shared by every surface, as RUNS is. Checked before a run
 // starts; written at every stop and checkpoint; a certified exit 0 forgets it.
-export const BRIEFS = createBriefLedger();
+export const BRIEFS = createBriefLedger(process.env, { scope: songScope });
+
+// A SONG'S END (song_scope.js). Deletes everything one song stored outside
+// its session receipts: its brief ledger entries, its run records and run
+// ledger entries, and its memos in the Python worker. Called when a lyric
+// session's final result, exit 0 and certified, is delivered.
+// When each song stored something last (song scope -> ms). A song idle for
+// SONG_IDLE_MS is deleted by sweepIdleSongs, which the server runs on a timer.
+const SONG_SEEN = new Map();
+export function forgetSong(scope) {
+  SONG_SEEN.delete(scope);
+  BRIEFS.forgetScope(scope);
+  RUNS.forgetScope(scope);
+  bridge.forgetScope(scope);
+  lookupBridge.forgetScope(scope);
+}
+// The song is active: what it keeps stays another hour from now.
+export function touchSong(scope, now = Date.now()) {
+  if (scope) {
+    SONG_SEEN.delete(scope);
+    SONG_SEEN.set(scope, now);
+  }
+  BRIEFS.touchSong(scope);
+  RUNS.touchSong(scope);
+}
+// Deletes everything stored for each song with no activity for an hour.
+// Returns how many songs were deleted.
+export function sweepIdleSongs(now = Date.now()) {
+  let n = 0;
+  for (const [scope, at] of [...SONG_SEEN]) {
+    if (now - at < SONG_IDLE_MS) break;
+    forgetSong(scope);
+    n++;
+  }
+  return n;
+}
 
 export const BRIEF_LEDGER_UNAVAILABLE =
   "BRIEF_LEDGER_UNAVAILABLE: the record of which lines the revise loop briefed cannot be read, so no lyric_revise run starts until it is repaired. Nothing was run. Call lyric_revise with `recover_only: true` and the run's state or checkpoint to read its accepted lyrics.";
@@ -1264,6 +1305,12 @@ const HARNESS_VERB_TOOL = {
   verify: 'lyric_verify',
   types: 'lyric_types',
 };
+export function screenLimit(placements) {
+  const names = Object.keys(placements ?? {});
+  if (!names.length) return undefined;
+  return `lyric_screen checks single words only. Screen every gradable pair. For ${names.join(', ')}, lyric_grade checks the full spans in the draft.`;
+}
+
 function publishedReport(text) {
   if (typeof text !== 'string') return text;
   return (
@@ -1486,13 +1533,16 @@ function applyCheckExit(v) {
   if (v.certified !== true) {
     v.exit_code = 2;
     v.meaning =
-      'measured — coverage INCOMPLETE, uncertified (coverage.refused_obligations names what was not judged); ' +
+      'measured — coverage INCOMPLETE, uncertified (see coverage.refused_obligations, in a session use get_operation detail "coverage"); ' +
       (flags || whole ? standing : 'no flag stands on what was judged');
   } else if (flags || whole) {
     v.exit_code = 3;
     v.meaning = `answered — ${standing}`;
   }
-  if (v.exit_code !== 0) {
+  if (v.exit_code === 0) {
+    v.meaning =
+      'Check complete. No flags stand on the requested layers. A check alone needs no revision.';
+  } else {
     v.next = checkNext(v);
     if (v.exit_code === 3) v.next_call = { tool: 'lyric_revise', args: {} };
   }
@@ -1514,7 +1564,10 @@ function checkNext(v) {
       'asking about it, that line keeps its text for up to 3 hours, until the song is certified or a later ' +
       'run on it no longer flags the line (BRIEF_REQUIRED).'
     );
-  return unjudgedNext(v, 'Then call lyric_check again with the same declaration.');
+  return unjudgedNext(
+    v,
+    'In a session read coverage with get_operation detail "coverage". Then call lyric_check again with the same declaration.'
+  );
 }
 
 // WHAT TO DO ABOUT A MEASURED DRAFT THAT COULD NOT ALL BE JUDGED (exit 2), on
@@ -1597,7 +1650,11 @@ function verifyVerdictOf(r) {
     v.fixed_count = record.fixed?.length || 0;
     v.introduced_count = record.new?.length || 0;
     v.meaning =
-      v.verdict + ' — read accepted and reasons; exit zero means the comparison answered.';
+      v.verdict +
+      ' — read accepted and reasons; exit zero means the comparison answered. No draft was saved.' +
+      (v.accepted
+        ? ' The change passed this comparison only.'
+        : ' Keep the before lines and retry lyric_verify with a corrected after.');
   }
   v.scope =
     'A revision comparison, not whole-song completion. A banned pair the change introduces is in `new`; one that survived the change untouched is not reported. Read accepted and reasons; lyric_grade (planned) or lyric_check (pasted) assesses the complete draft, and a song is finished only at a lyric_revise stop condition.';
@@ -2046,7 +2103,7 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
   else if (legacy) Object.assign(v, legacy);
   if (recorded || legacy) {
     Object.assign(v, extractAcceptedList(stdout));
-    v.window = { seed_from: from, count: n, next_seed_from: from + n };
+    v.window = { seed_from: from, count: n, next_seed_from: nextSweepStart(from + n) };
     // What emptied the window, as the planner and the predicates said.
     const reasons = Array.isArray(sweep?.planner_refusals) ? sweep.planner_refusals : [];
     // What "no seed planned" says about the next seed: the harness records
@@ -2060,7 +2117,7 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
           (bound != null
             ? ` None of the ${v.swept} seed(s) planned, so at most ${(100 * bound).toFixed(1)}% of seeds plan under this request (95% bound).`
             : '')
-        : reasons.length
+        : reasons.some((g) => g?.scope === 'request')
           ? 'the planner refused every seed in this window for a reason about the request itself, so another window will refuse the same way until the request changes; the predicates never ran.'
           : 'the planner refused every seed in this window; the predicates never ran.';
     else if (r.code === 2) {
@@ -2074,7 +2131,9 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
   if (sweep) {
     if (Array.isArray(sweep.held_by)) v.held_by = sweep.held_by.slice(0, 24);
     if (Array.isArray(sweep.planner_refusals))
-      v.planner_refusals = sweep.planner_refusals.slice(0, 12);
+      v.planner_refusals = sweep.catalog
+        ? sweep.planner_refusals.slice(0, 12)
+        : sweep.planner_refusals;
   }
   // The outcome's meaning interpolates only recorded counts; an 'arguments
   // refused' record carries none and its meaning needs none. The meaning is
@@ -2265,6 +2324,9 @@ const functionsField = z
 const titleField = z
   .string()
   .max(MAX_LINE_CHARS)
+  // The Python bridge cannot pass a title containing NUL as a command-line argument.
+  // eslint-disable-next-line no-control-regex
+  .regex(/^[^\u0000]*$/)
   .optional()
   .describe(
     'The song\'s title, CARRIED into the blueprint and never inferred. Declaring one answers "is the title in the hook?" instead of leaving it refused as TITLE_UNDECLARED — and the answer can be NO: TITLE_NOT_IN_HOOK is a whole-draft FLAG (counted in whole_flags), so a title whose words are not a contiguous run inside the hook line (or the hook inside the title) keeps the draft from grading clean — lyric_grade exits 3 on it, or 2 when coverage is also incomplete. Containment is a normalised test of whole words as one unbroken run, in the same order, not a substring match. A title with more words than the hook can never be answered YES by any draft and is refused as TITLE_LONGER_THAN_HOOK rather than charged. Omit it and the question is reported as TITLE_UNDECLARED, not answered — which holds nothing back. A title is OPTIONAL. On a plan that declares no hook (the plan can omit one) a title only names the song — the question is not asked and nothing is held back for it.'
@@ -2800,7 +2862,7 @@ export const LYRIC_TOOL_SCHEMAS = {
       .number()
       .int()
       .min(0)
-      .max(2147483000)
+      .max(MAX_SWEEP_START)
       .describe(
         'First seed of the window, inclusive. Non-negative: a sweep range is spelled LO-HI and a negative LO cannot be spelled.'
       ),
@@ -2810,7 +2872,7 @@ export const LYRIC_TOOL_SCHEMAS = {
       .min(1)
       .max(MAX_SWEEP_SEEDS)
       .describe(
-        `How many consecutive seeds to plan (1-${MAX_SWEEP_SEEDS}); every seed in the window is planned, which is why the window is bounded. Sweeps COMPOSE exactly — under the same declarations each seed plans one fixed shape, so calling again with seed_from = next_seed_from continues the search and the counts add. This is pagination, not truncation.`
+        'How many consecutive seeds to plan. Every seed in the window is planned for the setting under consideration. The window size can change which catalog setting and seed are accepted.'
       ),
     want: z
       .array(z.string().max(MAX_WANT_CHARS))
@@ -3244,6 +3306,8 @@ export function registerLyricTools(server, tool) {
           const report = wrote >= 0 ? r.stdout.slice(0, wrote).trimEnd() + '\n' : r.stdout;
           const plan = JSON.parse(await readFile(path.join(dir, 'plan.json'), 'utf8'));
           verdict.plan = plan;
+          const spans = r.lyric_result?.multiword_relations;
+          if (spans && Object.keys(spans).length) verdict.multiword_relations = spans;
           verdict.plan_sha256 = planSha256Of(plan);
           verdict.plan_request = planRequest(plan);
           // How each thing a new song states was stated, and what the plan
@@ -3402,7 +3466,7 @@ export function registerLyricTools(server, tool) {
           verdict.next = unjudgedNext(
             verdict,
             (verdict.flags || 0) + (verdict.whole_flags || 0)
-              ? 'The flags in `standing` need a change too. Then call lyric_grade again with the complete changed draft and the same seed and declarations.'
+              ? 'The flags in `blocking` need a change too. Then call lyric_grade again with the complete changed draft and the same seed and declarations.'
               : 'Then call lyric_grade again with the complete changed draft and the same seed and declarations.'
           );
         }
@@ -4008,7 +4072,12 @@ export function registerLyricTools(server, tool) {
                   if (named && expected !== planSha256) throw refuse(planChangedRefusal(a.seed));
                 } else if (named) {
                   const stopped = verdictOf(built);
-                  if (!stopped.plan_refusal) return stopped;
+                  if (!stopped.plan_refusal) {
+                    if (built.code === 1)
+                      stopped.meaning +=
+                        ' The plan step failed before revision began. Once planning is available, retry lyric_revise with the same arguments and plan hash.';
+                    return stopped;
+                  }
                   const reason = String(stopped.refusal ?? '')
                     .split('\n')[0]
                     .trim();
@@ -4503,7 +4572,15 @@ export function registerLyricTools(server, tool) {
                           ? // The next step is read off what was refused (#676):
                             // a declaration is not cleared by a pronunciation.
                             '\n\nNOT CERTIFIED: no line is open, but coverage is incomplete (see `coverage`). ' +
-                            uncertifiedAdvice(verdict)
+                            (a.seed != null
+                              ? uncertifiedAdvice(verdict)
+                              : unjudgedNext(
+                                  verdict,
+                                  'In a session read coverage with get_operation detail "coverage". Check the corrected draft and declarations with lyric_check, then start lyric_revise without a seed with `new_run: true`.' +
+                                    (refusedByRemedy(verdict).reading
+                                      ? ' In a session, get_operation detail "pronunciations" lists reading options.'
+                                      : '')
+                                ))
                           : '';
                   return {
                     content: [
@@ -4611,8 +4688,7 @@ export function registerLyricTools(server, tool) {
         'is NOT a predicate rejecting a shape, so with `planned 0` the predicates never ran; sweep_outcome names ' +
         'the case, planner_refusals gives each reason and whether it is about the request (another window ' +
         "refuses the same way) or that seed's own draw (another seed may plan), and held_by counts, per " +
-        `predicate, the planned seeds it held for on its own. The window is bounded at ${MAX_SWEEP_SEEDS} seeds per call and sweeps compose ` +
-        'exactly — continue from next_seed_from and add the counts. Selective wants may require more windows. ' +
+        'predicate, the planned seeds it held for on its own. Each window is bounded. The window size can affect which catalog setting and seed are accepted. ' +
         EXECUTION_CONTRACT,
       inputSchema: LYRIC_TOOL_SCHEMAS.lyric_sweep,
     },
@@ -4708,7 +4784,7 @@ export function registerLyricTools(server, tool) {
         'ways a revision goes wrong and all three are silent: it fixes the flagged line and breaks another, it ' +
         'satisfies the group with a word that changes what the line says, or it quietly rewrites lines nobody ' +
         'asked about. Declare `targeted` to turn the third one on. READ `accepted`, NOT `exit_code`: this verb ' +
-        'exits 0 for ACCEPTED and REJECTED alike, because the verdict is an answer and not an error. IT IS A DIFF, ' +
+        'exits 0 for ACCEPTED and REJECTED alike. Neither saves a draft. On rejection keep before and retry the diff. IT IS A DIFF, ' +
         'NOT A GRADE — it reports what this change fixed and what it introduced (in `new`), and says nothing ' +
         "about a defect that survived it untouched. Whether a whole draft is clean is lyric_grade's question (planned) or " +
         "lyric_check's (pasted); a song is finished only at a lyric_revise stop condition. " +
@@ -4786,8 +4862,7 @@ export function registerLyricTools(server, tool) {
     {
       title: 'Structure a pasted song (the second door into the pipeline)',
       description:
-        'THE FIRST STEP FOR LYRICS A HUMAN PASTES, before lyric_check: a pasted song goes through every step a ' +
-        'planned one does, and the first is to STRUCTURE it. The harness reads the paste as printed: a row that is ' +
+        'THE FIRST STEP FOR LYRICS A HUMAN PASTES, before lyric_check: STRUCTURE the paste. The harness reads the paste as printed: a row that is ' +
         'only a [SECTION] marker declares a section, a blank row is a stanza break (as an empty entry in `lines`, ' +
         'or a blank row in `lines_text`; with neither marks nor breaks the sectioning is refused), and a ' +
         "'---' rule is set aside and listed in `set_aside`; a bracketed label ([Chorus], [Spoken]) is taken out of its " +
@@ -4799,7 +4874,7 @@ export function registerLyricTools(server, tool) {
         '`groups` and `returns` strings numbered over those lines: hand `lines` with that mandate to lyric_check and ' +
         'lyric_revise, so they grade the lines the mandate names. `refusals` lists each refused coordinate with its ' +
         'reason — a work order, never a guess. Optional catalog_form reports its declared shape separately from the recovered mandate. The meter is always refused (counting gives syllables, not a bar ' +
-        'grid — declare one with a blueprint), so exit 3 is the ordinary result; a REPEAT edge that binds at a ' +
+        'grid). Carry a supplied blueprint and subdivision into the check and revision. Otherwise leave meter unjudged and proceed without asking. Exit 3 is ordinary; a REPEAT edge that binds at a ' +
         'placement is refused with the reason the cover does not spell it — declare the placed returns you mean in ' +
         '`returns` (N.PLACE,N.PLACE). Derived coordinates are NOT independent of the grader: a recovered web graded ' +
         'at the same cut cannot fail on rhyme, and the report says so. `placements` narrows the cover: the default ' +
@@ -4847,15 +4922,15 @@ export function registerLyricTools(server, tool) {
         if (rec && (r.code === 0 || r.code === 3)) {
           v.meaning =
             r.code === 0
-              ? 'recovered — every coordinate obtained; none refused. Hand `lines` with `mandate` to lyric_check and lyric_revise.'
-              : 'recovered with REFUSALS — each coordinate under `refusals` carries its reason and must be DECLARED by the caller before the graders can ask about it (the meter always: counting gives syllables, not a grid). Hand `lines` with `mandate` to lyric_check and lyric_revise.';
+              ? 'recovered — every coordinate obtained; none refused. Hand `lines` with `mandate` to lyric_check.'
+              : 'recovered with REFUSALS — see `refusals` for reasons. Carry a supplied meter grid as blueprint and subdivision. Otherwise leave meter unjudged and proceed without asking. Hand `lines` with `mandate` to lyric_check.';
           v.lines = rec.lines;
           if (rec.paragraph_starts?.length === rec.lines.length) {
             v.paragraph_text = rec.lines
               .map((line, i) => (i && rec.paragraph_starts[i] ? '\n' : '') + line)
               .join('\n');
-            v.meaning =
-              'Recovered source paragraph layout. Use paragraph_text as lines_text for checking, or draft_text for revision.';
+            v.meaning +=
+              ' Recovered source paragraph layout. Use paragraph_text as lines_text for checking, or draft_text for revision.';
           }
           if (rec.printed_lines) {
             v.printed_lines = rec.printed_lines;
@@ -4887,7 +4962,10 @@ export function registerLyricTools(server, tool) {
         'not the paste. ' +
         'A declaration is REQUIRED: nothing declared means ' +
         'nothing mandated, and "nothing flagged" about that would be a vacuous pass. FLAGS are defects with line ' +
-        'numbers; everything else is reported as notes, which are measurements. The exit code is the verdict, as on ' +
+        'numbers; everything else is reported as notes, which are measurements. A clean requested check is complete. ' +
+        'In a session read `blocking`, `certified` and `not_checked`. Use get_operation with the same `operation_id` ' +
+        'and `detail` "findings", "coverage" or "pronunciations" for specifics. For all fields below use `detail` "full". ' +
+        'The exit code is the verdict, as on ' +
         'lyric_grade: 0 when nothing stands, 3 when a FLAG stands, 2 when coverage is incomplete; at 3 and at 2 `next` ' +
         'says what to do. Read `flags` and `whole_flags` for ' +
         'what stands, `certified` and `coverage` for whether every declared pair and requested layer was judged ' +
@@ -5088,12 +5166,12 @@ export function lyricInstructions({ kitchen = false } = {}) {
     "row that names that section, in its place; a later section whose bracket is the first of its name's says so " +
     'in its own row instead of printing it; and a later section that prints none of the rows the first of its name ' +
     'says every later one has, has those rows. For ' +
-    'lyrics a user pastes, the SAME steps as a planned song: lyric_recover FIRST to structure them (blank stanza ' +
+    'lyrics a user pastes, lyric_recover FIRST to structure them (blank stanza ' +
     'breaks as empty entries, [SECTION] rows as they are; fewer `placements` for a long paste) — ' +
     'it hands back the sung `lines`, the `mandate` (groups/returns) numbered over them, and the ' +
-    'coordinates it REFUSED with their reasons (the meter, always) for the user to declare — then lyric_check ' +
-    'with those lines and that mandate (and a declared blueprint + subdivision when the user gives the grid), ' +
-    'then lyric_revise WITHOUT a seed, with the same lines and mandate, to drive the loop to a stop condition; a ' +
+    'coordinates it REFUSED with their reasons. A text cannot supply meter. Call lyric_check ' +
+    'with those lines and that mandate. Carry a supplied blueprint + subdivision throughout, otherwise leave meter unjudged and proceed without asking. ' +
+    'A clean requested check is complete. For revision call lyric_revise WITHOUT a seed, with the same lines and mandate. A ' +
     'bare lyric_check on a paste is the rhyme and floor layers only, and its verdict says so. lyric_verify ' +
     'judges a CHANGE to one, which is the other half of a revision round: read its `accepted`, not its exit ' +
     'code, and remember it is a DIFF that cannot report a defect surviving untouched. FLAGS are defects; ' +

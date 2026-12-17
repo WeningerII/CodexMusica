@@ -23,6 +23,14 @@
 // limits how OFTEN a caller can ask, the schemas limit how EXPENSIVE one ask
 // can be. Neither substitutes for the other.
 
+export function mcpLimits(env = process.env) {
+  return {
+    perIpPerMinute: Number(env.MCP_IP_RPM) || 60,
+    perIpPerHour: Number(env.MCP_IP_RPH) || 600,
+    maxBatch: Number(env.MCP_MAX_BATCH) || 8,
+  };
+}
+
 /** Fixed windows over an in-process Map. */
 export class Windows {
   constructor() {
