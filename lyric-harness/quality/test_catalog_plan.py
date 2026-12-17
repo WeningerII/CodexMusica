@@ -30,11 +30,20 @@ def ends(*lines, relation=None):
 
 class CatalogPlannerTests(unittest.TestCase):
     def test_brief_and_report_share_the_catalog_inspection(self):
+        from quality import corpus_lines
+
+        # Match the number of comparisons in the native parity run.
+        for offset in range(4):
+            seed = corpus_lines.seed() + offset
+            with self.subTest(seed=seed):
+                self._check_catalog_inspection(seed)
+
+    def _check_catalog_inspection(self, seed):
         import lyric_harness as lh
         from quality import corpus_lines, fit, revise, schemes
 
-        built = plan.make_plan(corpus_lines.seed())
-        lines = corpus_lines.lines(built["total_lines"], self.id())
+        built = plan.make_plan(seed)
+        lines = corpus_lines.lines(built["total_lines"], self.id(), seed_value=seed)
         mandate = schemes.mandate(
             [g.split(",") for g in built["groups"].split(";") if g],
             len(lines), returns=built["returns"] or None,
@@ -53,6 +62,9 @@ class CatalogPlannerTests(unittest.TestCase):
         merges.assert_called_once()
         self.assertIs(merges.call_args.kwargs["rep"], found["grade"])
         self.assertIs(merges.call_args.args[-1], grade.call_args.kwargs["sections"])
+        self.assertEqual(found["merges"], rv.group_merges(
+            lines, mandate, profile=options["profile"],
+            sections=grade.call_args.kwargs["sections"]))
         self.assertEqual([b.line_no for b in briefs], sorted(found["per_line"]))
         for brief in briefs:
             self.assertIs(brief.findings, found["per_line"][brief.line_no])
