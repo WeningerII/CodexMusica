@@ -4655,6 +4655,24 @@ class Reviser:
         no scope — every mandate this repo builds from the CLI — neither is
         ever emitted and every finding here is bit-for-bit what it was.
         """
+        if (getattr(self.lex, "catalog_selection", None)
+                or isinstance(blueprint, dict) and blueprint.get("song_form")):
+            from quality.catalog_grading import _count_readers
+            best = None
+            for reader in _count_readers(self.lex, lines, blueprint):
+                # Never reuse scores cached under another pronunciation.
+                trial = Reviser(reader, self.decl, self.rdecl, self.floor, self.writing)
+                trial._pronunciation_origin = self._pronunciation_origin
+                result = trial.inspect(lines, mandate, profile, blueprint, subdivision, assume)
+                cost = (len(result["coverage"]["refused_obligations"])
+                        + sum(f.severity == "flag" for f in result["whole"])
+                        + sum(f.severity == "flag" for fs in result["per_line"].values() for f in fs))
+                if best is None or cost < best[0]:
+                    best = cost, result
+                if not cost:
+                    break
+            if best is not None:
+                return best[1]
         m = self.mandate(lines, mandate)
         per, whole = {}, []
         seen = {}

@@ -730,7 +730,15 @@
           "group": "remaining"
         },
         {
-          "name": "an operation cut by a process restart says how many in a row; after two, resuming is the person’s choice",
+          "name": "an interrupted sweep crosses engines with only the submitted inputs",
+          "group": "remaining"
+        },
+        {
+          "name": "a bare crash reopens only when the new session draws a fresh start",
+          "group": "remaining"
+        },
+        {
+          "name": "a resumable operation stays with the writer through repeated process restarts",
           "group": "remaining"
         },
         {

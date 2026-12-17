@@ -237,6 +237,11 @@ try {
   nearLimit.retained_metadata = 'x'.repeat(1040 * 1024);
   const capacity = verdict(await call({ state: encodeState(nearLimit), answer: proposed[0] }));
   assert.equal(capacity.status, 'journal_capacity');
+  assert.match(
+    capacity.meaning,
+    /Keep this recovery artifact and final_draft.*cannot resume.*independent new_run work/
+  );
+  assert.match(capacity.report, /accepted draft preserved.*not certified.*Keep the journal/);
   assert.equal(capacity.new_run_required, true);
   assert.equal(capacity.resumable, false);
   assert.equal(capacity.certified, false);
@@ -247,6 +252,14 @@ try {
   const refused = await call({ state: capacity.state });
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /JOURNAL_CAPACITY.*cannot resume/);
+  const exported = await call({ recover_only: true, state: capacity.state });
+  assert.notEqual(exported.isError, true);
+  const recovered = JSON.parse(exported.content[0].text);
+  assert.deepEqual(recovered.final_draft, capacity.final_draft);
+  const fresh = verdict(await call({ ...DECL, draft: recovered.final_draft, new_run: true }));
+  assert.notEqual(fresh.run_id, capacity.run_id);
+  assert.equal(fresh.exit_code, first.exit_code);
+  assert.deepEqual(fresh.final_draft, recovered.final_draft);
   console.log(
     'deferred continuation: exact accepted prefix, declaration carry and state-only restart passed'
   );
