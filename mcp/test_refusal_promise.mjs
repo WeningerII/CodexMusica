@@ -950,11 +950,53 @@ row({
   code: 'Job persistence unavailable',
   where: 'job_store.js assertHealthy(): the store latched after a failed write',
   shape: 'bare',
-  owner: 'D9',
+  phrases: [
+    '. No session was opened. Once storage is restored, retry begin_lyrics with the same arguments.',
+  ],
   reach: async (r) => {
+    const session_id = r.seed('lyrics');
+    const operation_id = interrupted(r, 'lyric_sweep', (s) => s);
     r.store.failure = 'disk full';
-    return r.call('begin_lyrics', {});
+    const before = r.store.records.size;
+    assert.throws(() => r.store.assertHealthy(), { code: 'JOB_PERSISTENCE_UNAVAILABLE' });
+    const refused = await r.call('begin_lyrics', {});
+    const submitted = await r.call('lyric_revise', { session_id });
+    assert.ok(
+      submitted.text.endsWith(
+        '. Once storage is restored, repeat the same call with the same session_id and arguments.'
+      )
+    );
+    assert.doesNotMatch(submitted.text, /retry begin_lyrics|Call get_operation/);
+    const resumed = await r.call('resume_operation', { operation_id });
+    assert.ok(
+      resumed.text.endsWith('. Call get_operation with the operation_id to read the saved receipt.')
+    );
+    assert.doesNotMatch(resumed.text, /retry begin_lyrics|repeat the same call/);
+    assert.equal(r.store.records.size, before);
+    return refused;
   },
+});
+
+test('only failed admissions identify a pre-dispatch storage failure', () => {
+  const store = new JobStore(null);
+  const sessions = new WorkflowSessions({ store, execute: () => assert.fail() });
+  const { session_id } = sessions.open('lyrics');
+  const operation = interrupted({ sessions, store }, 'lyric_sweep', (s) => s);
+  const before = [...store.records.keys()];
+  store.failure = new Error().name;
+  const code = 'JOB_PERSISTENCE_UNAVAILABLE';
+  assert.throws(() => sessions.open('lyrics'), { code, failedAdmission: 'open' });
+  assert.throws(() => sessions.submit(session_id, 'lyrics', 'lyric_sweep', {}), {
+    code,
+    failedAdmission: 'submit',
+  });
+  assert.throws(() => sessions.resume(operation, 'lyrics'), { code, failedAdmission: 'resume' });
+  assert.throws(
+    () => store.write(store.get(operation)),
+    (error) => error.code === code && !Object.hasOwn(error, 'failedAdmission')
+  );
+  assert.deepEqual([...store.records.keys()], before);
+  assert.equal(sessions.queued.size, 0);
 });
 
 // --- Retired receipts, in a store small enough to retire them.

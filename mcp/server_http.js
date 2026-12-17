@@ -28,7 +28,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import { counts } from './engine.js';
 import { createChatRouter } from './chat.js';
-import { Windows, clientIp } from './ratelimit.js';
+import { Windows, clientIp, mcpLimits } from './ratelimit.js';
 import { JobStore, createJobRouter, liveBuildIdentity, redactJobCapability } from './job_store.js';
 import { withExecutionContext } from './execution_context.js';
 import { HTTP_REQUEST_BYTES } from './payload_limits.js';
@@ -84,11 +84,7 @@ const MCP_PATH = process.env.MCP_PATH || '/mcp';
 // batch is now refused above `maxBatch`, every message in it counts against
 // both windows, and its messages run one at a time with the event loop free
 // between them.
-const MCP_LIMITS = {
-  perIpPerMinute: Number(process.env.MCP_IP_RPM) || 60,
-  perIpPerHour: Number(process.env.MCP_IP_RPH) || 600,
-  maxBatch: Number(process.env.MCP_MAX_BATCH) || 8,
-};
+const MCP_LIMITS = mcpLimits();
 const mcpWindows = new Windows();
 
 const app = express();
@@ -756,7 +752,10 @@ function tooMany(res, retryAfterMs) {
   res.setHeader('Retry-After', String(secs));
   res.status(429).json({
     jsonrpc: '2.0',
-    error: { code: -32000, message: `Rate limit exceeded. Retry in ${secs}s.` },
+    error: {
+      code: -32000,
+      message: `Rate limit exceeded (${MCP_LIMITS.perIpPerMinute}/minute, ${MCP_LIMITS.perIpPerHour}/hour per IP). Nothing dispatched. Wait ${secs}s, then retry this identical request.`,
+    },
     id: null,
   });
 }

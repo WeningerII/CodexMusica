@@ -298,7 +298,20 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
         // a JSON block after the text, never in the text itself. It holds no
         // next session_id, so it is not a receipt: an immediate refusal still
         // has none (the init guidance).
-        const content = [{ type: 'text', text: error.message }];
+        // A recipe computed without a receipt has already returned through
+        // unsaved(). Only a failed admission needs the service-failure step.
+        let text = error.message;
+        if (error.code === 'JOB_PERSISTENCE_UNAVAILABLE') {
+          if (error.failedAdmission === 'open' && name === 'begin_lyrics')
+            text +=
+              '. No session was opened. Once storage is restored, retry begin_lyrics with the same arguments.';
+          else if (error.failedAdmission === 'submit' && args.session_id)
+            text +=
+              '. Once storage is restored, repeat the same call with the same session_id and arguments.';
+          else if (error.failedAdmission === 'resume' && name === 'resume_operation')
+            text += '. Call get_operation with the operation_id to read the saved receipt.';
+        }
+        const content = [{ type: 'text', text }];
         if (error.receipt)
           content.push({
             type: 'text',

@@ -4049,7 +4049,12 @@ export function registerLyricTools(server, tool) {
                   if (named && expected !== planSha256) throw refuse(planChangedRefusal(a.seed));
                 } else if (named) {
                   const stopped = verdictOf(built);
-                  if (!stopped.plan_refusal) return stopped;
+                  if (!stopped.plan_refusal) {
+                    if (built.code === 1)
+                      stopped.meaning +=
+                        ' The plan step failed before revision began. Once planning is available, retry lyric_revise with the same arguments and plan hash.';
+                    return stopped;
+                  }
                   const reason = String(stopped.refusal ?? '')
                     .split('\n')[0]
                     .trim();

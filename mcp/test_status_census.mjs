@@ -486,6 +486,10 @@ test('a clean grade or check is never finished; a verdict-less result has no out
   assert.equal(withOutcome('lyric_revise', refused), refused);
   const recipe = { content: [{ type: 'text', text: JSON.stringify({ exit_code: 0 }) }] };
   assert.equal(withOutcome('render_recipe', recipe), recipe);
+  const crash = { code: 1, stdout: '', stderr: '' };
+  const saved = _verdictInternals.verdictOf({ ...crash, checkpoint: { accepted_lines: [] } });
+  assert.equal(saved.meaning, _verdictInternals.EXIT_MEANING[crash.code]);
+  assert.equal(_verdictInternals.verdictOf(crash).certified, false);
 });
 
 // Real calls through the raw engine: the field is on what comes back.

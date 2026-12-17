@@ -273,7 +273,10 @@ export class JobStore {
   }
 
   assertHealthy() {
-    if (this.failure) throw new Error(`Job persistence unavailable: ${this.failure}`);
+    if (this.failure)
+      throw Object.assign(new Error(`Job persistence unavailable: ${this.failure}`), {
+        code: 'JOB_PERSISTENCE_UNAVAILABLE',
+      });
   }
 
   sizeOf(id) {
