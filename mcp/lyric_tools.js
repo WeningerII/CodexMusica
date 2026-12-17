@@ -88,7 +88,6 @@ import {
   isAutomaticForm,
   automaticSweepArgs,
   noneKeptMeaning,
-  noneKeptDeclared,
 } from './lyric_workflow.js';
 import {
   applyLexiconBasis,
@@ -2044,7 +2043,7 @@ function extractSweepCounts(stdout) {
 // record (an earlier release) falls back to the counts its report prints;
 // that is the only prose-derived count.
 const SWEEP_COUNTS = ['swept', 'planned', 'planner_refused', 'accepted_count'];
-function sweepVerdict(v, r, { from, n, declared = {} }) {
+function sweepVerdict(v, r, { from, n }) {
   const sweep =
     r.lyric_result?.version === 1 && r.lyric_result.sweep?.version === 1
       ? r.lyric_result.sweep
@@ -2086,7 +2085,7 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
       if (typeof sweep?.accept_share_bound === 'number')
         v.accept_share_bound = sweep.accept_share_bound;
       if (Array.isArray(sweep?.held_by)) v.held_by = sweep.held_by.slice(0, 24);
-      v.window_meaning = noneKeptMeaning(v, declared);
+      v.window_meaning = noneKeptMeaning(v);
     }
   }
   v.sweep_outcome = sweep?.outcome ?? null;
@@ -4732,7 +4731,7 @@ export function registerLyricTools(server, tool) {
             Number(/seed (-?\d+)/.exec(seed[0])[1])
           )
         );
-      const result = sweepVerdict(v, r, { from, n, declared: noneKeptDeclared(a) });
+      const result = sweepVerdict(v, r, { from, n });
       if (v.catalog_selection && result.accepted_shown?.length) {
         const { tool, args: next } = sweepNextCall(a, result.accepted_shown[0]);
         result.next_call = { tool, args: next };

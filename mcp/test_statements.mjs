@@ -239,13 +239,8 @@ test('catalog instructions and refusal templates suggest no values', async () =>
       [
         'mcp/lyric_workflow.js',
         [
-          'ask the person whether to state a length',
-          'declare a target length',
-          'declare the section roster',
-          'continue from next_seed_from',
           'no seed in THIS WINDOW satisfies every predicate.',
-          'Before dropping a predicate:',
-          'What is left is to change or remove a predicate.',
+          'Follow `outcome.call` for the next lyric_sweep',
         ],
       ],
       ['mcp/workflow_tools.js', ['Who acts next when this receipt']],

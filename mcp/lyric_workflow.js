@@ -548,15 +548,6 @@ export function statementsOf(args, wantKey = 'want') {
     conflict: DRAWABLE.filter((f) => drawn.has(f) && hasValue(args, f)),
   };
 }
-// -> {field: whether the none-kept advice counts this call as stating it}: a
-// value, a stating want, or a draw. For the length, only a want that pins it
-// (`lines=N`) counts: a cap or a floor leaves the length drawn, which is the
-// case that advice is for. Such a call with `lines` also in `draw` gives
-// 'draw': the planner is sent no length either way, and the advice must say
-// to state one in place of the draw, since one beside it is
-// STATEMENT_CONFLICT. The creation gate's own rule is statementsOf, where
-// any `lines` want states the length: there the question is whether the
-// person chose something about it, and a cap is that choice.
 export const isAutomaticForm = (args) => args.form === undefined && args.catalog_form === undefined;
 
 export const MAX_SWEEP_START = 2147483000;
@@ -577,16 +568,6 @@ export function automaticSweepArgs(args) {
   };
 }
 
-const pinned = (want) => /(<=|>=|=)/.exec(String(want))?.[1] === '=';
-export const noneKeptDeclared = (args, wantKey = 'want') =>
-  Object.fromEntries(
-    statementsOf(args, wantKey).rows.map((s) => [
-      s.row.field,
-      s.row.field !== 'lines' || s.said !== 'want' || s.wants.some(pinned)
-        ? !!s.said
-        : list(args?.draw).includes('lines') && 'draw',
-    ])
-  );
 const wantLabel = (k) => (k.endsWith('.*') ? `${k.slice(0, -1)}F` : k);
 // -> what a STATEABLE field's own description says a new-song session's
 // lyric_sweep needs of it, read from its row.
@@ -1245,37 +1226,15 @@ const sweepRequest = (args) => {
 // The 95% bound on the share of seeds that plan, when none of `seeds` did.
 export const planShareBound = (seeds) => 1 - 0.05 ** (1 / seeds);
 
-// WHAT A WINDOW THAT KEPT NO SEED SAYS (writer plan, stage 2). The paragraph
-// was one fixed string: it told a caller who had declared `lines` to declare
-// it "if you have not", and pointed at held_by without saying a count. It is
-// now built from the verdict and the call:
-// - each predicate's own count, said, so the one that never holds is seen;
-// - the 95% bound that no seed kept leaves on the share of seeds kept;
-// - advice only for what the call did not state (a value, a stating `want`
-//   or a draw, and for the length a pinning want: noneKeptDeclared; a
-//   length the person drew under a cap is a question for the person);
-// - `row`, from a host that keeps receipts: the windows swept in a row under
-//   this request and their measured bound.
-const orList = (xs) =>
-  xs.length < 3 ? xs.join(' or ') : `${xs.slice(0, -1).join(', ')}, or ${xs[xs.length - 1]}`;
-export function noneKeptMeaning(v, declared = {}, row = null) {
+// The raw and cumulative measurements stay independent of the next call.
+// Only the host publishing the outcome knows whether another sweep follows.
+const NEXT_UNKEPT_SWEEP =
+  ' Follow `outcome.call` for the next lyric_sweep with the same declarations and predicates, and send nothing the person did not give.';
+export function noneKeptMeaning(v, row = null) {
   const pct = (x) => `${(100 * x).toFixed(1)}%`;
   const held = (Array.isArray(v.held_by) ? v.held_by : [])
     .map((h) => `${h.want} on ${h.held}`)
     .join('; ');
-  const advice = [];
-  // A length the person drew is theirs: the writer asks, it does not
-  // replace the draw.
-  if (declared.lines === 'draw')
-    advice.push(
-      'ask the person whether to state a length in `lines` (in place of `lines` in `draw`) or keep it drawn and loosen the cap (a drawn length is drawn long, so a length cap rarely holds)'
-    );
-  else if (declared.lines !== true)
-    advice.push(
-      'declare a target length in `lines` (a length the planner is not sent is drawn long, so a length cap rarely holds)'
-    );
-  if (!declared.functions) advice.push('declare the section roster in `functions`');
-  advice.push('continue from next_seed_from');
   return (
     'no seed in THIS WINDOW satisfies every predicate.' +
     (held ? ` Each predicate held on its own, of the ${v.planned} planned: ${held}.` : '') +
@@ -1284,10 +1243,7 @@ export function noneKeptMeaning(v, declared = {}, row = null) {
       : '') +
     (row && row.seeds > v.swept
       ? ` Across the windows swept in a row under this request, none of the ${row.seeds} seeds was kept: at most ${pct(row.bound)} of seeds are kept (95% bound).`
-      : '') +
-    (advice.length
-      ? ` Before dropping a predicate: ${orList(advice)}.`
-      : ' What is left is to change or remove a predicate.')
+      : '')
   );
 }
 const planRefusal = (v) =>
@@ -1924,6 +1880,18 @@ export function withOutcome(tool, result, args = {}, derive = outcomeOf) {
     // Kept ahead of `next_call` and `next`, which stay the verdict's last
     // fields where they exist.
     let { next_call, next, ...rest } = v;
+    if (sweep && typeof rest.window_meaning === 'string') {
+      // A session rechecks the raw verdict against its own dispatch.
+      if (rest.window_meaning.endsWith(NEXT_UNKEPT_SWEEP))
+        rest.window_meaning = rest.window_meaning.slice(0, -NEXT_UNKEPT_SWEEP.length);
+      if (
+        v.exit_code === 2 &&
+        v.planned > 0 &&
+        outcome.kind === 'next_call' &&
+        outcome.call?.tool === tool
+      )
+        rest.window_meaning += NEXT_UNKEPT_SWEEP;
+    }
     if (tool === 'lyric_plan' && v.exit_code === 0) {
       if (outcome.kind === 'unknown') {
         next_call = undefined;
@@ -2034,7 +2002,7 @@ function withRefusedInARow(task, name, result, args = {}) {
         ...block,
         text: JSON.stringify({
           ...rest,
-          window_meaning: noneKeptMeaning(v, noneKeptDeclared(args), {
+          window_meaning: noneKeptMeaning(v, {
             seeds: unkept.seeds,
             bound,
           }),

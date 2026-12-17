@@ -135,13 +135,17 @@ test('a sweep says what happened from its own record: four outcomes, counts and 
       /Each predicate held on its own, of the 19 planned: lines<=24 on 1; uses=verse,chorus on 19; /
     );
     assert.match(empty.window_meaning, /at most \d+\.\d% of seeds are kept under this request/);
-    // `uses=` states the sections, so the roster is not advised. `lines<=24`
-    // only caps the length, which is left drawn: that is the case the length
-    // advice is for, so it is given.
     assert.doesNotMatch(empty.window_meaning, /declare the section roster in `functions`/);
-    assert.match(
-      empty.window_meaning,
-      /Before dropping a predicate: declare a target length in `lines` \(a length the planner is not sent is drawn long, so a length cap rarely holds\) or continue from next_seed_from\.$/
+    assert.doesNotMatch(empty.window_meaning, /declare a target length|ask the person/);
+    assert.deepEqual(empty.outcome, {
+      kind: 'next_call',
+      by: 'writer',
+      call: { tool: 'lyric_sweep', args: { seed_from: empty.window.next_seed_from } },
+    });
+    assert.ok(
+      empty.window_meaning.endsWith(
+        ' Follow `outcome.call` for the next lyric_sweep with the same declarations and predicates, and send nothing the person did not give.'
+      )
     );
     assert.doesNotMatch(empty.window_meaning, /acceptance rate/);
     assert.doesNotMatch(empty.report, /unreachable in this range/);
