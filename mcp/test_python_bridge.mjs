@@ -233,8 +233,8 @@ test('expiry before dequeue and in the queue starts nothing, and cancellation wi
     if (cancel) controller.abort();
     const result = await ready(pending);
     assertBeforeDispatch(result, { cancel });
-    if (!cancel)
-      assert.match(result.stderr, queued ? /expired in queue/ : /expired before dequeue/);
+    if (cancel) assert.equal(result.stderr, 'harness request cancelled before dequeue');
+    else assert.match(result.stderr, queued ? /expired in queue/ : /expired before dequeue/);
   };
   try {
     for (const cancel of [false, true]) await probe(false, cancel);
@@ -294,6 +294,10 @@ test('warm and cold pre-dispatch exits close the broker without spending', async
           cancel: reason === 'cancel',
           blocked: reason === 'checkpoint' || reason === 'close',
         });
+        if (reason === 'cancel')
+          await t.test(workerEnabled ? 'warm cancellation' : 'cold cancellation', () => {
+            assert.equal(result.stderr, 'harness request cancelled before execution');
+          });
         assert.equal(result.accounting_unknown, reason === 'close');
         if (reason === 'checkpoint') assert.deepEqual(result.checkpoint, checkpoint);
         assert.equal(closes, 1);

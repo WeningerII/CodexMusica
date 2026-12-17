@@ -566,7 +566,12 @@ export function createPythonBridge({
       const captured = capture(maxOutputBytes, options.context, options.controlToken);
       if (options.signal?.aborted || performance.now() >= options.deadlineAt)
         return reject(
-          expired('harness request expired before execution', Boolean(options.signal?.aborted))
+          expired(
+            options.signal?.aborted
+              ? 'harness request cancelled before execution'
+              : 'harness request expired before execution',
+            Boolean(options.signal?.aborted)
+          )
         );
       dispatched(options);
       const child = worker || spawnWorker();
@@ -616,7 +621,12 @@ export function createPythonBridge({
         return resolve(
           failure(
             args,
-            expired('harness request expired before execution', Boolean(options.signal?.aborted))
+            expired(
+              options.signal?.aborted
+                ? 'harness request cancelled before execution'
+                : 'harness request expired before execution',
+              Boolean(options.signal?.aborted)
+            )
           )
         );
       dispatched(options);
@@ -788,7 +798,12 @@ export function createPythonBridge({
         return stamp(
           failure(
             args,
-            expired('harness request expired before dequeue', Boolean(options.signal?.aborted))
+            expired(
+              options.signal?.aborted
+                ? 'harness request cancelled before dequeue'
+                : 'harness request expired before dequeue',
+              Boolean(options.signal?.aborted)
+            )
           ),
           'killed'
         );
