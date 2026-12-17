@@ -21,6 +21,7 @@ import {
   paragraphCount,
   gradeParagraphs,
 } from './song-form-printing.mjs';
+import { isMeterField } from './song-form-line-requirements.mjs';
 
 const MAX_NODES = 8192;
 const MAX_DEPTH = 48;
@@ -635,6 +636,9 @@ export function checkForm(catalog, id, options = {}) {
         add(key, actual === undefined ? 'unknown' : actual === node[key] ? 'pass' : 'fail', {
           address: node.address,
           expected: node[key],
+          ...(options[readerRimes] &&
+            actual === undefined &&
+            isMeterField(key) && { readingField: key }),
         });
       }
     }
@@ -666,6 +670,9 @@ export function checkForm(catalog, id, options = {}) {
         {
           address: node.address,
           expected: node.children.length,
+          ...(options[readerRimes] &&
+            inferredCount === undefined &&
+            isMeterField(countKey) && { readingField: countKey }),
           ...(inferredCount !== undefined && { actual: inferredCount }),
         }
       );

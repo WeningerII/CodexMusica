@@ -60,6 +60,8 @@ test('real lyric sweep, plan and screen receipts persist between operations', as
     await sessions.wait(q.operation_id);
     const r = sessions.status(q.operation_id, 'lyrics');
     assert(!r.tool_result.isError, JSON.stringify(r));
+    assert.match(r.note, /^Not graded\..*finished_clean, exit_code 0 and certified true/);
+    assert.ok(r.note.includes(verdictOf(r.tool_result).outcome.call.tool));
     session_id = r.session_id;
     return verdictOf(r.tool_result);
   };

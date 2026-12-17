@@ -1336,6 +1336,18 @@ def _schema_of(name):
     return (bare, sch) if sch is not None else (None, None)
 
 
+def multiword_relations(plan):
+    """Required cross-word placements in the relations actually drawn."""
+    result = {}
+    for relation in dict.fromkeys(plan["relations"].values()):
+        name, schema = _schema_of(relation)
+        if schema:
+            for rule in schema.placement:
+                if rule.polarity and rule.kind in _WORD_KINDS:
+                    result[name] = rule.kind
+    return result
+
+
 def _domain_cap(sch):
     """-> (largest group this type's Differ claims allow, reason) — a
     pairwise Differ on a channel with d values is a clique needing d distinct
@@ -4940,11 +4952,10 @@ def sweep(seeds, wants=(), **plan_kw):
     for s, st, _, why in rows:
         if st == "refused":
             scope, reason, text = why
-            groups.setdefault((scope, reason),
-                              {"text": text, "seeds": []})["seeds"].append(s)
-    refusals = [{"scope": scope, "reason": reason, "text": g["text"],
-                 "seeds": g["seeds"]}
-                for (scope, reason), g in groups.items()]
+            groups.setdefault((scope, reason, text), []).append(s)
+    refusals = [{"scope": scope, "reason": reason, "text": text,
+                 "seeds": seeds}
+                for (scope, reason, text), seeds in groups.items()]
     return {"accepted": accepted, "planned": planned, "refused": refused,
             "wants": wants, "seeds": len(seeds), "passed": passed,
             "refusals": refusals}
@@ -7139,9 +7150,13 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
         if not assign_imitative_score(rng, plan, song_form["imitationRepeats"]):
             raise SeedRefused("the selected voice entries and loops do not fit this score grid")
     if song_form and any("melodyGroup" in p for p in song_form["sections"]):
-        from quality.melody import assign_section_melodies
+        from quality.melody import MelodyValidationError, assign_section_melodies
         try:
             assign_section_melodies(rng, plan["sections"], song_form["sections"], sub)
+        except MelodyValidationError as exc:
+            # Only these section scores came from the draw. A stated
+            # phrase was validated separately before the section layout.
+            raise SeedRefused(str(exc)) from exc
         except ValueError as exc:
             raise PlanRefused(str(exc)) from exc
     plan["writer_brief"] = writer_brief(plan)
