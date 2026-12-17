@@ -438,7 +438,7 @@ function creationNote(receipt, outcome, routed = false) {
   let move;
   if (routed) move = `Follow outcome.call: ${next} with the args it names.`;
   else if (outcome.kind === 'unknown')
-    move = 'Read only if a recovery call is given. Do not resubmit.';
+    move = `Follow outcome.call: ${next} with the args it names. It is a read. Do not send the work again.`;
   else if (next === 'lyric_grade')
     move =
       tool === 'lyric_screen'

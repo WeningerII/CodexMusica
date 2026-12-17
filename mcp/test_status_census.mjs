@@ -497,7 +497,11 @@ test('a status alone never finishes a check or grade; a verdict-less result has 
   const { tools } = await expectedSharedSurface({ domain: 'lyrics', compatibility: false });
   const served = new Set(tools.map((tool) => tool.name));
   const noted = new Set();
-  for (const [, tool, verdict] of CASES) {
+  const statusOnly = CASES.filter(([, , v]) => v.uncertain_proposal).map(
+    ([name, tool, { uncertain_proposal: _flag, ...verdict }]) => [name, tool, verdict]
+  );
+  let reads = 0;
+  for (const [, tool, verdict] of [...CASES, ...statusOnly]) {
     if (!['lyric_grade', 'lyric_revise'].includes(tool)) continue;
     const result = withOutcome(tool, {
       content: [{ type: 'text', text: JSON.stringify(verdict) }],
@@ -516,12 +520,22 @@ test('a status alone never finishes a check or grade; a verdict-less result has 
     const executable = action.by === 'writer' && !!action.call?.tool;
     assert.equal('note' in receipt, executable);
     noted.add(executable);
-    if (!executable || action.kind === 'unknown') continue;
+    if (!executable) continue;
     const move = receipt.note.split(' Show only after ')[0];
     const named = move.split(/\b/).filter((word) => served.has(word));
     assert.deepEqual(named, [action.call.tool]);
+    if (action.kind === 'unknown') {
+      assert.equal(action.call.args.recover_only, true);
+      assert.ok(
+        move.endsWith(
+          `Follow outcome.call: ${action.call.tool} with the args it names. It is a read. Do not send the work again.`
+        )
+      );
+      reads++;
+    }
     if (verdict.exit_code === 4) assert.match(move, /pending question yourself/);
   }
+  assert.ok(reads > 0);
   assert.deepEqual(noted, new Set([false, true]));
   const crash = { code: 1, stdout: '', stderr: '' };
   const saved = _verdictInternals.verdictOf({ ...crash, checkpoint: { accepted_lines: [] } });
