@@ -631,6 +631,10 @@
           "group": "a"
         },
         {
+          "name": "catalog coverage locates unresolved readings in the draft and line-filtered detail",
+          "group": "d"
+        },
+        {
           "name": "editorial function readings bind the submitted text through grade, reconnect and revision",
           "group": "d"
         },
@@ -670,7 +674,7 @@
           "group": "remaining"
         },
         {
-          "name": "a clean grade or check is never finished; a verdict-less result has no outcome",
+          "name": "a status alone never finishes a check or grade; a verdict-less result has no outcome",
           "group": "remaining"
         },
         {
@@ -726,7 +730,15 @@
           "group": "remaining"
         },
         {
-          "name": "an operation cut by a process restart says how many in a row; after two, resuming is the person’s choice",
+          "name": "an interrupted sweep crosses engines with only the submitted inputs",
+          "group": "remaining"
+        },
+        {
+          "name": "a bare crash reopens only when the new session draws a fresh start",
+          "group": "remaining"
+        },
+        {
+          "name": "a resumable operation stays with the writer through repeated process restarts",
           "group": "remaining"
         },
         {
@@ -858,6 +870,22 @@
         },
         {
           "name": "the website chat preserves explicit named form choices through sweep and plan",
+          "group": "remaining"
+        },
+        {
+          "name": "malformed sweeps identify the refused arguments without dispatching a correction",
+          "group": "remaining"
+        },
+        {
+          "name": "the first sweep covers source alternatives, supplied counts and unresolved occurrences",
+          "group": "remaining"
+        },
+        {
+          "name": "a fixed clash is private and the refused sweep keeps its real window",
+          "group": "remaining"
+        },
+        {
+          "name": "the raw and session sweep schemas refuse a song relation before dispatch",
           "group": "remaining"
         },
         {

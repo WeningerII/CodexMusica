@@ -19,6 +19,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { catalogCountPairs, sameDeclaration } from './lyric_workflow.js';
+import { SONG_IDLE_MS, SONG_SCOPE } from './song_scope.js';
 
 export const RUN_TTL_MS = 6 * 60 * 60 * 1000;
 export const RUN_CAP = 64;
@@ -168,10 +169,19 @@ const RUN_ENTRY = (v) =>
   Number.isFinite(v[2]);
 
 export class RunLedger {
-  constructor(file = null, { now = () => Date.now(), log = console.error } = {}) {
+  constructor(
+    file = null,
+    { now = () => Date.now(), log = console.error, songIdleMs = SONG_IDLE_MS } = {}
+  ) {
     this.file = file;
     this.now = now;
     this.log = log;
+    // A SONG'S ENTRIES, FILED UNDER IT (song_scope.js): song scope ->
+    // [last activity, run digests, wire digests]. The song's entries go when
+    // its final result is delivered (forgetScope) or an hour after its last
+    // activity, with the song.
+    this.songIdleMs = songIdleMs;
+    this.songs = new Map();
     // digest -> [revision, finished 0|1, updated_at]; free and paid apart.
     this.runs = new Map();
     this.paidRuns = new Map();
@@ -212,6 +222,15 @@ export class RunLedger {
       ])
         for (const [k, v] of Object.entries(raw[key] || {}))
           if (/^[0-9a-f]{32}$/.test(k) && RUN_ENTRY(v)) map.set(k, v);
+      for (const [k, v] of Object.entries(raw.songs || {}))
+        if (
+          SONG_SCOPE(k) &&
+          Array.isArray(v) &&
+          Number.isFinite(v[0]) &&
+          [v[1], v[2]].every((a) => Array.isArray(a) && a.every((d) => /^[0-9a-f]{32}$/.test(d)))
+        )
+          this.songs.set(k, [v[0], new Set(v[1]), new Set(v[2])]);
+      this.dropIdleSongs();
     } catch (err) {
       if (err.code !== 'ENOENT') {
         this.loadFailed = true;
@@ -251,11 +270,52 @@ export class RunLedger {
       (w) => typeof w === 'string' && (this.paidUsed.has(digest(w)) || this.used.has(digest(w)))
     );
   }
+  // Deletes what one song filed here: its runs and the wires it used.
+  dropSong(scope) {
+    const song = this.songs.get(scope);
+    if (!song) return false;
+    for (const k of song[1]) {
+      this.runs.delete(k);
+      this.paidRuns.delete(k);
+    }
+    for (const k of song[2]) {
+      this.used.delete(k);
+      this.paidUsed.delete(k);
+    }
+    this.songs.delete(scope);
+    return true;
+  }
+  dropIdleSongs() {
+    const cutoff = this.now() - this.songIdleMs;
+    let changed = false;
+    for (const [scope, song] of this.songs)
+      if (song[0] < cutoff) changed = this.dropSong(scope) || changed;
+    return changed;
+  }
+  // The song is active now: its entries stay another songIdleMs.
+  touchSong(scope) {
+    const song = SONG_SCOPE(scope) ? this.songs.get(scope) : null;
+    if (song) song[0] = this.now();
+  }
+  forgetScope(scope) {
+    if (!SONG_SCOPE(scope) || !this.dropSong(scope)) return false;
+    this.save();
+    return true;
+  }
   // runId may be null: a call with no run record still uses up its wires.
-  mark(runId, revision, finished = false, usedKeys = [], { paid = false } = {}) {
+  mark(runId, revision, finished = false, usedKeys = [], { paid = false, scope = null } = {}) {
     const t = this.now();
     const runs = paid ? this.paidRuns : this.runs;
     const used = paid ? this.paidUsed : this.used;
+    this.dropIdleSongs();
+    let song = null;
+    if (SONG_SCOPE(scope)) {
+      song = this.songs.get(scope) || [t, new Set(), new Set()];
+      song[0] = t;
+      this.songs.set(scope, song);
+    }
+    if (song && runId) song[1].add(digest(runId));
+    if (song) for (const w of usedKeys) if (typeof w === 'string') song[2].add(digest(w));
     if (runId) {
       const k = digest(runId);
       const was = this.entry(k);
@@ -294,6 +354,9 @@ export class RunLedger {
         used: Object.fromEntries(this.used),
         paid_runs: Object.fromEntries(this.paidRuns),
         paid_used: Object.fromEntries(this.paidUsed),
+        songs: Object.fromEntries(
+          [...this.songs].map(([k, v]) => [k, [v[0], [...v[1]], [...v[2]]]])
+        ),
       });
       // Replaced atomically after a file and a directory fsync, as the other
       // runtime files are (LYRICS_RUNTIME.md): the guard is only as good as
@@ -351,7 +414,20 @@ export class RunStore {
     // not its bytes, so a re-spaced or re-encoded copy of a moved-past wire
     // is still that wire (BB8's R2). lyric_tools passes the decoder.
     wireKey = (w) => w,
+    // The song the current call belongs to (song_scope.js), or null. A song's
+    // records are kept for songIdleMs idle, and deleted with the song.
+    scope = () => null,
+    songIdleMs = SONG_IDLE_MS,
   } = {}) {
+    this.scopeOf = () => {
+      try {
+        const v = scope();
+        return SONG_SCOPE(v) ? v : null;
+      } catch {
+        return null;
+      }
+    };
+    this.songIdleMs = songIdleMs;
     this.ttlMs = ttlMs;
     this.cap = cap;
     this.textBudget = textBudget;
@@ -409,7 +485,8 @@ export class RunStore {
     // final write. Evicting that record mid-call makes put() reset the
     // revision to 1, allowing a stale revision to name a different state.
     for (const [k, r] of this.map)
-      if (!this.locks.has(k) && t - r.updated_at > this.ttlMs) this.map.delete(k);
+      if (!this.locks.has(k) && t - r.updated_at > (r.song_scope ? this.songIdleMs : this.ttlMs))
+        this.map.delete(k);
     for (const k of this.map.keys()) {
       if (this.map.size <= this.cap) break;
       if (!this.locks.has(k)) this.map.delete(k);
@@ -454,8 +531,10 @@ export class RunStore {
   // this record moves past is recorded as used.
   put(key, rec, inputs = [], { paid = false } = {}) {
     const previous = rec.run_id ? this.map.get(rec.run_id) : null;
+    const scope = this.scopeOf() ?? previous?.song_scope ?? null;
     const r = {
       ...rec,
+      ...(scope ? { song_scope: scope } : {}),
       key,
       run_id: rec.run_id || newRunId(),
       // After a restart or an eviction the record is gone but the ledger is
@@ -478,7 +557,7 @@ export class RunStore {
       r.revision,
       false,
       inputs.map(this.wireKey).filter((k) => k != null && !held.has(k)),
-      { paid }
+      { paid, scope }
     );
     this._sweep();
     return r;
@@ -491,11 +570,31 @@ export class RunStore {
       : null;
     this.ledger.mark(revision ? runId : null, revision ?? 0, true, inputs.map(this.wireKey), {
       paid,
+      scope: this.scopeOf() ?? this.map.get(runId)?.song_scope ?? null,
     });
     if (runId) this.map.delete(runId);
   }
   del(runId) {
     this.map.delete(runId);
+  }
+  // Deletes every record of one song, and its ledger entries.
+  forgetScope(scope) {
+    if (!SONG_SCOPE(scope)) return 0;
+    let count = 0;
+    for (const [k, r] of [...this.map])
+      if (r.song_scope === scope && !this.locks.has(k)) {
+        this.map.delete(k);
+        count++;
+      }
+    if (typeof this.ledger.forgetScope === 'function') this.ledger.forgetScope(scope);
+    return count;
+  }
+  // The song is active now: what it keeps here stays another songIdleMs.
+  touchSong(scope) {
+    if (!SONG_SCOPE(scope)) return;
+    const t = this.now();
+    for (const r of this.map.values()) if (r.song_scope === scope) r.updated_at = t;
+    this.ledger.touchSong?.(scope);
   }
   size() {
     this._sweep();
@@ -558,7 +657,7 @@ export function runRefusal(rec, args, mark = null) {
     return 'REFUSED: a continuation cannot replace the original replay draft. Omit draft to carry it, or use new_run with the new draft.';
   const who = typeof rec.seed === 'number' ? `seed ${rec.seed}` : 'the declared mandate';
   if (rec.status === 'uncertified')
-    return `REFUSED by the tool: the lyric_revise run for ${who} is UNCERTIFIED at exit 2 (no question pending). Coverage remains unresolved: ${(rec.refused_obligations || []).join(', ') || 'see the returned coverage record'}. Keep the returned final_draft. Inspect lyric_grade pronunciation options and explicitly declare any pronunciation you can establish, regrade, then send new_run:true with that draft and those declarations. Do not guess a reading to obtain certification.`;
+    return `REFUSED by the tool: the lyric_revise run for ${who} is UNCERTIFIED at exit 2 (no question pending). Coverage remains unresolved: ${(rec.refused_obligations || []).join(', ') || 'see the returned coverage record'}. Keep the returned final_draft. Inspect ${typeof rec.seed === 'number' ? 'lyric_grade' : 'lyric_check'} pronunciation options and explicitly declare any pronunciation you can establish, regrade, then send new_run:true with that draft and those declarations. Do not guess a reading to obtain certification.`;
   if (rec.status === 'parked') {
     const open = Array.isArray(rec.open) && rec.open.length ? rec.open.join(', ') : 'none';
     const tail = ` Continue it: rewrite the open line(s) (${open}) and call lyric_revise with \`run_id\`, \`run_revision\` ${rec.revision} and \`draft_text\` (the full song as ONE newline-separated string) — no \`answer\`, no \`state\`. Or send \`new_run: true\` to start an independent run on the draft you hold. (run ${rec.run_id})`;

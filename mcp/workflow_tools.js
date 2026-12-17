@@ -19,7 +19,7 @@ import { expectedSurface } from './surface_contract.js';
 import { executeNative, publicToolResult } from './workflow_sessions.js';
 import { DETAIL_PARTS } from './verdict_view.js';
 import { OUTCOME_ACTORS } from './lyric_workflow.js';
-import { CONNECTOR_VERSION } from './contract_version.js';
+import { CONNECTOR_VERSION, LYRIC_PHASES } from './contract_version.js';
 
 // /mcp is the endpoint the discovery card and server.json describe, so it
 // reports the same version they do.
@@ -60,7 +60,7 @@ const resultShape = {
     .number()
     .optional()
     .describe(
-      'On an operation interrupted by a process restart: how many restarts in a row cut it and the operations it was resumed from. At 2 or more the same work has not survived twice, and `outcome` gives the choice to resume again to the person.'
+      'On an operation interrupted by a process restart: how many restarts in a row cut it and the operations it was resumed from. For a new song, call resume_operation whenever resumable is true, including after repeated restarts.'
     ),
   resumable: z.boolean(),
   durable: z.boolean(),
@@ -84,7 +84,7 @@ const resultShape = {
     })
     .optional()
     .describe(
-      "Who acts next when this receipt has no finished tool result to say it (the operation is pending, interrupted or retired, or its tool refused in a new-song session): `kind` is next_call, decision or unknown, `by` is writer or person, and `call` is the tool with the arguments this server knows. On unknown, `call` is a read and nothing is sent again. A new-song lyric_sweep draws choices the catalog and caller leave open. A value and a draw for the same field appear in `conflict`; a plan call that cannot carry a declaration the person made lists it in `dropped`, and is the person's decision. A finished lyric tool says the same in its own verdict's `outcome`."
+      "Who acts next when this receipt has no finished tool result to say it (the operation is pending, interrupted or retired, or its tool refused in a creation or edit session): `kind` is next_call, decision or unknown, `by` is writer or person, and `call`, when present, is the tool with the arguments this server knows. A refused lyric_sweep whose arguments the writer must correct carries no `call`: the receipt's `tool` names the tool and the refusal's NEXT sentence says what to send. On unknown, `call` is a read and nothing is sent again. A new-song lyric_sweep draws choices the catalog and caller leave open. A value and a draw for the same field appear in `conflict`; a plan call that cannot carry a declaration the person made lists it in `dropped`, and is the person's decision. A finished lyric tool says the same in its own verdict's `outcome`."
     ),
 };
 const readOnly = {
@@ -211,8 +211,8 @@ function sessionDescription(name, text, compatibility) {
     return text.replace(
       'The window size can affect which catalog setting and seed are accepted.',
       compatibility
-        ? 'In a session, follow the call named in the outcome.'
-        : 'Follow the call named in the outcome.'
+        ? "In a session, follow the call named in the outcome, or the refusal's NEXT sentence when the outcome names none."
+        : "Follow the call named in the outcome, or the refusal's NEXT sentence when the outcome names none."
     );
   if (name !== 'lyric_revise' || !text.includes(RAW_RESTART)) return text;
   return text.replace(
@@ -298,7 +298,20 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
         // a JSON block after the text, never in the text itself. It holds no
         // next session_id, so it is not a receipt: an immediate refusal still
         // has none (the init guidance).
-        const content = [{ type: 'text', text: error.message }];
+        // A recipe computed without a receipt has already returned through
+        // unsaved(). Only a failed admission needs the service-failure step.
+        let text = error.message;
+        if (error.code === 'JOB_PERSISTENCE_UNAVAILABLE') {
+          if (error.failedAdmission === 'open' && name === 'begin_lyrics')
+            text +=
+              '. No session was opened. Once storage is restored, retry begin_lyrics with the same arguments.';
+          else if (error.failedAdmission === 'submit' && args.session_id)
+            text +=
+              '. Once storage is restored, repeat the same call with the same session_id and arguments.';
+          else if (error.failedAdmission === 'resume' && name === 'resume_operation')
+            text += '. Call get_operation with the operation_id to read the saved receipt.';
+        }
+        const content = [{ type: 'text', text }];
         if (error.receipt)
           content.push({
             type: 'text',
@@ -334,7 +347,7 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
       annotations: readOnly,
     },
     ({ operation_id, detail, lines }) =>
-      response(sessions.status(operation_id, domain, { detail, lines }))
+      response(sessions.status(operation_id, domain, { detail, lines, deliver: true }))
   );
 
   register(
@@ -363,7 +376,7 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
           "Open a private Codex Musica lyrics session and return its session_id. Phase 'create' (the default) is for a new song: the session enforces sweep → plan → screen → exact-draft grade → revise from receipts the server records. Phase 'edit' is for lyrics the user supplied: it skips those receipts and refuses lyric_sweep, lyric_plan and a seeded lyric_grade or lyric_revise. The phase is fixed for the session. You write every line; the service plans and grades, and lyric_revise asks you each question it needs answered. No lyric call reaches a model provider or spends money.",
         inputSchema: z.object({
           phase: z
-            .enum(['create', 'edit'])
+            .enum(LYRIC_PHASES)
             .default('create')
             .describe(
               "'create' (default) for a new song; 'edit' only for lyrics the user supplied. Fixed for the session."
@@ -554,7 +567,9 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
               `recover_only exports what the session holds; send only session_id, recover_only and optional recovery_part (not ${extra.join(', ')}).`
             );
           const exported = sessions.recover(session_id, taskDomain, args);
-          const { tool_error: _refused, ...read } = sessions.status(session_id, taskDomain);
+          const { tool_error: _refused, ...read } = sessions.status(session_id, taskDomain, {
+            exported: true,
+          });
           return response({
             ...read,
             tool: 'lyric_revise',

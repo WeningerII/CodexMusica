@@ -1,4 +1,5 @@
 // Connect the declared catalog pattern to the sung-line coordinates of the reader.
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { checkReaderForm, describeForm, pindaricTriads, realizeForm } from '../src/song-forms.mjs';
 import {
@@ -402,13 +403,126 @@ export async function prepareFormReview(args) {
       throw new RangeError('catalog_variant and catalog_counts require catalog_form');
     return null;
   }
+  const options = { variant: args.catalog_variant, counts: suppliedCounts(args) };
+  return { options, plan: realizeForm(await formCatalog(), args.catalog_form, options) };
+}
+
+const duplicateCount = (path) => 'Duplicate count at ' + path;
+function suppliedCounts(args) {
   const counts = Object.create(null);
   for (const entry of args.catalog_counts ?? []) {
-    if (Object.hasOwn(counts, entry.path)) throw new RangeError('Duplicate count at ' + entry.path);
+    if (Object.hasOwn(counts, entry.path)) throw new RangeError(duplicateCount(entry.path));
     counts[entry.path] = entry.count;
   }
-  const options = { variant: args.catalog_variant, counts };
-  return { options, plan: realizeForm(await formCatalog(), args.catalog_form, options) };
+  return counts;
+}
+
+export async function catalogCorrection(args, reason) {
+  const { catalog_form: id, catalog_variant: selected, catalog_counts: entries = [] } = args;
+  const refused = [];
+  const indices = new Map();
+  for (const [index, { path }] of entries.entries()) {
+    if (!indices.has(path)) indices.set(path, []);
+    indices.get(path).push(index);
+  }
+  for (const [key, positions] of indices)
+    if (positions.length > 1)
+      for (const index of positions)
+        refused.push({ path: `catalog_counts[${index}].path`, reason: duplicateCount(key) });
+  if (id === undefined) {
+    for (const path of ['catalog_form', 'catalog_variant', 'catalog_counts'])
+      if (path === 'catalog_form' || args[path] !== undefined) refused.push({ path, reason });
+    return { refused };
+  }
+  const forms = await formCatalog();
+  let variants;
+  try {
+    ({ variants } = describeForm(forms, id));
+  } catch (error) {
+    if (forms.some((f) => f.id === id)) throw error;
+    return {
+      refused: [...refused, { path: 'catalog_form', reason: error.message }],
+      alternatives: { catalog_form: forms.map((f) => f.id) },
+    };
+  }
+  if (!variants.length) return refused.length ? { refused } : undefined;
+  const choices = variants.filter((v) => selected === undefined || v.index === selected);
+  if (!choices.length) {
+    try {
+      realizeForm(forms, id, { variant: selected });
+    } catch (error) {
+      return {
+        refused: [...refused, { path: 'catalog_variant', reason: error.message }],
+        alternatives: { catalog_variant: variants.map((v) => v.index) },
+      };
+    }
+    return;
+  }
+  const catalog_counts = choices.map(({ index: variant, counts }) => ({ variant, counts }));
+  // Only refusals of the original counts on every applicable variant count.
+  // A sampled completion can fail even when a sibling setting is live.
+  if (!refused.length) {
+    if (!entries.length) return;
+    const counts = suppliedCounts(args);
+    for (const { variant } of catalog_counts) {
+      try {
+        realizeForm(forms, id, { variant, counts });
+        return;
+      } catch (error) {
+        if (!error.cause?.refused?.length) return;
+        for (const { key, field, reason } of error.cause.refused) {
+          const [index] = indices.get(key);
+          refused.push({ path: `catalog_counts[${index}].${field}`, reason, variant });
+        }
+      }
+    }
+  }
+  return { refused, alternatives: { catalog_counts } };
+}
+
+export async function catalogDigest() {
+  return createHash('sha256')
+    .update(JSON.stringify(await formCatalog()))
+    .digest('hex');
+}
+
+// Source positions survive selection, projection and refusal. A missing count
+// is a live draw, even when the bounded sweep has no matching sample.
+export async function catalogPopulation(args) {
+  const forms = await formCatalog();
+  const settings = [];
+  const counts = suppliedCounts(args);
+  const named = args.catalog_form !== undefined;
+  if (args.form === undefined) {
+    for (const [row, { id }] of forms.entries()) {
+      if (named && id !== args.catalog_form) continue;
+      const { variants } = describeForm(forms, id);
+      if (!variants.length && args.catalog_variant === undefined)
+        settings.push({ row, variant: null, status: 'deferred' });
+      for (const { index: variant } of variants) {
+        if (args.catalog_variant !== undefined && variant !== args.catalog_variant) continue;
+        const at = { row, variant };
+        let plan;
+        try {
+          plan = realizeForm(forms, id, { variant, counts });
+        } catch (error) {
+          if (error instanceof RangeError)
+            settings.push({ ...at, status: 'limited', reason: error.message });
+          else if (error instanceof TypeError && args.catalog_counts?.length)
+            settings.push({ ...at, status: 'invalid', reason: error.message });
+          else throw error;
+          continue;
+        }
+        const { status, needs, reasons, contract } = projectSongFormCreation(plan, counts);
+        if (status === 'needs-input') settings.push({ ...at, status: 'unresolved', needs });
+        else if (!contract) settings.push({ ...at, status, reasons });
+        else if (!named && contract.sections.some((s) => s.textualFunction))
+          settings.push({ ...at, status: 'ineligible' });
+        else settings.push({ ...at, status: 'fixed', contract });
+      }
+    }
+  }
+  return { digest: await catalogDigest(), settings };
 }
 
 // The source reader retains the complete printed header. The page places its

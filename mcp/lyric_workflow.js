@@ -601,6 +601,27 @@ export const sweepRefusal = (args) =>
 export function statementRefusal(args) {
   return statementConflict(statementsOf(args).conflict);
 }
+export function sweepCorrection(args, refused, alternatives, gate = false) {
+  const { conflict } = statementsOf(args);
+  if (gate && args.form !== undefined) {
+    refused.push({ path: 'form', reason: CREATION_FORM });
+    if (args.catalog_form !== undefined)
+      refused.push({ path: 'catalog_form', reason: CREATION_FORM });
+  }
+  if (conflict.length) {
+    const reason = statementConflict(conflict, gate ? undefined : 'STATEMENT_CONFLICT');
+    for (const path of conflict) refused.push({ path, reason });
+    args.draw.forEach((field, index) => {
+      if (conflict.includes(field)) refused.push({ path: `draw[${index}]`, reason });
+    });
+  }
+  return {
+    tool: 'lyric_sweep',
+    outcome: { kind: 'decision', by: 'writer', ...(conflict.length ? { conflict } : {}) },
+    refused,
+    ...(alternatives && { alternatives }),
+  };
+}
 // What each thing is in a plan, read from the plan's own fields. A list a
 // song can lengthen is given each name once, in the order the plan first
 // holds it, with its count: the short view does not grow with the song.
@@ -1364,6 +1385,7 @@ export function recordCreation(task, name, args, verdict, isError = false, proof
     task.plan = {
       args: structuredClone(planRequest(p)),
       result: structuredClone(p),
+      ...(verdict.multiword_relations ? { multiword_relations: verdict.multiword_relations } : {}),
       sha256: verdict.plan_sha256,
     };
     // What the session's FIRST plan asked is kept for good; a later plan is
@@ -1601,14 +1623,27 @@ export function formatNextCall(next) {
   if (!next) return null;
   const { tool, args } = next;
   if (tool === 'lyric_sweep') {
-    const plan = `the plan repeats the sweep's ${joined([...SWEEP_COORDINATES, '`want`'])}`;
-    const without = next.without?.length
-      ? `this call's other arguments and no ${joined(next.without.map((f) => `\`${f}\``))}`
-      : null;
-    if (next.conflict?.length)
-      return `NEXT: lyric_sweep with ${without ? `${without}, and ` : ''}${joined(next.conflict)} as a value or in \`draw\`, not both; ${plan}.`;
-    if (without) return `NEXT: lyric_sweep with ${without}; ${plan}.`;
-    return `NEXT: lyric_sweep with what the person gave and nothing else. The program draws the rest from the catalog by seed; ${plan}.`;
+    const plan = `plan repeats the sweep's ${joined([...SWEEP_COORDINATES, '`want`'])}`;
+    const keep = `Keep this call's other arguments unchanged. The ${plan}.`;
+    if (next.refused?.length) {
+      const missing =
+        args?.catalog_form === undefined &&
+        next.refused.some(({ path }) => path === 'catalog_form');
+      const start = missing
+        ? 'NEXT: lyric_sweep. `catalog_variant` and `catalog_counts` are settings of a named form. If the person named a form, send it in `catalog_form`. If the person named none, leave out all three; the program draws them from the catalog by seed.'
+        : 'NEXT: lyric_sweep. For each field under `refused`, send what the person gave, once, spelled as its reason and `alternatives` allow. Leave out a refused field the person did not give; the program draws what is left from the catalog by seed.';
+      return `${start} ${keep}`;
+    }
+    if (next.without?.length || next.conflict?.length) {
+      const start = next.without?.length
+        ? 'NEXT: lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none.'
+        : 'NEXT: lyric_sweep.';
+      const conflict = next.conflict?.length
+        ? ` For ${joined(next.conflict)}, keep the value the person gave, or keep the draw if the person gave none.`
+        : '';
+      return `${start}${conflict} ${keep}`;
+    }
+    return `NEXT: lyric_sweep with what the person gave and nothing else. The program draws the rest from the catalog by seed; the ${plan}.`;
   }
   if (tool === 'lyric_plan') {
     const quiet = new Set(['melody', ...(next.kept || [])]);
@@ -1669,7 +1704,7 @@ export function withNextCall(text, task, carried, name, args = null) {
 //   unknown    what the last action did is not known. `call`, when there is
 //              one, only READS what happened; the action is never repeated
 //              on this outcome.
-//   finished   the finished-revise record. Never a clean grade or check.
+//   finished   a finished revision or a completed certified check of supplied lyrics.
 // `call` is {tool, args}: the tool and the arguments the server sets, never
 // a draft or an answer. Where a verdict already names its call (`next_call`),
 // that same object is used, so the two cannot disagree; the `next` sentence
@@ -1769,6 +1804,27 @@ export function neverStarted(v) {
   );
 }
 
+export const failedScreenNote = (verdict) => screenAttemptNote(attemptOf(verdict));
+
+export function retainedDraftCall(task, accepted) {
+  const w = task?.workflow;
+  if (
+    !w?.plan?.sha256 ||
+    task.plan?.sha256 !== w.plan.sha256 ||
+    w.screen?.plan_sha256 !== w.plan.sha256
+  )
+    return null;
+  const seed = w.plan.request?.seed;
+  if (!Number.isInteger(seed)) return null;
+  const tool = accepted ? 'lyric_grade' : 'lyric_revise';
+  const args = accepted ? { seed, draft: accepted } : { seed };
+  const restored = structuredClone(args);
+  if (creationRefusal(structuredClone(task), tool, restored)) return null;
+  if (!Array.isArray(restored.draft) || restored.draft.length !== w.plan.lines) return null;
+  if (!accepted && hash(restored.draft) !== w.grade?.draft_sha256) return null;
+  return callOf(tool, args);
+}
+
 export function outcomeOf(tool, v, args = {}) {
   if (!v || typeof v !== 'object' || !Number.isInteger(v.exit_code))
     return tool === 'lyric_sweep' ? fault() : null;
@@ -1776,6 +1832,7 @@ export function outcomeOf(tool, v, args = {}) {
   const code = v.exit_code;
   // The harness died: nothing says what it did, and the same call dies the
   // same way. There is no record to read on the raw engine.
+  if (code === 1 && tool === 'lyric_screen') return takeOn(callOf(tool));
   if (code === 1) return fault();
   const named =
     v.next_call && typeof v.next_call === 'object' && typeof v.next_call.tool === 'string'
@@ -1783,6 +1840,8 @@ export function outcomeOf(tool, v, args = {}) {
       : null;
   if (tool === 'lyric_sweep') {
     if (code === 0) return takeOn(named ?? callOf('lyric_plan'));
+    if (v.sweep_outcome === 'arguments refused' && v.refused?.length)
+      return { kind: 'decision', by: 'writer' };
     if (
       v.sweep_outcome === 'arguments refused' &&
       (!v.catalog_sweep || v.catalog_sweep.planned_settings === 0)
@@ -1842,7 +1901,7 @@ export function outcomeOf(tool, v, args = {}) {
       v.findings_measured === true &&
       v.certified === true
     )
-      return choose('person', null);
+      return { kind: 'finished' };
     // Measured and not all judged, or refused: words to change or a reading
     // to declare, then the same tool again.
     return choose(declarationOnly(v) ? 'person' : 'writer', callOf(tool));
@@ -1851,7 +1910,8 @@ export function outcomeOf(tool, v, args = {}) {
     return code === 0
       ? takeOn(callOf('lyric_check'))
       : choose('writer', callOf(code === 3 ? 'lyric_check' : 'lyric_recover'));
-  if (tool === 'lyric_verify') return choose('writer', callOf('lyric_revise'));
+  if (tool === 'lyric_verify')
+    return choose('writer', callOf(v.accepted === true ? 'lyric_revise' : 'lyric_verify'));
   if (tool === 'lyric_revise') {
     // The tool that grades a changed draft: lyric_grade for a seeded plan,
     // lyric_check for lyrics the person supplied (a revise with no seed). A
@@ -1874,7 +1934,7 @@ export function outcomeOf(tool, v, args = {}) {
     if (code === 4) return choose('writer', callOf('lyric_revise', run));
     if (code === 5 || v.status === 'interrupted') return takeOn(callOf('lyric_revise', run));
     if (code === 0)
-      return v.status === 'finished_clean'
+      return v.status === 'finished_clean' && v.certified === true
         ? { kind: 'finished' }
         : choose(declarationOnly(v) ? 'person' : 'writer', callOf(regrade));
     // Stopped with something open. At exit 3 the run takes a rewritten draft;
@@ -1964,12 +2024,18 @@ export function withOutcome(tool, result, args = {}, derive = outcomeOf) {
 // `carried` is the run the host holds AFTER this result.
 export function sessionOutcome(task, name, v, carried, args = {}) {
   const base = outcomeOf(name, v, args);
+  if (name === 'lyric_screen' && v?.exit_code === 1) {
+    const next = !carried && retainedDraftCall(task);
+    return next ? takeOn(next) : base;
+  }
   if (!base || base.kind === 'finished' || base.kind === 'unknown' || !base.call) return base;
   // An unknown-outcome proposal is held: nothing is repeated, whatever tool
   // answered. The journal export reads what was kept.
   if (carried?.uncertain_proposal)
     return { kind: 'unknown', by: 'writer', call: callOf('lyric_revise', { recover_only: true }) };
   if (neverStarted(v)) return base;
+  // A rejected comparison records nothing. Both phases admit a corrected diff.
+  if (name === 'lyric_verify' && base.call.tool === 'lyric_verify') return base;
   if (base.call.tool === 'lyric_sweep') {
     if (name === 'lyric_sweep' && base.kind === 'next_call') {
       // Check the interval against the actual dispatch first. Only the
@@ -2072,15 +2138,20 @@ function withRefusedInARow(task, name, result, args = {}) {
 }
 export const withSessionOutcome = (task, name, result, carried, args = {}, submitted) =>
   task?.domain === 'lyrics'
-    ? withOutcome(name, withRefusedInARow(task, name, result, args), args, (tool, v, a) =>
-        sessionOutcome(
+    ? withOutcome(name, withRefusedInARow(task, name, result, args), args, (tool, v, a) => {
+        if (tool === 'lyric_screen' && Array.isArray(v?.pairs)) {
+          const plan = task.plan;
+          if (plan?.multiword_relations && plan.sha256 === workflowFor(task)?.plan?.sha256)
+            v.multiword_relations = plan.multiword_relations;
+        }
+        return sessionOutcome(
           task,
           tool,
           v,
           carried,
           neverStarted(v) ? (submitted ?? chatSubmission(a)) : a
-        )
-      )
+        );
+      })
     : result;
 
 // A create session's successful lyric_sweep: the report's "NEXT: lyric_plan

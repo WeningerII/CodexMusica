@@ -26,6 +26,7 @@ import { _verdictInternals, BRIEFS, LYRIC_TOOL_SCHEMAS } from './lyric_tools.js'
 import { JobStore } from './job_store.js';
 import { INTEGRATION, WorkflowSessions, executeNative } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
+import { songScopeOf } from './song_scope.js';
 import { wanderRefusal, _agentInternals } from './gemini_agent.js';
 import { drawLines } from './corpus_lines.mjs';
 
@@ -252,7 +253,10 @@ row({
   code: 'CREATION_STATEMENT',
   where: 'lyric_workflow.js: a named form with a conflicting draw',
   shape: 'receipt',
-  phrases: ['NEXT: lyric_sweep with lines as a value', 'in `draw`'],
+  phrases: [
+    'NEXT: lyric_sweep. For lines, keep the value the person gave',
+    'or keep the draw if the person gave none.',
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
@@ -268,7 +272,10 @@ row({
   code: 'CREATION_FORM',
   where: 'lyric_workflow.js: a new-song sweep that sends the legacy form',
   shape: 'receipt',
-  phrases: ['catalog_form', "NEXT: lyric_sweep with this call's other arguments and no `form`"],
+  phrases: [
+    'catalog_form',
+    "NEXT: lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none. Keep this call's other arguments unchanged.",
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
@@ -281,7 +288,10 @@ row({
   code: 'CREATION_STATEMENT',
   where: 'lyric_workflow.js: a new-song sweep that gives one field a value and a draw',
   shape: 'receipt',
-  phrases: ['send one of the two', 'NEXT: lyric_sweep with lines as a value or in `draw`'],
+  phrases: [
+    'send one of the two',
+    'NEXT: lyric_sweep. For lines, keep the value the person gave, or keep the draw if the person gave none.',
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
@@ -622,6 +632,20 @@ row({
   },
 });
 row({
+  code: 'SESSION_FINISHED',
+  where: 'workflow_sessions.js record(): a song whose final result was delivered',
+  shape: 'bare',
+  phrases: ['begin_lyrics'],
+  reach: async (r) => {
+    // A song is deleted when its final result (exit 0, certified) is read;
+    // the id it gave then is refused with the call that starts a new song.
+    const id = r.seed('lyrics', undefined, { phase: 'edit' });
+    const { record, session } = r.sessions.record(id, 'lyrics');
+    r.sessions.deleteSong(record, session, { tool: 'lyric_check', v: { exit_code: 0 } });
+    return r.call('lyric_check', { session_id: id, lines: draft });
+  },
+});
+row({
   code: 'SESSION_SCOPE',
   where: 'workflow_sessions.js record(): a recipe id on a lyric tool',
   shape: 'bare',
@@ -743,6 +767,16 @@ row({
       session_id: interrupted(r, 'lyric_sweep', (s) => s),
       seed_from: 1,
       count: 1,
+    }),
+});
+row({
+  code: 'CONTINUATION_UNCERTAIN',
+  where: 'workflow_sessions.js resumeSnapshot(): interrupted sweep with an unresolved write',
+  shape: 'bare',
+  phrases: ['begin_lyrics'],
+  reach: async (r) =>
+    r.call('resume_operation', {
+      operation_id: interrupted(r, 'lyric_sweep', (s) => ({ ...s, uncertain: true })),
     }),
 });
 row({
@@ -928,11 +962,53 @@ row({
   code: 'Job persistence unavailable',
   where: 'job_store.js assertHealthy(): the store latched after a failed write',
   shape: 'bare',
-  owner: 'D9',
+  phrases: [
+    '. No session was opened. Once storage is restored, retry begin_lyrics with the same arguments.',
+  ],
   reach: async (r) => {
+    const session_id = r.seed('lyrics');
+    const operation_id = interrupted(r, 'lyric_sweep', (s) => s);
     r.store.failure = 'disk full';
-    return r.call('begin_lyrics', {});
+    const before = r.store.records.size;
+    assert.throws(() => r.store.assertHealthy(), { code: 'JOB_PERSISTENCE_UNAVAILABLE' });
+    const refused = await r.call('begin_lyrics', {});
+    const submitted = await r.call('lyric_revise', { session_id });
+    assert.ok(
+      submitted.text.endsWith(
+        '. Once storage is restored, repeat the same call with the same session_id and arguments.'
+      )
+    );
+    assert.doesNotMatch(submitted.text, /retry begin_lyrics|Call get_operation/);
+    const resumed = await r.call('resume_operation', { operation_id });
+    assert.ok(
+      resumed.text.endsWith('. Call get_operation with the operation_id to read the saved receipt.')
+    );
+    assert.doesNotMatch(resumed.text, /retry begin_lyrics|repeat the same call/);
+    assert.equal(r.store.records.size, before);
+    return refused;
   },
+});
+
+test('only failed admissions identify a pre-dispatch storage failure', () => {
+  const store = new JobStore(null);
+  const sessions = new WorkflowSessions({ store, execute: () => assert.fail() });
+  const { session_id } = sessions.open('lyrics');
+  const operation = interrupted({ sessions, store }, 'lyric_sweep', (s) => s);
+  const before = [...store.records.keys()];
+  store.failure = new Error().name;
+  const code = 'JOB_PERSISTENCE_UNAVAILABLE';
+  assert.throws(() => sessions.open('lyrics'), { code, failedAdmission: 'open' });
+  assert.throws(() => sessions.submit(session_id, 'lyrics', 'lyric_sweep', {}), {
+    code,
+    failedAdmission: 'submit',
+  });
+  assert.throws(() => sessions.resume(operation, 'lyrics'), { code, failedAdmission: 'resume' });
+  assert.throws(
+    () => store.write(store.get(operation)),
+    (error) => error.code === code && !Object.hasOwn(error, 'failedAdmission')
+  );
+  assert.deepEqual([...store.records.keys()], before);
+  assert.equal(sessions.queued.size, 0);
 });
 
 // --- Retired receipts, in a store small enough to retire them.
@@ -1085,10 +1161,28 @@ row({
   phrases: ['lyric_revise with the latest session_id, `new_run: true`'],
   reach: async (r) => {
     BRIEFS.resetForTests();
-    await BRIEFS.capture({ runId: hex(), cur: briefSong, input: briefSong, flagged: [3] });
+    // The brief is the same song's: the ledger matches a brief only within
+    // the song that captured it (song_scope.js), so it is captured under the
+    // session's own scope.
+    let scope = null;
+    const sessionId = r.seed(
+      'lyrics',
+      (s) => {
+        scope = songScopeOf(s);
+        return s;
+      },
+      { phase: 'edit' }
+    );
+    const scopeOf = BRIEFS.scopeOf;
+    BRIEFS.scopeOf = () => scope;
+    try {
+      await BRIEFS.capture({ runId: hex(), cur: briefSong, input: briefSong, flagged: [3] });
+    } finally {
+      BRIEFS.scopeOf = scopeOf;
+    }
     try {
       return await r.call('lyric_revise', {
-        session_id: r.seed('lyrics', undefined, { phase: 'edit' }),
+        session_id: sessionId,
         ...briefArgs,
         draft: [...draft, CHANGED_THIRD],
       });
@@ -1268,7 +1362,11 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // recorded settings the planner now refuses.
   // REPINNED 2026-11-30: bare ~~24~~ 25. One row joined the table: a resume
   // of an operation whose saved progress another engine wrote.
-  assert.deepEqual(shapes, { receipt: 34, bare: 25 });
+  // REPINNED 2026-12-14: bare ~~25~~ 26. Resume refuses an interrupted
+  // non-revision call while a write remains unresolved.
+  // REPINNED 2026-12-14: bare ~~25~~ 26. One row joined the table: a call on
+  // a song deleted when its final result was delivered (SESSION_FINISHED).
+  assert.deepEqual(shapes, { receipt: 34, bare: 27 });
 });
 
 test('every coded refusal in the source has a row, and the gate has 18 texts', () => {

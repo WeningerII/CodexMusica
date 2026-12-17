@@ -109,7 +109,7 @@ pipeline plans and grades songs whose every line you write; no connector call re
   kind, one that rhymes at both line ends for a rhyme the shape sets at line ends, any eligible
   kind for every other rhyme. A `want` on `lines`, on `sections`, `sections.F`, `uses` or `before`,
   or on `beats_per_line`, `bars_per_line` or `slots_per_line` also states that thing.
-  A length is an exact `lines` count, a `want` on `lines`, or `lines` in `draw`, as the user chose. Lyrics the user pasted: `begin_lyrics {phase:"edit"}` → `lyric_recover` → `lyric_check` → `lyric_revise` without a seed.
+  A length is an exact `lines` count, a `want` on `lines`, or `lines` in `draw`, as the user chose. Lyrics the user pasted: `begin_lyrics {phase:"edit"}` → `lyric_recover` → `lyric_check`. Follow the check's `outcome`: finished when clean, the named call when a flag stands.
 - **Session controls** (on `/mcp`): `begin_lyrics`, `get_operation`, `resume_operation`.
   A finished `lyric_grade` or `lyric_revise` read with `get_operation` is the song and a short
   verdict: status fields, `blocking` (what stands, and each line a requested obligation could not
