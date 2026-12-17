@@ -1369,6 +1369,9 @@ function priorPlan(task, changedGroups = false) {
 }
 
 async function declaredRebuild(t, recorded, args, later) {
+  // Both registrations send these public arguments with session_id to
+  // WorkflowSessions.submit. One surface exercises the shared stored proof
+  // and carry here. The admission tests below cover both registrations.
   const { send, sessions, taskOf } = await sessionSurface(t, SESSION_SURFACES[0][1]);
   const { seed } = args;
   const drawn = drawBatch({
