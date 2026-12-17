@@ -1880,7 +1880,10 @@ test('malformed sweeps identify the refused arguments without dispatching a corr
       (id) => !CATALOG_IDS.includes(id) && fields.catalog_form.safeParse(id).success
     )
   );
-  const field = DRAWABLE.find((f) => Number.isInteger(fields[f].unwrap()?.minValue));
+  const field = pick(
+    random,
+    DRAWABLE.filter((f) => Number.isInteger(fields[f].unwrap()?.minValue))
+  );
   const conflict = { [field]: fields[field].unwrap().minValue, draw: [field] };
   const native = Object.keys(fields)
     .filter((key) => key.includes('_'))
@@ -1898,17 +1901,11 @@ test('malformed sweeps identify the refused arguments without dispatching a corr
     ['legacy', { form }, ['form']],
     ['legacy conflict', { form, ...conflict }, ['form', field, 'draw[0]']],
     ['conflict', conflict, [field, 'draw[0]']],
-    [
-      'missing selector for variant',
-      { catalog_variant },
-      ['catalog_form', 'catalog_variant'],
-      selectorChoices,
-    ],
+    ['missing selector for variant', { catalog_variant }, ['catalog_form', 'catalog_variant']],
     [
       'missing selector for counts',
       { catalog_counts: [entry] },
       ['catalog_form', 'catalog_counts'],
-      selectorChoices,
     ],
     ['predicate', { want: wants }, wants.map((_, i) => `want[${i}]`)],
     ['selectors', { form, catalog_form }, ['form', 'catalog_form']],
@@ -1982,6 +1979,8 @@ test('malformed sweeps identify the refused arguments without dispatching a corr
   t.after(close);
   for (const [surface, build] of [['raw'], ...SESSION_SURFACES]) {
     const host = build && (await sessionSurface(t, build));
+    const quoted = new Set();
+    const keys = new Set(Object.keys(fields));
     for (const [label, partial, expected, alternatives] of rows) {
       if (!host && partial.form && !partial.catalog_form) continue;
       await t.test(surface + ' ' + label, async () => {
@@ -2021,8 +2020,26 @@ test('malformed sweeps identify the refused arguments without dispatching a corr
         if (partial.catalog_counts === duplicate && expected.length > duplicates.length)
           assert.notEqual(data.refused.at(-1).reason, data.refused[0].reason);
         if (alternatives) assert.deepEqual(data.alternatives, alternatives);
+        else assert.equal(Object.hasOwn(data, 'alternatives'), false);
+        const block = fromHarness ? data.report : result.content[0].text;
+        const sentence = block.slice(block.indexOf('NEXT: ')).trimEnd();
+        noSuggestedValue(sentence);
+        let start;
+        if (host && (partial.form || partial.draw)) {
+          start = 'NEXT: ' + (partial.form ? legacyInstruction : 'lyric_sweep.');
+          if (partial.draw) start += ' ' + keepGiven(field);
+        } else {
+          start =
+            !partial.catalog_form && CATALOG_FIELDS.some((key) => Object.hasOwn(partial, key))
+              ? 'NEXT: lyric_sweep. `catalog_variant` and `catalog_counts` are settings of a named form. If the person named a form, send it in `catalog_form`. If the person named none, leave out all three; the program draws them from the catalog by seed.'
+              : 'NEXT: lyric_sweep. For each field under `refused`, send what the person gave, once, spelled as its reason and `alternatives` allow. Leave out a refused field the person did not give; the program draws what is left from the catalog by seed.';
+        }
+        assert.equal(sentence, start + ' ' + keepOthers);
+        for (const [, name] of sentence.matchAll(/`([^`]+)`/g)) quoted.add(name);
+        for (const key of Object.keys(data)) keys.add(key);
       });
     }
+    for (const name of quoted) assert.ok(keys.has(name), name);
   }
 });
 

@@ -1592,6 +1592,16 @@ export function formatNextCall(next) {
   const { tool, args } = next;
   if (tool === 'lyric_sweep') {
     const plan = `plan repeats the sweep's ${joined([...SWEEP_COORDINATES, '`want`'])}`;
+    const keep = `Keep this call's other arguments unchanged. The ${plan}.`;
+    if (next.refused?.length) {
+      const missing =
+        args?.catalog_form === undefined &&
+        next.refused.some(({ path }) => path === 'catalog_form');
+      const start = missing
+        ? 'NEXT: lyric_sweep. `catalog_variant` and `catalog_counts` are settings of a named form. If the person named a form, send it in `catalog_form`. If the person named none, leave out all three; the program draws them from the catalog by seed.'
+        : 'NEXT: lyric_sweep. For each field under `refused`, send what the person gave, once, spelled as its reason and `alternatives` allow. Leave out a refused field the person did not give; the program draws what is left from the catalog by seed.';
+      return `${start} ${keep}`;
+    }
     if (next.without?.length || next.conflict?.length) {
       const start = next.without?.length
         ? 'NEXT: lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none.'
@@ -1599,7 +1609,7 @@ export function formatNextCall(next) {
       const conflict = next.conflict?.length
         ? ` For ${joined(next.conflict)}, keep the value the person gave, or keep the draw if the person gave none.`
         : '';
-      return `${start}${conflict} Keep this call's other arguments unchanged. The ${plan}.`;
+      return `${start}${conflict} ${keep}`;
     }
     return `NEXT: lyric_sweep with what the person gave and nothing else. The program draws the rest from the catalog by seed; the ${plan}.`;
   }

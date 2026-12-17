@@ -70,6 +70,7 @@ import {
   STATEABLE,
   statementConflict,
   sweepCorrection,
+  formatNextCall,
   sweepNeeds,
   statementsOf,
   gradeVerdictQualifies,
@@ -2065,7 +2066,7 @@ function refusedSweep(a, reason, refused, alternatives) {
   return {
     isError: true,
     content: [
-      { type: 'text', text: `Error: ${reason}` },
+      { type: 'text', text: `Error: ${reason} ${formatNextCall({ ...correction, args: a })}` },
       { type: 'text', text: JSON.stringify(correction) },
     ],
   };
@@ -4927,6 +4928,7 @@ export function registerLyricTools(server, tool) {
           path: predicates[index].path,
           reason,
         }));
+        result.report = `${result.report.trimEnd()}\n${formatNextCall(result)}\n`;
       }
       if (v.catalog_selection && result.accepted_shown?.length) {
         const { tool, args: next } = sweepNextCall(a, result.accepted_shown[0]);

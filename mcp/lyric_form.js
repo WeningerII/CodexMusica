@@ -429,12 +429,12 @@ export async function catalogCorrection(args, reason) {
     if (positions.length > 1)
       for (const index of positions)
         refused.push({ path: `catalog_counts[${index}].path`, reason: duplicateCount(key) });
-  const forms = await formCatalog();
   if (id === undefined) {
     for (const path of ['catalog_form', 'catalog_variant', 'catalog_counts'])
       if (path === 'catalog_form' || args[path] !== undefined) refused.push({ path, reason });
-    return { refused, alternatives: { catalog_form: forms.map((f) => f.id) } };
+    return { refused };
   }
+  const forms = await formCatalog();
   let variants;
   try {
     ({ variants } = describeForm(forms, id));
