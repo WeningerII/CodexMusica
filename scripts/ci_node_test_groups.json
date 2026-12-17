@@ -813,6 +813,10 @@
           "group": "plan-revision"
         },
         {
+          "name": "a satisfied want preserves the drawn plan through seeded grading",
+          "group": "plan-revision"
+        },
+        {
           "name": "the plan result's statements hold the plan's own values, said as value, want or draw, and a draw changes no plan byte",
           "group": "plan-revision"
         },

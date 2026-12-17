@@ -6712,6 +6712,30 @@ def test_a_refusal_names_what_was_sent():
           (d_refused, d_planned, d_longest, d_wrong[:3], d_cut[:2]))
 
 
+def test_satisfied_wants_keep_the_drawn_shape():
+    from quality import catalog_draw, corpus_lines
+    seeds = list(range(len(catalog_draw.forms())))
+    random.Random(corpus_lines.seed()).shuffle(seeds)
+    replayed = skipped = False
+    for seed in seeds:
+        try:
+            base = make_plan(seed=seed)
+        except PlanRefused:
+            continue
+        want = f"lines={base['total_lines']}"
+        planned = make_plan(seed=seed, wants=[want])
+        drawn = base["choices"]["drawn_shape"]
+        replayed = True
+        skipped |= bool(drawn["refused"])
+        if (planned["choices"]["drawn_shape"] != drawn
+                or planned["sections"] != base["sections"]
+                or planned["request"]["wants"] != [want]):
+            check("satisfied wants preserve the seed's shape and sections", False, seed)
+            return
+    check("satisfied wants replay drawn shapes including a refused prefix",
+          replayed and skipped)
+
+
 def test_satisfied_wants_remain_in_the_request():
     """Keeping the swept shape must keep its declared planning predicates."""
     base = make_plan(seed=31, lines=12)
@@ -13683,6 +13707,7 @@ _SECTIONS = (
     test_a_refusal_names_what_was_sent,
     test_the_stop_rules,
     test_the_said_once_classes,
+    test_satisfied_wants_keep_the_drawn_shape,
 )
 
 if __name__ == "__main__":

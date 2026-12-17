@@ -827,6 +827,50 @@ test('a seed alone draws the same catalog shape for raw planning and grading', a
   assert.equal(grade.plan_sha256, planned.plan_sha256);
 });
 
+test('a satisfied want preserves the drawn plan through seeded grading', async (t) => {
+  const { client, close } = await rawClient();
+  t.after(close);
+  const { seed } = drawLines({ n: catalog.length, tag: 'catalog-want' });
+  const base = await planOf(client, { seed });
+  const wants = [`lines=${base.plan.total_lines}`];
+  // The native sweep filters the seed with recurrence policy and no shape selector.
+  const swept = JSON.parse(
+    execFileSync(
+      'python3',
+      [
+        '-c',
+        `import json, sys
+from quality import plan as P
+request = json.load(sys.stdin)
+seed = request["seed"]
+wants = [P.parse_sweep_want(w) for w in request["wants"]]
+result = P.sweep([seed], wants=wants)
+plan = P.make_plan(seed=seed, _recurrence_wants=wants)
+print(json.dumps({"accepted": result["accepted"], "shape": plan["choices"]["drawn_shape"]}))`,
+      ],
+      { cwd: HARNESS, input: JSON.stringify({ seed, wants }), encoding: 'utf8' }
+    )
+  );
+  assert.deepEqual(swept.accepted, [seed]);
+  const planned = await planOf(client, { seed, wants });
+  assert.deepEqual(planned.plan.choices.drawn_shape, swept.shape);
+  assert.deepEqual(planned.plan.choices.drawn_shape, base.plan.choices.drawn_shape);
+  assert.deepEqual(planned.plan.sections, base.plan.sections);
+  assert.deepEqual(planned.plan_request.wants, wants);
+  const draft = drawLines({
+    n: planned.plan.total_lines,
+    tag: 'catalog-want-replay',
+    readable: true,
+  }).lines.map(({ line }) => line);
+  const result = await client.callTool({ name: 'lyric_grade', arguments: { seed, wants, draft } });
+  assert.notEqual(result.isError, true);
+  const grade = verdictOf(result);
+  assert.deepEqual(grade.plan_request.song_form, swept.shape.contract);
+  assert.deepEqual(grade.plan_request, planned.plan_request);
+  assert.ok(planned.plan_sha256);
+  assert.equal(grade.plan_sha256, planned.plan_sha256);
+});
+
 const own = (plan) => ({
   form: plan.request.form,
   lines: plan.total_lines,
