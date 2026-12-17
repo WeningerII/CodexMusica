@@ -55,6 +55,46 @@ class CatalogPlannerTests(unittest.TestCase):
             with self.assertRaises(plan.PlanRefused):
                 plan.catalog_exclusions([], form=form)
 
+    def test_brief_and_report_share_the_catalog_inspection(self):
+        from quality import corpus_lines
+
+        # Match the number of comparisons in the native parity run.
+        for offset in range(4):
+            seed = corpus_lines.seed() + offset
+            with self.subTest(seed=seed):
+                self._check_catalog_inspection(seed)
+
+    def _check_catalog_inspection(self, seed):
+        import lyric_harness as lh
+        from quality import corpus_lines, fit, revise, schemes
+
+        built = plan.make_plan(seed)
+        lines = corpus_lines.lines(built["total_lines"], self.id(), seed_value=seed)
+        mandate = schemes.mandate(
+            [g.split(",") for g in built["groups"].split(";") if g],
+            len(lines), returns=built["returns"] or None,
+            relations=built["relations"], default_relation=built["relation"])
+        rv = revise.Reviser(lex=lh.Lexicon(), writing=True)
+        options = dict(profile=None, blueprint=plan.fill_plan(built, lines),
+                       subdivision=fit.Subdivision(built["subdivision"], source=plan.__name__),
+                       assume=None)
+        with (patch.object(rv, "inspect", wraps=rv.inspect) as inspect,
+              patch.object(rv, "grade", wraps=rv.grade) as grade,
+              patch.object(rv, "_group_merges", wraps=rv._group_merges) as merges):
+            briefs, found = rv._brief_with_inspection(
+                lines, mandate, include_offers=False, **options)
+        inspect.assert_called_once_with(lines, mandate, **options)
+        grade.assert_called_once()
+        merges.assert_called_once()
+        self.assertIs(merges.call_args.kwargs["rep"], found["grade"])
+        self.assertIs(merges.call_args.args[-1], grade.call_args.kwargs["sections"])
+        self.assertEqual(found["merges"], rv.group_merges(
+            lines, mandate, profile=options["profile"],
+            sections=grade.call_args.kwargs["sections"]))
+        self.assertEqual([b.line_no for b in briefs], sorted(found["per_line"]))
+        for brief in briefs:
+            self.assertIs(brief.findings, found["per_line"][brief.line_no])
+
     def test_repeated_riff_and_break_are_measured_in_the_filled_score(self):
         import json
         import subprocess

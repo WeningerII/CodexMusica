@@ -134,7 +134,7 @@ RULINGS = {
         FULL,
         "The grader: every verdict pair against its coarse relation set and "
         "`whole_vocabulary_pairs`, the SAME call `check_scheme` makes."),
-    ("quality/revise.py", "Reviser.group_merges"): (
+    ("quality/revise.py", "Reviser._group_merges"): (
         FULL,
         "Would every cross pair satisfy the mandate: `admits_decl` or a "
         "schema, the latter through `_schema_satisfies` (one hop, M-139)."),
@@ -382,7 +382,7 @@ def _callees(tree, enc):
     """-> {qualified function name: {names it calls}}.
 
     ONE HOP, and the bound is the point. A site can reach the judge through a
-    HELPER rather than in its own body — `Reviser.group_merges` asks the ~~77~~ ~~78~~ ~~80~~ 79
+    HELPER rather than in its own body — `Reviser._group_merges` asks the ~~77~~ ~~78~~ ~~80~~ 79
     through `Reviser._schema_satisfies`, which is the right shape (the stream
     is memoised across candidate merges) and which a scope-chain detector
     cannot see. Following the call graph to unlimited depth would credit half

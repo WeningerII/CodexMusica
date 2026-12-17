@@ -3434,17 +3434,17 @@ class Reviser:
         pattern be earned rather than assumed.
         """
         m = self.mandate(lines, mandate)
+        return self._group_merges(lines, m, profile, sections)
+
+    def _group_merges(self, lines, m, profile, sections, *, rep=None):
         if self.rdecl.group_merge == "off":
             return []
         if self.rdecl.group_merge != "report":
             raise ValueError(
                 f"ReviseDeclaration.group_merge must be 'report' or 'off', "
                 f"got {self.rdecl.group_merge!r}")
-        # THE SAME GRADE `inspect` RAN, sections and all: the collision set
-        # reads no section, but a grade asked under other coordinates misses
-        # every memo and resolves the whole draft's readings again (M-317;
-        # measured 34 s of a 24-line revise's first 71).
-        rep = self.grade(lines, m, profile=profile, sections=sections)
+        if rep is None:
+            rep = self.grade(lines, m, profile=profile, sections=sections)
         _, endwords, _, matrix = self._matrix(lines, profile=profile)
         # A required echo is still an edge: a declared return's cross pairs
         # are what make its merge DECLARED (see `grade()`'s collision loop).
@@ -5012,8 +5012,7 @@ class Reviser:
         # collision loop below reads them, and the held collisions have to
         # be known here, before the flags that count them. ~~A second
         # `group_merges` call counted the held collisions~~.
-        merges = self.group_merges(lines, m, profile=profile,
-                                   sections=_sections)
+        merges = self._group_merges(lines, m, profile, _sections, rep=rep)
         absorbed = {(i, j) for mg in merges for i, j, *_ in mg["edges"]}
         for c in rep["collisions"] if _held_lines else ():
             i, j = c["lines"]
@@ -7740,6 +7739,15 @@ class Reviser:
         the line back. On this repo's two songs that takes 38 undifferentiated
         "unintended rhyme" notes down to 3 that are about the writing.
         """
+        briefs, _ = self._brief_with_inspection(
+            lines, mandate, profile=profile, blueprint=blueprint,
+            subdivision=subdivision, assume=assume, include_offers=include_offers,
+            target_lines=target_lines, _inspect=_inspect)
+        return briefs
+
+    def _brief_with_inspection(self, lines, mandate, *, profile, blueprint,
+                               subdivision, assume, include_offers,
+                               target_lines=None, _inspect=None):
         # Assessment and writer guidance share the complete finding set.
         # Only an actual requested question needs candidate enumeration;
         # selecting a question never restricts the underlying inspection.
@@ -7919,7 +7927,7 @@ class Reviser:
             # use or avoid. A user's own word requests and bans are part of
             # the declaration and are graded there, not here.
             briefs.append(b)
-        return briefs
+        return briefs, found
 
     # -- verification -----------------------------------------------------
 
