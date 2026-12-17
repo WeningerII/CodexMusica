@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { describeForm, realizeForm } from '../src/song-forms.mjs';
 import { gradeObservations } from '../src/song-form-grade.mjs';
 import { CREATION_LIMITS, projectSongFormCreation } from '../src/song-form-creation.mjs';
-import { _formInternals, automaticFormCandidates, prepareFormReview } from '../mcp/lyric_form.js';
+import readyCounts from '../mcp/catalog_ready.js';
+import { _formInternals, automaticFormCandidates, namedFormCandidates, prepareFormReview } from '../mcp/lyric_form.js';
 import { catalogSelection } from '../mcp/lyric_workflow.js';
 
 const catalog = JSON.parse(readFileSync(new URL('../data/song-forms.json', import.meta.url), 'utf8'));
@@ -798,6 +799,44 @@ test('each form holds one contiguous run of the draw however many settings it ha
   }
 });
 
+test('named scalar counts replay and respect template and occurrence pins', async () => {
+  let occurrences = 0;
+  for (const [i, variants] of readyCounts.entries()) {
+    const { id } = catalog[i];
+    for (const [variant, values] of variants.entries()) {
+      if (!values?.length) continue;
+      const args = { catalog_form: id, catalog_variant: variant, seed_from: i };
+      const [{ path }] = describeForm(catalog, id).variants[variant].counts;
+      const draw = async (pins) => (await namedFormCandidates(args, pins)).map((c) => c.counts);
+      const settings = await draw({});
+      assert.deepEqual(await draw({}), settings);
+      assert.deepEqual(settings.map((c) => c[path]).sort((a, b) => a - b), values);
+      const [pin] = settings;
+      assert.deepEqual(await draw(pin), [pin]);
+      const plan = realizeForm(catalog, id, { variant, counts: pin });
+      const addresses = new Set();
+      function visit(node) {
+        if (node.path === path) addresses.add(node.address.replace(/\[\d+\]$/, ''));
+        node.children.forEach(visit);
+      }
+      plan.tree.forEach(visit);
+      if (addresses.size <= 1) continue;
+      for (const key of addresses) {
+        const rows = await draw({ [key]: pin[path] });
+        assert.ok(rows.length && rows.every((row) => row[key] === pin[path]));
+        occurrences++;
+      }
+    }
+  }
+  assert.ok(occurrences);
+});
+
+test('generated scalar domains match a full catalog walk', () => {
+  const script = fileURLToPath(new URL('../scripts/catalog_ready.mjs', import.meta.url));
+  const run = spawnSync(process.execPath, [script, '--check'], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+});
+
 test('the draw is a bounded spread over each path, built in bounded time', async () => {
   const { settings, ms } = await automaticDraw();
   assert.ok(ms < 60_000, `cold draw took ${Math.round(ms)} ms`);
@@ -812,6 +851,20 @@ test('the draw is a bounded spread over each path, built in bounded time', async
     for (const contract of offered) {
       const key = JSON.stringify([contract.id, contract.variant]);
       perVariant.set(key, (perVariant.get(key) ?? 0) + 1);
+    }
+    for (const [position, variants] of readyCounts.entries()) {
+      const { id } = catalog[position];
+      for (const [variant, values] of variants.entries()) {
+        if (!values) continue;
+        const [{ path }] = describeForm(catalog, id).variants[variant].counts;
+        const expected = values.filter((value) => {
+          const c = drawable(id, variant, { [path]: value });
+          return c && (lines == null || (openTotal(c) ? knownTotal(c) <= lines : knownTotal(c) === lines));
+        });
+        const actual = offeredOf(offered, { id, variant }).map((c) => c.counts[path]);
+        assert.deepEqual(actual.sort((a, b) => a - b), expected, JSON.stringify([id, variant]));
+        perVariant.delete(JSON.stringify([id, variant]));
+      }
     }
     for (const [key, n] of perVariant) {
       const [id, variant] = JSON.parse(key);

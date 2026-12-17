@@ -223,7 +223,11 @@ test('catalog instructions and refusal templates suggest no values', async () =>
     for (const [path, markers] of [
       [
         'mcp/lyric_form.js',
-        ['no sampled setting', 'no setting within creation limits', 'catalog_form ${id}:'],
+        [
+          'no matching setting was found',
+          'no setting within creation limits',
+          'catalog_form ${id}:',
+        ],
       ],
       [
         'mcp/lyric_tools.js',
