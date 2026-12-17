@@ -13967,27 +13967,32 @@ def main():
                          for w in str(want_raw or "").split(";") if w.strip()]
                 inline_check = None
                 if check_path is not None and not relation:
-                    with open(check_path, encoding="utf-8") as source:
-                        sweep_input = json.load(source)
-                    if sweep_input["version"] != 1:
-                        return
-                    settings = sweep_input["settings"]
-                    result = dict(version=sweep_input["version"], digest=sweep_input["digest"],
-                                  size=len(settings), excluded={})
                     try:
-                        result["excluded"] = PLN.catalog_exclusions(
-                            [item.get("contract") for item in settings],
-                            wants=wants, form=form, lines=parsed_nlines,
-                            functions=plan_kw["functions"], group_types=plan_kw["group_types"],
-                            narrative=narrative, melody=plan_kw["melody"])
-                    except (PLN.SeedRefused, PLN.CountSearchPastBound, PLN.NoBuiltPattern):
-                        result["limited"] = True
-                    except PLN.PlanRefused as exc:
-                        result["request"] = str(exc)
+                        with open(check_path, encoding="utf-8") as source:
+                            sweep_input = json.load(source)
+                        if sweep_input["version"] == 1:
+                            settings = sweep_input["settings"]
+                            result = dict(version=sweep_input["version"], digest=sweep_input["digest"],
+                                          size=len(settings), excluded={})
+                            try:
+                                result["excluded"] = PLN.catalog_exclusions(
+                                    [item.get("contract") for item in settings],
+                                    wants=wants, form=form, lines=parsed_nlines,
+                                    functions=plan_kw["functions"], group_types=plan_kw["group_types"],
+                                    narrative=narrative, melody=plan_kw["melody"])
+                            except (PLN.SeedRefused, PLN.CountSearchPastBound, PLN.NoBuiltPattern):
+                                result["limited"] = True
+                            except PLN.PlanRefused as exc:
+                                result["request"] = str(exc)
+                            inline_check = result
+                    except (OSError, ValueError, TypeError, LookupError, AttributeError,
+                            ArithmeticError, RuntimeError, AssertionError):
+                        inline_check = None
+                    # Without a native form this invocation only checks. The
+                    # connector supplies the settings for the actual sweep.
                     if form is None:
-                        _lyric_result(sweep_check=result)
+                        _lyric_result(sweep_check=inline_check)
                         return
-                    inline_check = result
                 if candidates_path is None:
                     res = PLN.sweep(range(lo, hi), wants=wants, **plan_kw)
                 else:

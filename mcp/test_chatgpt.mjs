@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -14,10 +14,10 @@ import {
   executeNative,
 } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
-import { LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
+import { LYRIC_TOOL_SCHEMAS, readerPythonBridge } from './lyric_tools.js';
 import { automaticFormCandidates, sweepCount } from './lyric_form.js';
 import { catalogSelection } from './lyric_workflow.js';
-import { stated } from './statement_fixture.mjs';
+import { legacyStated, legacySweep, stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
 import { startRecipe, editRecipe, renderRecipe } from './engine.js';
 import { requestContext } from './execution_context.js';
@@ -2088,3 +2088,81 @@ test('automatic sweep journals one start before dispatch and resumes the origina
     assert.match(refused.content[0].text, /seed/);
   }
 });
+
+// A check is private. Only its authenticated argument refusal can answer a sweep.
+const checkWindow = {
+  seed_from: DRAWN.lines.seed % (LYRIC_TOOL_SCHEMAS.lyric_sweep.seed_from.maxValue + 1),
+  count: LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue,
+};
+const checkFlag = '--catalog-check=';
+
+test('a failed private check yields to the sweep unless its record refuses the arguments', async (t) => {
+  const sessions = new WorkflowSessions({ store: new JobStore() });
+  const client = await connect(t, 'lyrics', sessions);
+  const { runVerb } = readerPythonBridge;
+  const dispatches = [];
+  let fault;
+  t.mock.method(readerPythonBridge, 'runVerb', async (argv, options) => {
+    const check = argv.some((arg) => arg.startsWith(checkFlag));
+    dispatches.push(check);
+    if (check && fault) return fault;
+    return runVerb(argv, options);
+  });
+  const sweep = async (extra = {}) => {
+    dispatches.length = 0;
+    const { session_id } = data(await call(client, 'begin_lyrics', {}));
+    const { operation_id } = data(
+      await call(client, 'lyric_sweep', { session_id, ...checkWindow, ...extra })
+    );
+    await sessions.wait(operation_id);
+    const receipt = data(await call(client, 'get_operation', { operation_id }));
+    assert.equal(receipt.status, 'completed');
+    assert.equal(sessions.record(operation_id, 'lyrics').session.sweep_check, undefined);
+    return value(receipt);
+  };
+  const refused = await sweep({ want: [`lyric_sweep=${checkWindow.seed_from}`] });
+  assert.equal(refused.sweep_outcome, 'arguments refused');
+  assert.deepEqual(dispatches, [true]);
+  for (fault of [{ code: -1 }, { code: refused.exit_code, stdout: refused.report }]) {
+    const result = await sweep();
+    assert.deepEqual(dispatches, [true, false]);
+    assert.equal(result.window.seed_from, checkWindow.seed_from);
+    assert.equal(result.swept, checkWindow.count);
+    assert.doesNotMatch(JSON.stringify(result), /sweep_check/);
+  }
+});
+
+for (const [reason, damage] of [
+  ['malformed setting', (input) => input.settings.push(null)],
+  ['unsupported version', (input) => input.version++],
+]) {
+  test(`the inline private check leaves the ordinary sweep intact on ${reason}`, async (t) => {
+    const { runVerb } = readerPythonBridge;
+    const args = legacyStated(checkWindow, checkWindow.seed_from);
+    const records = [];
+    t.mock.method(readerPythonBridge, 'runVerb', async (argv, options) => {
+      const flag = argv.find((arg) => arg.startsWith(checkFlag));
+      assert.ok(flag);
+      if (records.length) {
+        const file = flag.slice(checkFlag.length);
+        const input = JSON.parse(readFileSync(file, 'utf8'));
+        damage(input);
+        writeFileSync(file, JSON.stringify(input));
+      } else argv = argv.filter((arg) => arg !== flag);
+      const result = await runVerb(argv, options);
+      records.push(result.lyric_result);
+      return result;
+    });
+    const sweep = async () => {
+      const { verdict } = await legacySweep(args);
+      assert.ok(verdict?.window);
+      const { ms: _ms, tool_deadline: _deadline, ...published } = verdict;
+      return published;
+    };
+    const ordinary = await sweep();
+    assert.deepEqual(await sweep(), ordinary);
+    assert.equal(records.length, 2);
+    assert.ok(records[0]?.sweep);
+    assert.deepEqual(records[1], records[0]);
+  });
+}
