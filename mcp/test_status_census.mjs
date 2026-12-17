@@ -21,19 +21,23 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { drawBatch } from './corpus_lines.mjs';
+import { SONG_SCOPE, songScopeOf } from './song_scope.js';
 import { JobStore } from './job_store.js';
-import { WorkflowSessions } from './workflow_sessions.js';
+import { WorkflowSessions, executeNative } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { requestContext } from './execution_context.js';
 import { continuationSemanticIdentity } from './state_codec.js';
 import { LEXICON_MANIFEST } from './lexicon_basis.js';
-import { _verdictInternals, MAX_WRITE_LINES } from './lyric_tools.js';
+import { _verdictInternals, MAX_WRITE_LINES, LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { legacySession, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
-import { automaticFormCandidates } from './lyric_form.js';
+import { automaticFormCandidates, sweepCount } from './lyric_form.js';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
 import {
+  MAX_SWEEP_START,
+  nextSweepStart,
   CREATION_FORM,
   DEFAULT_FORM,
   FORM_ROWS,
@@ -487,6 +491,10 @@ test('a status alone never finishes a check or grade; a verdict-less result has 
   assert.equal(withOutcome('lyric_revise', refused), refused);
   const recipe = { content: [{ type: 'text', text: JSON.stringify({ exit_code: 0 }) }] };
   assert.equal(withOutcome('render_recipe', recipe), recipe);
+  const crash = { code: 1, stdout: '', stderr: '' };
+  const saved = _verdictInternals.verdictOf({ ...crash, checkpoint: { accepted_lines: [] } });
+  assert.equal(saved.meaning, _verdictInternals.EXIT_MEANING[crash.code]);
+  assert.equal(_verdictInternals.verdictOf(crash).certified, false);
 });
 
 // Real calls through the raw engine: the field is on what comes back.
@@ -545,6 +553,16 @@ test('windows the planner refused whole: one window names the next; a host that 
     // "another seed may plan": at its own bound a further window of the same
     // size finds a plan 95 times in 100.
     assert.deepEqual(outcomeOf('lyric_sweep', refusedWindow(0, count)), sweepOn(count));
+    for (const scopes of [['request', 'seed'], [], [undefined]]) {
+      for (const start of [count, MAX_SWEEP_START]) {
+        const window = refusedWindow(start, count);
+        window.planner_refusals = scopes.map((scope) => ({ scope }));
+        assert.deepEqual(
+          sessionOutcome({ domain: 'lyrics', phase: 'create' }, 'lyric_sweep', window),
+          sweepOn(start === MAX_SWEEP_START ? count - 1 : start + count)
+        );
+      }
+    }
     // A host that keeps receipts counts the seeds refused in a row under one
     // request. Sweeping on stops being the next call at the first window
     // after which a further one is more likely than not to find no plan
@@ -989,7 +1007,7 @@ function planReceipt(seed = 16) {
   return { exit_code: 0, plan, plan_sha256: sha(plan), plan_request: request };
 }
 const V1 = LEXICON_MANIFEST.versions.find((v) => v.id === 'v1');
-const gradeReceipt = (p) => ({
+const gradeReceipt = (p, draft = LINES) => ({
   ..._verdictInternals.verdictOf({
     code: 3,
     stdout: '',
@@ -1010,7 +1028,7 @@ const gradeReceipt = (p) => ({
         ],
         refused_obligations: [],
       },
-      final_draft: LINES,
+      final_draft: draft,
       findings: [],
       lexicon: { supplement_id: V1.id, sha256: V1.sha256 },
     },
@@ -1230,6 +1248,13 @@ function storeFor(t, options) {
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   return { directory, store: new JobStore(directory, options) };
 }
+function withoutSong(session) {
+  assert.ok(SONG_SCOPE(songScopeOf(session)));
+  const fields = { ...session };
+  delete fields.song;
+  return fields;
+}
+
 async function sessionClient(t, sessions) {
   const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -1258,6 +1283,32 @@ const follow = (client, receipt, extra = {}) => {
 };
 const done = (name) => ({ content: [{ type: 'text', text: `<${name} result>` }] });
 
+function recoverySweep(tag) {
+  const { seed_from, count } = LYRIC_TOOL_SCHEMAS.lyric_sweep;
+  return JSON.parse(
+    execFileSync(
+      'python3',
+      [
+        '-B',
+        '-c',
+        `
+import json, random, sys
+from quality import corpus_lines
+rng = random.Random(f"{corpus_lines.seed()}/{sys.argv[1]}")
+bounds = json.loads(sys.argv[2])
+print(json.dumps({key: rng.randint(*span) for key, span in bounds.items()}))
+`,
+        tag,
+        JSON.stringify({
+          seed_from: [seed_from.minValue, seed_from.maxValue],
+          count: [count.minValue, count.maxValue],
+        }),
+      ],
+      { cwd: fileURLToPath(new URL('../lyric-harness/', import.meta.url)), encoding: 'utf8' }
+    )
+  );
+}
+
 test('a running operation is read again and never sent again; a dropped connection reads it too', async (t) => {
   let release;
   const gate = new Promise((resolve) => {
@@ -1274,7 +1325,7 @@ test('a running operation is read again and never sent again; a dropped connecti
   });
   let client = await sessionClient(t, sessions);
   const opened = await send(client, 'begin_lyrics', {});
-  const sweep = { session_id: opened.session_id, seed_from: 1, count: 1 };
+  const sweep = { session_id: opened.session_id, ...recoverySweep(t.name) };
   const queued = await send(client, 'lyric_sweep', sweep);
   assert.equal(queued.status, 'pending');
   const poll = {
@@ -1283,6 +1334,9 @@ test('a running operation is read again and never sent again; a dropped connecti
     call: { tool: 'get_operation', args: { operation_id: queued.operation_id } },
   };
   assert.deepEqual(queued.outcome, poll);
+  const parent = await send(client, 'get_operation', { operation_id: opened.operation_id });
+  assert.deepEqual(parent.outcome, poll);
+  assert.equal(receiptOf(await follow(client, parent)).operation_id, queued.operation_id);
   // The same call sent twice is the same operation, still to be read.
   const twice = await send(client, 'lyric_sweep', sweep);
   assert.equal(twice.operation_id, queued.operation_id);
@@ -1315,10 +1369,17 @@ test('a running operation is read again and never sent again; a dropped connecti
   const again = await send(client, 'lyric_sweep', sweep);
   assert.equal(again.operation_id, queued.operation_id);
   assert.equal(again.status, 'completed');
+  const recovered = await send(client, 'get_operation', { operation_id: opened.operation_id });
+  assert.deepEqual(recovered.outcome, poll);
+  assert.deepEqual(receiptOf(await follow(client, recovered)), finished);
   assert.equal(dispatched, 1, 'the work still ran once');
 });
 
 test('an interrupted operation is resumed only when that is safe', async (t) => {
+  await t.test(
+    'an interrupted opening, retired writer or incompatible engine reopens in phase',
+    checkInterruptedReopen
+  );
   // Resumable: a receipt written before dispatch is what a crash leaves.
   const { store, directory } = storeFor(t);
   let sessions = new WorkflowSessions({
@@ -1421,21 +1482,554 @@ test('an interrupted operation is resumed only when that is safe', async (t) => 
   assert.equal(unknown.status, 'interrupted');
   assert.equal(unknown.uncertain_proposal, true);
   assert.equal(unknown.resumable, false);
-  assert.deepEqual(unknown.outcome, {
-    kind: 'unknown',
-    by: 'writer',
-    call: { tool: 'get_operation', args: { operation_id: op.operation_id } },
-  });
-  // The read it names is admitted, and what was accepted is in it.
+  const phase = uncertain.record(held.session_id, 'lyrics').session.task.phase;
+  assert.deepEqual(unknown.outcome, nextCall(call('lyric_revise', { recover_only: true })));
   const record = receiptOf(await follow(client, unknown));
   assert.deepEqual(record.accepted_draft, ['<accepted line>']);
-  assert.equal(record.outcome.kind, 'unknown');
+  assert.equal(record.uncertain_proposal, true);
+  assert.deepEqual(
+    JSON.parse(record.tool_result.content[0].text).final_draft,
+    unknown.accepted_draft
+  );
+  assert.deepEqual(record.outcome, nextCall(call('begin_lyrics', { phase })));
+  const fresh = receiptOf(await follow(client, record));
+  assert.deepEqual(
+    withoutSong(uncertain.record(fresh.session_id, 'lyrics').session),
+    withoutSong(uncertain.fresh('lyrics', { phase }))
+  );
+  assert.equal(uncertain.store.get(op.operation_id).successor_id, undefined);
+  await t.test(
+    'a latched write is read until restart and uncertainty without a journal never replays',
+    checkLatch
+  );
 });
 
-// Stage 0, two runs: the server was killed for memory while one long grade
-// ran; the agent resumed it as told; the resume was killed the same way. The
-// receipt said "interrupted, resumable" both times.
-test('an operation cut by a process restart says how many in a row; after two, resuming is the person’s choice', async (t) => {
+async function checkLatch(t) {
+  const { store, directory } = storeFor(t);
+  const execute = t.mock.fn(async () => {
+    requestContext().onProposerUsage({ in_flight: true });
+    throw new Error();
+  });
+  const sessions = new WorkflowSessions({ store, execute });
+  const client = await sessionClient(t, sessions);
+  const opened = await send(client, 'begin_lyrics', {});
+  const { operation_id } = await send(client, 'lyric_revise', { session_id: opened.session_id });
+  await sessions.wait(operation_id);
+  store.failedCompletion(operation_id, new Error(t.name));
+  const read = await send(client, 'get_operation', { operation_id });
+  assert.ok(read.note);
+  assert.equal(read.note, store.publicRecord(store.get(operation_id)).persistence_error);
+  assert.deepEqual(read.outcome, {
+    kind: 'unknown',
+    by: 'writer',
+    call: call('get_operation', { operation_id }),
+  });
+  assert.deepEqual(receiptOf(await follow(client, read)), read);
+  const current = new WorkflowSessions({ store: new JobStore(directory), execute });
+  const after = await sessionClient(t, current);
+  const recovered = receiptOf(await follow(after, read));
+  assert.equal(recovered.uncertain_proposal, true);
+  assert.equal(recovered.note, undefined);
+  assert.deepEqual(
+    recovered.outcome,
+    nextCall(call('begin_lyrics', { phase: current.fresh('lyrics').task.phase }))
+  );
+  const fresh = receiptOf(await follow(after, recovered));
+  assert.deepEqual(
+    withoutSong(current.record(fresh.session_id, 'lyrics').session),
+    withoutSong(current.fresh('lyrics'))
+  );
+  assert.equal(execute.mock.callCount(), 1);
+}
+
+async function checkOmittedStart(t) {
+  const { store, directory } = storeFor(t);
+  const start = recoverySweep(t.name).seed_from;
+  const replacement = recoverySweep(sha(t.name)).seed_from;
+  const original = new WorkflowSessions({
+    store,
+    drawSweepStart: () => start,
+    execute: () => new Promise(() => {}),
+  });
+  const client = await sessionClient(t, original);
+  const opened = await send(client, 'begin_lyrics', {});
+  const { operation_id } = await send(client, 'lyric_sweep', { session_id: opened.session_id });
+  const old = store.get(operation_id);
+  assert.equal(old.intent.effective_seed_from, start);
+  old.checkpoint.session.semantic_identity = sha(old.checkpoint.session.semantic_identity);
+  store.write(old);
+  const current = new WorkflowSessions({
+    store: new JobStore(directory),
+    drawSweepStart: () => replacement,
+    execute: async (session, name) => ({ session, result: done(name) }),
+  });
+  const after = await sessionClient(t, current);
+  const read = await send(after, 'get_operation', { operation_id });
+  assert.deepEqual(read.outcome, nextCall(call('lyric_sweep')));
+  const fresh = receiptOf(await follow(after, read));
+  await current.wait(fresh.operation_id);
+  const { intent } = current.store.get(fresh.operation_id);
+  assert.deepEqual(intent.action.arguments, {});
+  assert.notEqual(start, replacement);
+  assert.equal(intent.effective_seed_from, replacement);
+  assert.equal(
+    intent.effective_count,
+    sweepCount(replacement, LYRIC_TOOL_SCHEMAS.lyric_sweep.count)
+  );
+}
+
+test('an interrupted sweep crosses engines with only the submitted inputs', async (t) => {
+  await t.test('an omitted window stays omitted across an engine change', checkOmittedStart);
+  const { store, directory } = storeFor(t);
+  const original = new WorkflowSessions({ store, execute: () => new Promise(() => {}) });
+  const client = await sessionClient(t, original);
+  const opened = await send(client, 'begin_lyrics', {});
+  const args = recoverySweep(t.name);
+  const op = await send(client, 'lyric_sweep', { session_id: opened.session_id, ...args });
+  const record = store.get(op.operation_id);
+  const before = record.checkpoint.session;
+  before.semantic_identity = sha(before.semantic_identity);
+  const [setting] = await automaticFormCandidates(args);
+  recordCreation(before.native.task, 'lyric_sweep', args, {
+    exit_code: 0,
+    accepted_shown: [args.seed_from],
+    catalog_selection: catalogSelection({ song_form: setting }),
+  });
+  assert.ok(before.native.task.workflow.sweeps.length);
+  store.write(record);
+  const seen = [];
+  const current = new WorkflowSessions({
+    store: new JobStore(directory),
+    execute: async (session, name, input) => {
+      seen.push({ session, name, input });
+      return executeNative(session, name, input);
+    },
+  });
+  const after = await sessionClient(t, current);
+  const read = await send(after, 'get_operation', { operation_id: op.operation_id });
+  assert.equal(read.resumable, false);
+  assert.deepEqual(read.outcome, nextCall(call('lyric_sweep', args)));
+  const changed = await after.callTool({
+    name: 'lyric_sweep',
+    arguments: { session_id: read.session_id, ...stated(args) },
+  });
+  assert.equal(changed.isError, true);
+  assert.match(changed.content[0].text, /CONTINUATION_MIGRATION_REQUIRED/);
+  const replacement = receiptOf(await follow(after, read));
+  assert.equal(receiptOf(await follow(after, read)).operation_id, replacement.operation_id);
+  await current.wait(replacement.operation_id);
+  const completed = receiptOf(await follow(after, replacement));
+  assert.equal(completed.status, 'completed');
+  assert.equal(completed.tool_error, undefined);
+  const result = JSON.parse(completed.tool_result.content.at(-1).text);
+  assert.equal(result.exit_code, 0);
+  assert.equal(result.window.seed_from, args.seed_from);
+  assert.equal(result.window.count, args.count);
+  assert.deepEqual(
+    seen.map(({ session, ...rest }) => ({ ...rest, session: withoutSong(session) })),
+    [
+      {
+        session: {
+          ...withoutSong(current.fresh('lyrics')),
+          sweep_start_origin: 'given',
+          given_sweep_count: args.count,
+        },
+        name: 'lyric_sweep',
+        input: args,
+      },
+    ]
+  );
+  await t.test('a failed screen keeps its plan and never supplies the failed words', async (t) => {
+    const plan = receiptOf(await follow(after, { ...completed, outcome: result.outcome }));
+    await current.wait(plan.operation_id);
+    const planned = await send(after, 'get_operation', { operation_id: plan.operation_id });
+    assert.equal(planned.tool_error, undefined);
+    const task = current.record(planned.session_id, 'lyrics').session.native.task;
+    const { lines, request, sha256 } = task.workflow.plan;
+    const schema = (await after.listTools()).tools.find(({ name }) => name === 'lyric_screen')
+      .inputSchema.properties;
+    const words = {
+      n: schema.words.minItems,
+      wordList: true,
+      letters: true,
+      maxChars: schema.words.items.maxLength,
+    };
+    const samples = drawBatch({
+      first: { ...words, tag: t.name },
+      second: { ...words, tag: t.name + sha256 },
+      later: { ...words, tag: sha256 + t.name },
+      draft: { n: lines, tag: sha256, plain: true },
+    });
+    const failed = samples.first.words.map((row) => row.word);
+    const replacement = samples.second.words.map((row) => row.word);
+    const later = samples.later.words.map((row) => row.word);
+    assert.notDeepEqual(failed, replacement);
+    const draft = samples.draft.lines.map((row) => row.line);
+    const faults = new WorkflowSessions({
+      store: current.store,
+      execute: async (session, name, args) => {
+        if (name === 'lyric_revise') throw new Error();
+        if (name !== 'lyric_screen' || sha(args.words) === sha(replacement))
+          return executeNative(session, name, args);
+        const verdict = _verdictInternals.verdictOf({ code: 1, stdout: '', stderr: '' });
+        recordCreation(session.native.task, name, args, verdict);
+        return {
+          session,
+          result: withOutcome(name, { content: [{ type: 'text', text: JSON.stringify(verdict) }] }),
+        };
+      },
+    });
+    const c = await sessionClient(t, faults);
+    const settle = async (op) => {
+      await faults.wait(op.operation_id);
+      const answer = await send(c, 'get_operation', { operation_id: op.operation_id });
+      assert.equal(answer.tool_error, undefined);
+      return answer;
+    };
+    const screen = async (session_id, words) =>
+      settle(await send(c, 'lyric_screen', { session_id, words }));
+    const retry = await screen(planned.session_id, failed);
+    assert.deepEqual(retry.outcome, nextCall(call('lyric_screen')));
+    assert.deepEqual(JSON.parse(retry.tool_result.content.at(-1).text).outcome, retry.outcome);
+    assert.ok(
+      retry.note &&
+        creationRefusal(
+          faults.record(retry.session_id, 'lyrics').session.native.task,
+          'lyric_grade',
+          { seed: request.seed }
+        ).includes(retry.note)
+    );
+    const answered = await settle(receiptOf(await follow(c, retry, { words: replacement })));
+    const kept = current.store.get(answered.operation_id);
+    const prior = kept.response.body.session.native.task;
+    assert.deepEqual(prior.workflow.screen.words, replacement);
+    recordCreation(
+      prior,
+      'lyric_grade',
+      { seed: request.seed, draft },
+      gradeReceipt({ plan_sha256: sha256 }, draft)
+    );
+    assert.deepEqual(prior.workflow.grade.draft, draft);
+    current.store.write(kept);
+    const graded = await screen(answered.session_id, later);
+    assert.deepEqual(graded.outcome, nextCall(call('lyric_revise', { seed: request.seed })));
+    const cut = await settle(receiptOf(await follow(c, graded)));
+    assert.equal(cut.status, 'interrupted');
+    const interrupted = current.store.get(cut.operation_id);
+    interrupted.checkpoint.accepted_lines = draft;
+    current.store.write(interrupted);
+    const get = () => send(c, 'get_operation', { operation_id: cut.operation_id });
+    assert.deepEqual(
+      (await get()).outcome,
+      nextCall(call('lyric_grade', { seed: request.seed, draft }))
+    );
+    interrupted.checkpoint.accepted_lines = draft.slice(1);
+    current.store.write(interrupted);
+    const fresh = nextCall(call('begin_lyrics', { phase: task.phase }));
+    assert.deepEqual((await get()).outcome, fresh);
+    const saved = interrupted.checkpoint.session;
+    saved.semantic_identity = sha(saved.semantic_identity);
+    saved.recovery = JSON.stringify({ accepted_lines: draft });
+    current.store.write(interrupted);
+    const archived = await get();
+    assert.deepEqual(archived.outcome, nextCall(call('lyric_revise', { recover_only: true })));
+    const exported = receiptOf(await follow(c, archived));
+    assert.deepEqual(JSON.parse(exported.tool_result.content[0].text).final_draft, draft);
+    assert.deepEqual(exported.outcome, fresh);
+  });
+});
+
+async function sessionPhases(client) {
+  const begin = (await client.listTools()).tools.find((tool) => tool.name === 'begin_lyrics');
+  const phases = begin.inputSchema.properties.phase.enum;
+  assert.ok(phases.length);
+  return phases;
+}
+
+async function checkInterruptedReopen(t) {
+  const { store, directory } = storeFor(t);
+  const original = new WorkflowSessions({ store, execute: () => new Promise(() => {}) });
+  const before = await sessionClient(t, original);
+  const cases = [];
+  const writers = new Set([..._verdictInternals.WRITERS, null, undefined]);
+  writers.delete(original.fresh('lyrics').writer);
+  async function interrupt(phase, tool, args, change) {
+    const opened = await send(before, 'begin_lyrics', { phase });
+    const { operation_id, status } = await send(before, tool, {
+      session_id: opened.session_id,
+      ...args,
+    });
+    assert.equal(status, 'pending');
+    const record = store.get(operation_id);
+    change(record.checkpoint.session);
+    store.write(record);
+    cases.push({ phase, operation_id, parent: opened.operation_id });
+  }
+  const incompatible = (session) => {
+    session.semantic_identity = sha(session.semantic_identity);
+  };
+  const sweep = recoverySweep(t.name);
+  const creation = original.fresh('lyrics').task.phase;
+  for (const phase of await sessionPhases(before)) {
+    const cut = t.mock.method(store, 'complete', () => {});
+    const opening = await send(before, 'begin_lyrics', { phase });
+    cut.mock.restore();
+    assert.equal(opening.status, 'pending');
+    cases.push({ phase, operation_id: opening.operation_id });
+    await interrupt(phase, 'lyric_revise', {}, incompatible);
+    for (const writer of writers) {
+      const retired = (session) => {
+        session.writer = writer;
+      };
+      await interrupt(phase, 'lyric_revise', {}, retired);
+      if (phase === creation) await interrupt(phase, 'lyric_sweep', sweep, retired);
+    }
+  }
+  await interrupt(creation, 'lyric_plan', { seed: sweep.seed_from }, incompatible);
+  const execute = t.mock.fn();
+  const current = new WorkflowSessions({ store: new JobStore(directory), execute });
+  const after = await sessionClient(t, current);
+  for (const { operation_id, phase, parent } of cases) {
+    const read = await send(after, 'get_operation', { operation_id });
+    assert.equal(read.status, 'interrupted');
+    assert.equal(read.resumable, false);
+    assert.deepEqual(read.outcome, nextCall(call('begin_lyrics', { phase })));
+    if (parent) {
+      const previous = await send(after, 'get_operation', { operation_id: parent });
+      assert.deepEqual(previous.outcome, nextCall(call('get_operation', { operation_id })));
+      assert.deepEqual(receiptOf(await follow(after, previous)), read);
+    } else {
+      assert.equal(read.tool, undefined);
+      assert.deepEqual(
+        (await send(after, 'resume_operation', { operation_id })).outcome,
+        read.outcome
+      );
+    }
+    const fresh = receiptOf(await follow(after, read));
+    assert.equal(fresh.status, 'completed');
+    assert.notEqual(fresh.operation_id, operation_id);
+    assert.deepEqual(
+      withoutSong(current.record(fresh.session_id, 'lyrics').session),
+      withoutSong(current.fresh('lyrics', { phase }))
+    );
+  }
+  assert.equal(execute.mock.callCount(), 0);
+}
+
+async function checkDrawnFault(t) {
+  const initial = recoverySweep(t.name).seed_from;
+  const replacement = recoverySweep(sha(t.name)).seed_from;
+  assert.notEqual(initial, replacement);
+  for (const persistent of [false, true]) {
+    const starts = [initial, replacement];
+    const seen = [];
+    const sessions = new WorkflowSessions({
+      store: storeFor(t).store,
+      drawSweepStart: () => starts.shift(),
+      execute: async (session, name, args) => {
+        seen.push(args.seed_from);
+        if (!persistent && args.seed_from !== initial) return executeNative(session, name, args);
+        const verdict = _verdictInternals.verdictOf({ code: 1, stdout: '', stderr: '' });
+        return {
+          session,
+          result: withOutcome(name, { content: [{ type: 'text', text: JSON.stringify(verdict) }] }),
+        };
+      },
+    });
+    const c = await sessionClient(t, sessions);
+    const fresh = nextCall(call('begin_lyrics', { phase: sessions.fresh('lyrics').task.phase }));
+    const run = async ({ session_id }) => {
+      const { operation_id } = await send(c, 'lyric_sweep', { session_id });
+      assert.equal((await send(c, 'lyric_sweep', { session_id })).operation_id, operation_id);
+      await sessions.wait(operation_id);
+      return send(c, 'get_operation', { operation_id });
+    };
+    const first = await run(await send(c, 'begin_lyrics', {}));
+    assert.deepEqual(first.outcome, fresh);
+    const second = await run(receiptOf(await follow(c, first)));
+    assert.deepEqual(seen, [initial, replacement]);
+    if (persistent) {
+      assert.deepEqual(second.outcome, fresh);
+      assert.equal(receiptOf(await follow(c, second)).status, 'completed');
+    } else assert.equal(JSON.parse(second.tool_result.content.at(-1).text).exit_code, 0);
+  }
+}
+
+const mainCrash = { kind: 'unknown', by: 'writer', call: null };
+function assertMainCrash(read) {
+  assert.deepEqual(JSON.parse(read.tool_result.content.at(-1).text).outcome, mainCrash);
+  assert.equal(Object.hasOwn(read, 'outcome'), false);
+  assert.equal(Object.hasOwn(read, 'note'), false);
+}
+
+async function checkStartOrigin(t, { given, continuation, manual, legacy }) {
+  const { seed_from } = recoverySweep(t.name);
+  const { store } = storeFor(t, { maxPayloadRecords: 2 });
+  let refuse = continuation;
+  const sessions = new WorkflowSessions({
+    store,
+    drawSweepStart: () => seed_from,
+    execute: async (session, name, args) => {
+      const v = refuse
+        ? {
+            exit_code: 2,
+            sweep_outcome: 'planner refused every seed',
+            swept: args.count,
+            window: { ...args, next_seed_from: nextSweepStart(args.seed_from + args.count) },
+          }
+        : _verdictInternals.verdictOf({ code: 1, stdout: '', stderr: '' });
+      const task = session.native.task;
+      recordCreation(task, name, args, v);
+      return {
+        session,
+        result: withSessionOutcome(
+          task,
+          name,
+          { content: [{ type: 'text', text: JSON.stringify(v) }] },
+          null,
+          args
+        ),
+      };
+    },
+  });
+  const c = await sessionClient(t, sessions);
+  const run = async (parent, args) => {
+    const { operation_id } = await send(c, 'lyric_sweep', {
+      session_id: parent.session_id,
+      ...args,
+    });
+    await sessions.wait(operation_id);
+    return send(c, 'get_operation', { operation_id });
+  };
+  let parent = await send(c, 'begin_lyrics', {});
+  let args = given ? { seed_from } : {};
+  if (continuation) {
+    parent = await run(parent, args);
+    const v = JSON.parse(parent.tool_result.content.at(-1).text);
+    assert.equal(v.outcome.call.tool, 'lyric_sweep');
+    args = manual
+      ? {
+          seed_from: nextSweepStart(
+            seed_from + sweepCount(seed_from, LYRIC_TOOL_SCHEMAS.lyric_sweep.count)
+          ),
+        }
+      : v.outcome.call.args;
+    assert.deepEqual(args, v.outcome.call.args);
+    refuse = false;
+  }
+  const { operation_id } = await run(parent, args);
+  const record = store.get(operation_id);
+  const saved = record.response.body.session;
+  assert.equal(saved.sweep_start_origin, given ? 'given' : 'drawn');
+  if (legacy) {
+    delete saved.sweep_start_origin;
+    store.write(record);
+  }
+  await send(c, 'begin_lyrics', {});
+  assert.equal(store.get(parent.operation_id).state, 'retired');
+  const read = await send(c, 'get_operation', { operation_id });
+  assert.equal(Object.hasOwn(read, 'sweep_start_origin'), false);
+  if (given || legacy) assertMainCrash(read);
+  else assert.deepEqual(read.outcome, nextCall(call('begin_lyrics', { phase: saved.task.phase })));
+}
+
+test('a bare crash reopens only when the new session draws a fresh start', async (t) => {
+  await t.test(
+    'a start-specific failure and an all-input failure both name a fresh call',
+    checkDrawnFault
+  );
+  for (const [name, options] of Object.entries({
+    'given start': { given: true },
+    'drawn start': {},
+    'continuation of a given start': { given: true, continuation: true },
+    'continuation of a drawn start': { continuation: true },
+    'independently submitted identical continuation': { continuation: true, manual: true },
+    'missing origin': { legacy: true },
+  }))
+    await t.test(name, (child) => checkStartOrigin(child, options));
+  const { seed_from } = recoverySweep(t.name);
+  let fault;
+  const sessions = new WorkflowSessions({
+    store: storeFor(t).store,
+    drawSweepStart: () => seed_from,
+    execute: async (session, name, args) => {
+      if (name !== fault) return executeNative(session, name, args);
+      const verdict = _verdictInternals.verdictOf({ code: 1, stdout: '', stderr: '' });
+      return {
+        session,
+        result: withOutcome(name, { content: [{ type: 'text', text: JSON.stringify(verdict) }] }),
+      };
+    },
+  });
+  const client = await sessionClient(t, sessions);
+  const creation = sessions.fresh('lyrics').task.phase;
+  const phases = await sessionPhases(client);
+  const sendAndRead = async (session_id, name, args) => {
+    const { operation_id } = await send(client, name, { session_id, ...args });
+    await sessions.wait(operation_id);
+    const read = await send(client, 'get_operation', { operation_id });
+    assert.equal(read.status, 'completed');
+    assert.equal(read.tool_error, undefined);
+    return read;
+  };
+  const verdictOf = (read) => JSON.parse(read.tool_result.content.at(-1).text);
+  async function checkCrash(session_id, name, args, redraw) {
+    fault = name;
+    const read = await sendAndRead(session_id, name, args);
+    const verdict = verdictOf(read);
+    assert.equal(verdict.exit_code, 1);
+    assert.equal(verdict.measurement_status, 'no_authenticated_verdict');
+    assert.equal(verdict.certified, false);
+    if (!redraw) return assertMainCrash(read);
+    assert.equal(
+      read.note,
+      "No result from the failed call was kept. Call begin_lyrics in the same phase and continue from the person's original request."
+    );
+    assert.deepEqual(read.outcome, nextCall(call('begin_lyrics', { phase: creation })));
+    assert.deepEqual(verdict.outcome, read.outcome);
+    const again = receiptOf(await follow(client, read));
+    assert.notEqual(again.session_id, session_id);
+    assert.deepEqual(
+      withoutSong(sessions.record(again.session_id, 'lyrics').session),
+      withoutSong(sessions.fresh('lyrics'))
+    );
+  }
+  for (const given of [true, false]) {
+    const input = given ? { seed_from } : {};
+    const open = async (phase) => (await send(client, 'begin_lyrics', { phase })).session_id;
+    await checkCrash(await open(creation), 'lyric_sweep', input, !given);
+    const sweep = async () => {
+      fault = null;
+      const read = await sendAndRead(await open(creation), 'lyric_sweep', input);
+      const { intent } = sessions.store.get(read.operation_id);
+      assert.deepEqual(intent.action.arguments, input);
+      assert.equal(intent.effective_seed_from, seed_from);
+      const next = verdictOf(read).outcome.call;
+      assert.equal(next.tool, 'lyric_plan');
+      return { session_id: read.session_id, ...next };
+    };
+    const first = await sweep();
+    await checkCrash(first.session_id, first.tool, first.args, !given);
+    const second = await sweep();
+    const planned = await sendAndRead(second.session_id, second.tool, second.args);
+    const { lines, request, sha256 } = sessions.record(planned.session_id, 'lyrics').session.native
+      .task.workflow.plan;
+    const draft = drawBatch({ draft: { n: lines, tag: sha256, plain: true } }).draft.lines.map(
+      (row) => row.line
+    );
+    await checkCrash(planned.session_id, 'lyric_revise', { seed: request.seed, draft }, !given);
+    for (const phase of phases) {
+      if (phase === creation) continue;
+      const task = sessions.fresh('lyrics', { phase }).task;
+      assert.ok(creationRefusal(task, 'lyric_sweep', input));
+      await checkCrash(await open(phase), 'lyric_check', { lines: draft }, false);
+      await checkCrash(await open(phase), 'lyric_recover', { lines: draft }, false);
+      await checkCrash(await open(phase), 'lyric_revise', { draft }, false);
+    }
+  }
+});
+
+test('a resumable operation stays with the writer through repeated process restarts', async (t) => {
   const { store, directory } = storeFor(t);
   const never = () => new Promise(() => {});
   let sessions = new WorkflowSessions({ store, execute: never });
@@ -1443,8 +2037,7 @@ test('an operation cut by a process restart says how many in a row; after two, r
   const opened = await send(client, 'begin_lyrics', {});
   const queued = await send(client, 'lyric_sweep', {
     session_id: opened.session_id,
-    seed_from: 1,
-    count: 1,
+    ...recoverySweep(t.name),
   });
   assert.equal(queued.status, 'pending');
   assert.equal(queued.restarts_in_a_row, undefined);
@@ -1470,14 +2063,10 @@ test('an operation cut by a process restart says how many in a row; after two, r
   assert.equal(twice.status, 'interrupted');
   assert.equal(twice.resumable, true);
   assert.equal(twice.restarts_in_a_row, 2);
-  // Two in a row: the same work has not survived twice, so going on is the
-  // person's choice. The call that takes the answer is still the resume.
-  assert.deepEqual(twice.outcome, {
-    kind: 'decision',
-    by: 'person',
-    call: { tool: 'resume_operation', args: { operation_id: resumed.operation_id } },
-  });
-  // And when the person says yes, the resume works: admitted, run once, finished.
+  assert.deepEqual(
+    twice.outcome,
+    nextCall(call('resume_operation', { operation_id: resumed.operation_id }))
+  );
   const third = receiptOf(await follow(client, twice));
   assert.equal(third.status, 'pending');
   await sessions.wait(third.operation_id);
@@ -1513,25 +2102,34 @@ test('a retired id is followed to its successor, or the workflow is opened again
   });
   const client = await sessionClient(t, sessions);
   // No successor: three sessions opened, the store keeps two.
-  const first = sessions.open('lyrics');
-  sessions.open('lyrics');
-  sessions.open('lyrics');
-  const gone = await send(client, 'get_operation', { operation_id: first.session_id });
-  assert.equal(gone.status, 'retired');
-  assert.deepEqual(gone.outcome, {
-    kind: 'next_call',
-    by: 'writer',
-    call: { tool: 'begin_lyrics', args: {} },
-  });
-  const reopened = receiptOf(await follow(client, gone));
-  assert.equal(reopened.status, 'completed');
+  for (const phase of await sessionPhases(client)) {
+    const first = await send(client, 'begin_lyrics', { phase });
+    sessions.open('lyrics');
+    sessions.open('lyrics');
+    const gone = await send(client, 'get_operation', { operation_id: first.operation_id });
+    assert.equal(gone.status, 'retired');
+    assert.match(gone.note, /saved state was retired.*begin_lyrics/);
+    assert.doesNotMatch(gone.note, /failed call/);
+    assert.deepEqual(gone.outcome, {
+      kind: 'next_call',
+      by: 'writer',
+      call: { tool: 'begin_lyrics', args: { phase } },
+    });
+    const reopened = receiptOf(await follow(client, gone));
+    assert.equal(reopened.status, 'completed');
+    assert.equal(sessions.record(reopened.session_id, 'lyrics').session.task.phase, phase);
+    const stub = store.get(first.session_id);
+    assert.equal(stub.lyric_phase, phase);
+    for (const key of ['intent', 'checkpoint', 'progress', 'proposer_usage', 'response'])
+      assert.equal(stub[key], null);
+  }
   // A successor: the session advanced before its saved state was retired.
   const parent = sessions.open('lyrics');
   const child = sessions.submit(parent.session_id, 'lyrics', 'lyric_sweep', { seed_from: 1 });
   await sessions.wait(child.operation_id);
   sessions.open('lyrics');
   sessions.open('lyrics');
-  const advanced = await send(client, 'get_operation', { operation_id: parent.session_id });
+  const advanced = await send(client, 'get_operation', { operation_id: parent.operation_id });
   assert.equal(advanced.status, 'retired');
   assert.equal(advanced.successor_id, child.operation_id);
   assert.deepEqual(advanced.outcome, {

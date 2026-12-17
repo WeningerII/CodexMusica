@@ -1310,6 +1310,64 @@ def _ban_pairs(keys):
                      for text, codes in rows.values())
 
 
+def _catalog_refusal(lex, lines, check):
+    """Explain an unknown without changing its outcome or guessing from its id."""
+    import lyric_harness as lh
+    row = {k: check[k] for k in ("kind", "address", "addresses", "label", "lines", "section",
+                                 "sections", "role", "expected", "reason", "basis") if k in check}
+    if check.get("comparedLines"):
+        row["lines"] = sorted(set(row.get("lines", ())) | set(check["comparedLines"]))
+    kind = check["kind"]
+    if row.get("reason"):
+        return row
+    if kind == "declared-textual-function":
+        row["reason"] = "No valid attributed reading for this section and draft"
+        if check.get("draft_sha256") and check.get("criterion"):
+            row["declaration"] = "catalog_function_readings"
+        return row
+    row["reason"] = "The catalog check reported no specific cause"
+    field = check.get("readingField")
+    if not field:
+        return row
+    count = field == "syllables"
+    stress = field in ("stress", "stresses")
+    ending = field == "rhyme"
+    issues = []
+    for n in row.get("lines", ()):
+        if not 1 <= n <= len(lines):
+            continue
+        text = lines[n - 1]
+        tokens = lh.line_tokens(text, lex.strip_parens, "v2")
+        end = lh.end_token_index(lh.reader_line(text, lex.strip_parens, "v2")) if ending and tokens else None
+        for word in lh._meter_words(lex, text) or ():
+            token, piece = word["token"], word["word"]
+            if ending and token - 1 != end:
+                continue
+            issue = {"line": n, "token": token, "word": tokens[token - 1], "source": word["source"]}
+            if piece != issue["word"]:
+                issue["piece"] = piece
+            source = word["source"]
+            if source not in ("dictionary", "declared", "rule"):
+                issue["reason"] = f"No verified reading (source: {source})"
+            else:
+                if not (count or stress):
+                    continue
+                reader = lex.for_line(text).for_token(token - 1)
+                weak = lh.weak_token(reader, piece, phrase_final=token == len(tokens))
+                masks = {"".join("." if weak or d == "0" else "/" for d in lh._stress_digits(v))
+                         for v in reader.pronunciation_variants(piece)}
+                values = sorted({len(m) if count else m.count("/") if field == "stresses" else m
+                                 for m in masks})
+                if len(values) < 2:
+                    continue
+                issue["counts" if count else "stress"] = values
+                issue["reason"] = "Readings differ in syllable count" if count else "Unresolved word readings"
+            issues.append(issue)
+    if issues:
+        row.update(reason="Unresolved word readings", reading_issues=issues)
+    return row
+
+
 class Reviser:
     """Grades a draft, briefs a revision, and verifies the result."""
 
@@ -1325,6 +1383,7 @@ class Reviser:
         # entry points opt into mandatory pair bans, without candidate menus.
         self.writing = writing
         self.writing_policy = WRITING_POLICY if writing else None
+        self._count_work = None
         self._engine = None
         self._matrix_cache = {}
         self._line_read_cache = collections.OrderedDict()
@@ -1652,19 +1711,33 @@ class Reviser:
         # lexicon is constant, as for its existing matrix/field caches). Custom
         # readers and fallback readers may carry state, so they never enter it.
         cacheable = type(self.lex) is Lexicon and self.lex.g2p_fallback is None
+        work = self._count_work
+        if work is not None:
+            import json
+            pins = collections.defaultdict(list)
+            for row in self.lex.pronunciations:
+                pins[row["line"]].append(json.dumps(row, sort_keys=True))
+            keys = []
         for i, line in enumerate(lines):
             read_key = (line, id(self.lex), id(self.lex.entries),
                         self.lex.strip_parens, self._promote())
-            hit = self._line_read_cache.get(read_key) if cacheable else None
+            if work is not None:
+                read_key = (line, tuple(pins[line]), self.lex.strip_parens, self._promote())
+                keys.append(read_key)
+                hit = work.get(read_key)
+            else:
+                hit = self._line_read_cache.get(read_key) if cacheable else None
             if hit is None:
                 ancs, last, _ = line_anchors(self.lex, line, promote=self._promote())
                 rec = line_readability(self.lex, line, ancs)
                 hit = (ancs, last, rec)
-                if cacheable:
+                if work is not None:
+                    work[read_key] = hit
+                elif cacheable:
                     self._line_read_cache[read_key] = hit
                     while len(self._line_read_cache) > 256:
                         self._line_read_cache.popitem(last=False)
-            elif cacheable:
+            elif cacheable and work is None:
                 self._line_read_cache.move_to_end(read_key)
             ancs, last, rec = hit
             # Position belongs to this draft, never to the cached line. Copy
@@ -1688,6 +1761,14 @@ class Reviser:
         mk = self._score_memo_key(profile) if _score_memo_enabled() else None
         for i in range(n):
             for j in range(i + 1, n):
+                if work is not None:
+                    # Keep the last score per position. Declaration and
+                    # lexicon settings are fixed throughout this inspection.
+                    inputs = (keys[i], keys[j], profile)
+                    previous = work.get((i, j))
+                    if previous is not None and previous[0] == inputs:
+                        matrix[i][j] = matrix[j][i] = previous[1]
+                        continue
                 s = None
                 if mk is not None:
                     pk = (lines[i], lines[j]) + mk
@@ -1704,6 +1785,8 @@ class Reviser:
                         while len(_SCORE_MEMO) > SCORE_MEMO_CAP:
                             _SCORE_MEMO.popitem(last=False)
                             _SCORE_MEMO_TALLY["evicted"] += 1
+                if work is not None:
+                    work[i, j] = inputs, s
                 matrix[i][j] = matrix[j][i] = s
         out = (anchors, endwords, records, matrix)
         if len(self._matrix_cache) > 8:
@@ -4597,6 +4680,31 @@ class Reviser:
         no scope — every mandate this repo builds from the CLI — neither is
         ever emitted and every finding here is bit-for-bit what it was.
         """
+        if (getattr(self.lex, "catalog_selection", None)
+                or isinstance(blueprint, dict) and blueprint.get("song_form")):
+            from quality.catalog_grading import _count_readers
+            best = None
+            # One inspection owns the shared work. Pinned readers differ only
+            # in their occurrence declarations. Keep every verdict separate.
+            shared = {}
+            for reader in _count_readers(self.lex, lines, blueprint):
+                trial = Reviser(reader, self.decl, self.rdecl, self.floor, self.writing)
+                trial._pronunciation_origin = self._pronunciation_origin
+                from quality.lexicon_supplement import SupplementedLexicon
+                # Both built-in readers leave their dictionary and supplement
+                # unchanged on lookup. A fallback or subclass may carry state.
+                if type(reader) in (Lexicon, SupplementedLexicon) and reader.g2p_fallback is None:
+                    trial._count_work = shared
+                result = trial.inspect(lines, mandate, profile, blueprint, subdivision, assume)
+                cost = (len(result["coverage"]["refused_obligations"])
+                        + sum(f.severity == "flag" for f in result["whole"])
+                        + sum(f.severity == "flag" for fs in result["per_line"].values() for f in fs))
+                if best is None or cost < best[0]:
+                    best = cost, result
+                if not cost:
+                    break
+            if best is not None:
+                return best[1]
         m = self.mandate(lines, mandate)
         per, whole = {}, []
         seen = {}
@@ -4628,7 +4736,17 @@ class Reviser:
                 "those anchors; no line-end predictability, suffix or stock-pair "
                 "finding stands in for that measurement. Lexical and other "
                 "whole-draft checks still run on the complete draft.", []))
-        for f in fl.check(lines, pseudo):
+        work = self._count_work
+        if work is None or type(fl) is not SlopFloor:
+            findings = fl.check(lines, pseudo)
+        else:
+            # The floor has its own fixed lexicon. _floor_for supplies the
+            # projected pair list and pseudo-scheme, never the trial reader.
+            key = (tuple(lines), pseudo, tuple(fl._pairs(lines, pseudo)))
+            if key not in work:
+                work[key] = fl.check(lines, pseudo)
+            findings = copy.deepcopy(work[key])
+        for f in findings:
             if f.locations:
                 for ln in dict.fromkeys(f.locations):
                     add(ln, f)
@@ -5522,8 +5640,14 @@ class Reviser:
             for index, check in enumerate(catalog["checks"]):
                 location = check.get("address") or check.get("label") or str(index)
                 obligation = f"catalog:{catalog['id']}:{check['kind']}:{location}"
-                _coverage_rows.append({"id": obligation, "layer": "catalog_form",
-                                       "status": "refused" if check["outcome"] == "unknown" else "answered"})
+                unknown = check["outcome"] == "unknown"
+                row = {"id": obligation, "layer": "catalog_form",
+                       "status": "refused" if unknown else "answered"}
+                if unknown:
+                    row.update(_catalog_refusal(self.lex, lines, check))
+                elif check.get("lines"):
+                    row["lines"] = check["lines"]
+                _coverage_rows.append(row)
                 if check["outcome"] == "fail":
                     affected = check.get("lines", [])
                     finding = Finding("CATALOG_FORM_MISMATCH", "flag",
@@ -7553,7 +7677,7 @@ class Reviser:
 
     def brief(self, lines, mandate=None, profile=None, blueprint=None,
               subdivision=None, assume=None, *, include_offers=True,
-              target_lines=None, _verify_fields_only=False):
+              target_lines=None, _verify_fields_only=False, _inspect=None):
         """-> [Brief], one per line that needs work. Lines with no findings are
         absent, because the loop revises FLAGGED LINES ONLY.
 
@@ -7620,7 +7744,7 @@ class Reviser:
         # Only an actual requested question needs candidate enumeration;
         # selecting a question never restricts the underlying inspection.
         targets = None if target_lines is None else frozenset(target_lines)
-        found = self.inspect(lines, mandate, profile=profile,
+        found = (_inspect or self.inspect)(lines, mandate, profile=profile,
                              blueprint=blueprint, subdivision=subdivision,
                              assume=assume)
         m = found["mandate"]
