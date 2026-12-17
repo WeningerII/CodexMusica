@@ -455,13 +455,77 @@ export async function prepareFormReview(args) {
   return { options, plan: realizeForm(await formCatalog(), args.catalog_form, options) };
 }
 
+const duplicateCount = (path) => 'Duplicate count at ' + path;
 function suppliedCounts(args) {
   const counts = Object.create(null);
   for (const entry of args.catalog_counts ?? []) {
-    if (Object.hasOwn(counts, entry.path)) throw new RangeError('Duplicate count at ' + entry.path);
+    if (Object.hasOwn(counts, entry.path)) throw new RangeError(duplicateCount(entry.path));
     counts[entry.path] = entry.count;
   }
   return counts;
+}
+
+export async function catalogCorrection(args, reason) {
+  const { catalog_form: id, catalog_variant: selected, catalog_counts: entries = [] } = args;
+  const refused = [];
+  const indices = new Map();
+  for (const [index, { path }] of entries.entries()) {
+    if (!indices.has(path)) indices.set(path, []);
+    indices.get(path).push(index);
+  }
+  for (const [key, positions] of indices)
+    if (positions.length > 1)
+      for (const index of positions)
+        refused.push({ path: `catalog_counts[${index}].path`, reason: duplicateCount(key) });
+  if (id === undefined) {
+    for (const path of ['catalog_form', 'catalog_variant', 'catalog_counts'])
+      if (path === 'catalog_form' || args[path] !== undefined) refused.push({ path, reason });
+    return { refused };
+  }
+  const forms = await formCatalog();
+  let variants;
+  try {
+    ({ variants } = describeForm(forms, id));
+  } catch (error) {
+    if (forms.some((f) => f.id === id)) throw error;
+    return {
+      refused: [...refused, { path: 'catalog_form', reason: error.message }],
+      alternatives: { catalog_form: forms.map((f) => f.id) },
+    };
+  }
+  if (!variants.length) return refused.length ? { refused } : undefined;
+  const choices = variants.filter((v) => selected === undefined || v.index === selected);
+  if (!choices.length) {
+    try {
+      realizeForm(forms, id, { variant: selected });
+    } catch (error) {
+      return {
+        refused: [...refused, { path: 'catalog_variant', reason: error.message }],
+        alternatives: { catalog_variant: variants.map((v) => v.index) },
+      };
+    }
+    return;
+  }
+  const catalog_counts = choices.map(({ index: variant, counts }) => ({ variant, counts }));
+  // Only refusals of the original counts on every applicable variant count.
+  // A sampled completion can fail even when a sibling setting is live.
+  if (!refused.length) {
+    if (!entries.length) return;
+    const counts = suppliedCounts(args);
+    for (const { variant } of catalog_counts) {
+      try {
+        realizeForm(forms, id, { variant, counts });
+        return;
+      } catch (error) {
+        if (!error.cause?.refused?.length) return;
+        for (const { key, field, reason } of error.cause.refused) {
+          const [index] = indices.get(key);
+          refused.push({ path: `catalog_counts[${index}].${field}`, reason, variant });
+        }
+      }
+    }
+  }
+  return { refused, alternatives: { catalog_counts } };
 }
 
 export async function catalogDigest() {

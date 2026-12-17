@@ -38,9 +38,12 @@ import {
   sweepNeeds,
   formatNextCall,
   withNextCall,
+  withSessionOutcome,
+  withSweepNext,
 } from './lyric_workflow.js';
 import {
   LYRIC_TOOL_SCHEMAS,
+  readerPythonBridge,
   _argvInternals,
   _verdictInternals,
   lyricInstructions,
@@ -164,9 +167,12 @@ const catalogForm = (seed) => CATALOG_IDS[Math.abs(seed) % CATALOG_IDS.length];
 // The same sweep with its legacy `form` named as a catalog form instead.
 const catalogNamed = ({ form, ...args }, seed) =>
   form === undefined ? args : { ...args, catalog_form: catalogForm(seed) };
-const CREATION_FORM_NEXT =
-  " NEXT: lyric_sweep with this call's other arguments and no `form`; " +
-  "the plan repeats the sweep's form, lines, functions, melody and `want`.";
+const legacyInstruction =
+  'lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none.';
+const keepOthers = `Keep this call's other arguments unchanged. The plan repeats the sweep's ${SWEEP_COORDINATES.join(', ')} and \`want\`.`;
+const keepGiven = (field) =>
+  `For ${field}, keep the value the person gave, or keep the draw if the person gave none.`;
+const CREATION_FORM_NEXT = ` NEXT: ${legacyInstruction} ${keepOthers}`;
 // ── The gate, for every subset of the table ─────────────────────────────────
 test('a new-song sweep admits every subset of STATEABLE and fills only omitted draws', () => {
   const subsets = 2 ** STATEABLE.length;
@@ -241,13 +247,8 @@ test('catalog instructions and refusal templates suggest no values', async () =>
       [
         'mcp/lyric_workflow.js',
         [
-          'ask the person whether to state a length',
-          'declare a target length',
-          'declare the section roster',
-          'continue from next_seed_from',
           'no seed in THIS WINDOW satisfies every predicate.',
-          'Before dropping a predicate:',
-          'What is left is to change or remove a predicate.',
+          'Follow `outcome.call` for the next lyric_sweep',
         ],
       ],
       ['mcp/workflow_tools.js', ['Who acts next when this receipt']],
@@ -283,13 +284,8 @@ test('a value and a draw for one field are refused on the sweep and the plan, an
     assert.equal(refusal, statementConflict([field]));
     noSuggestedValue(refusal);
     const text = withNextCall(refusal, task, null, 'lyric_sweep', args);
-    assert.ok(
-      text.endsWith(
-        `NEXT: lyric_sweep with ${field} as a value or in \`draw\`, not both; ` +
-          "the plan repeats the sweep's form, lines, functions, melody and `want`."
-      ),
-      text
-    );
+    assert.ok(text.endsWith(`NEXT: lyric_sweep. ${keepGiven(field)} ${keepOthers}`), text);
+    noSuggestedValue(text);
     // Followed: the draw dropped for that field.
     const followed = { ...args, draw: args.draw.filter((f) => f !== field) };
     assert.equal(creationRefusal(fresh(), 'lyric_sweep', followed), null);
@@ -1422,7 +1418,131 @@ async function sampledSweeps() {
   }
 }
 
-test('sweep and plan share declarations and preserve the first call that carries them', async () => {
+// A saved plan and the current planner disagree about provenance. Keep the
+// recorded hash honest, including when group membership itself has changed.
+function priorPlan(task, changedGroups = false) {
+  const copy = structuredClone(task);
+  const { plan, workflow: w } = copy;
+  delete plan.result.choices.relations.chosen_from;
+  if (changedGroups) {
+    const members = plan.result.groups.split(';');
+    plan.result.groups = members.map((g) => g.split(',').reverse().join(',')).join(';');
+    assert.notEqual(plan.result.groups, task.plan.result.groups);
+  }
+  plan.sha256 = createHash('sha256').update(JSON.stringify(plan.result)).digest('hex');
+  assert.notEqual(plan.sha256, task.plan.sha256);
+  w.plan.sha256 = plan.sha256;
+  for (const receipt of [w.screen, w.grade]) if (receipt) receipt.plan_sha256 = plan.sha256;
+  return copy;
+}
+
+async function declaredRebuild(t, recorded, args, later) {
+  // Both registrations send these public arguments with session_id to
+  // WorkflowSessions.submit. One surface exercises the shared stored proof
+  // and carry here. The admission tests below cover both registrations.
+  const { send, sessions, taskOf } = await sessionSurface(t, SESSION_SURFACES[0][1]);
+  const { seed } = args;
+  const drawn = drawBatch({
+    words: { n: STATEABLE.length, tag: 'statements/groups-screen', wordList: true },
+    lines: {
+      n: recorded.workflow.plan.lines,
+      tag: 'statements/groups-draft',
+      letters: true,
+      plain: true,
+      readable: true,
+    },
+  });
+  const words = drawn.words.words.map((row) => row.word);
+  const draft = drawn.lines.lines.map((row) => row.line);
+  let id = await legacySession(sessions, recorded);
+  const run = async (name, input, error = false) => {
+    const r = await send(name, { session_id: id, ...input });
+    assert.equal(
+      !!r.tool_error,
+      error,
+      name + ' ' + r.tool_result?.content[0]?.text?.slice(0, 350)
+    );
+    id = r.session_id;
+    return r;
+  };
+  await run('lyric_screen', { words });
+  const screened = taskOf(id);
+  const expected = { kind: 'next_call', by: 'writer', call: { tool: 'lyric_plan', args } };
+  const check = (r) => {
+    const task = taskOf(id);
+    const next = nextCreationCall(task, null, 'lyric_grade');
+    assert.equal(next.groupCarry, true);
+    const text = formatNextCall(next);
+    assert.doesNotMatch(text, /no group_types:/);
+    if (r.tool_error) {
+      assert.deepEqual(r.outcome, expected);
+      assert.ok(r.tool_result.content[0].text.endsWith(text));
+    } else {
+      const v = verdictOf(r.tool_result);
+      assert.deepEqual(v.outcome, expected);
+      assert.deepEqual(v.next_call, expected.call);
+      assert.ok((v.next || v.report).includes(text));
+    }
+    assert.equal(creationRefusal(task, next.tool, structuredClone(next.args)), null);
+  };
+  const grade = { seed, draft };
+  await run('lyric_grade', grade);
+  const graded = taskOf(id);
+  assert.ok(graded.workflow.grade);
+  id = await legacySession(sessions, priorPlan(graded));
+  check(await run('lyric_revise', { seed }, true));
+
+  id = await legacySession(sessions, priorPlan(screened, true));
+  await run('lyric_grade', grade);
+  assert.equal(taskOf(id).workflow.grade_attempt.cause, 'plan_changed');
+  assert.ok(!nextCreationCall(taskOf(id), null, 'lyric_grade').groupCarry);
+
+  id = await legacySession(sessions, priorPlan(screened));
+  const drift = await run('lyric_grade', grade);
+  check(drift);
+  const hashOnly = priorPlan(screened);
+  recordCreation(hashOnly, 'lyric_grade', grade, verdictOf(drift.tool_result));
+  assert.ok(!nextCreationCall(hashOnly, null, 'lyric_grade').groupCarry);
+  const unpinned = structuredClone(taskOf(id));
+  delete unpinned.workflow.plan.group_sweep;
+  assert.ok(!nextCreationCall(unpinned, null, 'lyric_grade').groupCarry);
+  const matching = await run('lyric_sweep', recorded.workflow.sweeps.at(-1).args);
+  check(matching);
+  assert.ok(verdictOf(matching.tool_result).accepted_shown.includes(seed));
+  const swept = await run('lyric_sweep', later);
+  check(swept);
+  const missing = structuredClone(taskOf(id));
+  missing.workflow.sweeps = missing.workflow.sweeps.slice(-1);
+  assert.deepEqual(nextCreationCall(missing, null, 'lyric_grade').dropped, ['group_types']);
+  // Retain the original through receipt eviction, even with a conflicting
+  // later declaration. The replacement is sampled from the planner's registry.
+  const [row] = args.group_types;
+  const type = pick(
+    rng(seed),
+    P.types.filter((name) => name !== P.registry[row.type])
+  );
+  const conflict = {
+    ...later,
+    group_types: [{ group: row.group, type: P.registry.indexOf(type) }],
+  };
+  assert.notDeepEqual(conflict.group_types, args.group_types);
+  const conflicting = await run('lyric_sweep', conflict);
+  check(conflicting);
+  const accepted = verdictOf(conflicting.tool_result);
+  assert.ok(accepted.accepted_shown.length);
+  const held = structuredClone(taskOf(id));
+  for (const _ of CATALOG_IDS) recordCreation(held, 'lyric_sweep', conflict, accepted);
+  assert.deepEqual(held.workflow.sweeps.at(-1).args.group_types, conflict.group_types);
+  id = await legacySession(sessions, held);
+  check(await run('lyric_grade', grade, true));
+  const replanned = verdictOf((await run(expected.call.tool, expected.call.args)).tool_result);
+  assert.equal(replanned.exit_code, 0);
+  assert.deepEqual(taskOf(id).workflow.plan.request, recorded.workflow.plan.request);
+  assert.deepEqual(replanned.plan_request.group_types, args.group_types);
+  assert.equal(replanned.outcome.call.tool, 'lyric_screen');
+}
+
+test('sweep and plan share declarations and preserve the first call that carries them', async (t) => {
   const { lyric_plan: plan, lyric_sweep: sweep } = LYRIC_TOOL_SCHEMAS;
   for (const key of ['title', 'narrative', 'group_types']) assert.equal(sweep[key], plan[key]);
   assert.ok(!('seed' in sweep) && !('seed_from' in plan) && !('relation' in sweep));
@@ -1453,6 +1573,15 @@ test('sweep and plan share declarations and preserve the first call that carries
     const late = verdictOf(await c.call('lyric_plan', { ...args, ...declarations }));
     assert.equal(late.exit_code, 0, late.report);
     assert.equal(c.snapshot().task.workflow.plan.sha256, late.plan_sha256);
+    await declaredRebuild(
+      t,
+      c.snapshot().task,
+      { ...args, ...declarations },
+      {
+        ...fixed.args,
+        seed_from: first.window.next_seed_from,
+      }
+    );
     const early = verdictOf(await c.call('lyric_sweep', { ...fixed.args, ...declarations }));
     assert.equal(early.exit_code, 0, early.report);
     const next = early.outcome.call.args;
@@ -1482,6 +1611,22 @@ test('sweep and plan share declarations and preserve the first call that carries
 test('a named draw preserves variants and repeat counts through the SDK plan', async () => {
   const server = buildServer({ task: { domain: 'lyrics' } });
   const [a, b] = InMemoryTransport.createLinkedPair();
+  // Damage only the response in transit, before the client records the plan.
+  const forward = a.send.bind(a);
+  let change;
+  a.send = async (message, ...rest) => {
+    if (change && message.result?.content) {
+      const block = message.result.content.at(-1);
+      const v = JSON.parse(block.text);
+      delete v.next;
+      delete v.outcome;
+      v.next_call = {};
+      change(v);
+      change = null;
+      block.text = JSON.stringify(v);
+    }
+    return forward(message, ...rest);
+  };
   await server.connect(a);
   const c = await connectConnector({ task: 'lyrics', transport: b });
   try {
@@ -1490,6 +1635,7 @@ test('a named draw preserves variants and repeat counts through the SDK plan', a
     const namedOnly = supported.filter((id) => !automatic.has(id));
     assert.ok(namedOnly.length);
     const named = { args: { ...variant.args, catalog_form: pick(rng(drawSeed), namedOnly) } };
+    const admitted = [];
     for (const { args } of [named, variant, repeat]) {
       const sweep = verdictOf(await c.call('lyric_sweep', args));
       assert.equal(sweep.exit_code, 0, sweep.report);
@@ -1499,11 +1645,63 @@ test('a named draw preserves variants and repeat counts through the SDK plan', a
         sweep.catalog_selection.catalog_counts
       );
       const plan = verdictOf(await c.call('lyric_plan', sweep.outcome.call.args));
+      admitted.push(sweep.outcome.call.args);
       assert.equal(plan.exit_code, 0, plan.report);
+      const lost = structuredClone(plan);
+      delete lost.next;
+      delete lost.next_call;
+      delete lost.outcome;
+      const recover = (task) => {
+        const result = { content: [{ type: 'text', text: JSON.stringify(lost) }] };
+        return verdictOf(
+          withSessionOutcome(
+            task,
+            'lyric_plan',
+            withSweepNext(task, 'lyric_plan', result, null),
+            null,
+            sweep.outcome.call.args
+          )
+        );
+      };
+      const task = c.snapshot().task;
+      assert.equal(plan.next_call.tool, 'lyric_screen');
+      assert.deepEqual(recover(task), plan);
+      assert.deepEqual(recover(fresh()).outcome, { kind: 'unknown', by: 'writer', call: null });
+      assert.equal(creationRefusal(task, plan.next_call.tool, plan.next_call.args), null);
       assert.deepEqual(
         catalogSelection(plan.request ?? plan.plan.request),
         sweep.catalog_selection
       );
+    }
+    const selected = pick(rng(drawSeed), admitted);
+    const probe = async (mutate) => {
+      change = mutate;
+      const v = verdictOf(await c.call('lyric_plan', selected));
+      assert.equal(change, null);
+      return v;
+    };
+    const recovered = await probe(() => {});
+    assert.equal(recovered.outcome.kind, 'next_call');
+    assert.equal(recovered.next_call.tool, 'lyric_screen');
+    assert.deepEqual(recovered.outcome.call, recovered.next_call);
+    assert.equal(c.snapshot().task.workflow.plan.sha256, recovered.plan_sha256);
+    for (const damage of [
+      (v) => {
+        v.plan_request.seed++;
+      },
+      (v) => {
+        v.plan_refusal = { scope: 'request' };
+        v.next_call = null;
+      },
+      (v) => {
+        delete v.plan.request.song_form.counts;
+      },
+    ]) {
+      const v = await probe(damage);
+      assert.deepEqual(v.outcome, { kind: 'unknown', by: 'writer', call: null });
+      assert.equal(v.next_call, undefined);
+      assert.equal(v.next, undefined);
+      assert.equal(c.snapshot().task.workflow.plan, null);
     }
   } finally {
     await c.close();
@@ -1537,7 +1735,7 @@ test(
           assert.equal(e.beforeDispatch, true);
           assert.match(
             e.message,
-            /^CREATION_STATEMENT: .* NEXT: lyric_sweep with lines as a value/s
+            /^CREATION_STATEMENT: .* NEXT: lyric_sweep\. For lines, keep the value the person gave/s
           );
           return true;
         }
@@ -1907,6 +2105,212 @@ const SESSION_SURFACES = [
   ['/mcp/chatgpt', (sessions) => buildWorkflowServer({ domain: 'lyrics', sessions })],
 ];
 
+test('malformed sweeps identify the refused arguments without dispatching a correction', async (t) => {
+  const tool = 'lyric_sweep';
+  const fields = LYRIC_TOOL_SCHEMAS[tool];
+  const window = { seed_from: drawSeed, count: fields.count.minValue };
+  const random = rng(drawSeed);
+  const form = pick(random, FORM_ROWS).form;
+  const candidates = await sweepSettings();
+  const chosen = pick(
+    random,
+    candidates.filter((c) => Object.keys(c.counts).some((p) => p.includes('.')))
+  );
+  const { catalog_form, catalog_variant, catalog_counts } = catalogSelection({ song_form: chosen });
+  const named = { catalog_form, catalog_variant };
+  const { variants } = describeForm(catalog, catalog_form);
+  const paths = variants[catalog_variant].counts;
+  const entry = pick(
+    random,
+    catalog_counts.filter((c) => c.path.includes('.'))
+  );
+  const badPath = [entry.path, entry.path].join('.');
+  assert.ok(!paths.some((c) => c.path === badPath));
+  const occurrence = entry.path.replace('.', '[].');
+  const outside = catalog_counts.reduce((n, c) => n + c.count, fields.count.maxValue);
+  const inactive = entry.path.replace('.', '[' + outside + '].');
+  const low = fields.catalog_counts.unwrap().element.shape.count.minValue;
+  const invalid = pick(
+    random,
+    candidates.flatMap((c) =>
+      describeForm(catalog, c.id)
+        .variants[c.variant].counts.filter((b) => b.min > low)
+        .map((b) => ({
+          catalog_form: c.id,
+          catalog_variant: c.variant,
+          catalog_counts: [{ path: b.path, count: low }],
+        }))
+    )
+  );
+  const unknown = pick(
+    random,
+    CATALOG_IDS.map((id) => [id, id].join('.')).filter(
+      (id) => !CATALOG_IDS.includes(id) && fields.catalog_form.safeParse(id).success
+    )
+  );
+  const field = pick(
+    random,
+    DRAWABLE.filter((f) => Number.isInteger(fields[f].unwrap()?.minValue))
+  );
+  const conflict = { [field]: fields[field].unwrap().minValue, draw: [field] };
+  const native = Object.keys(fields)
+    .filter((key) => key.includes('_'))
+    .map((key) => key + '=' + window.count);
+  const wants = [tool, tool];
+  const duplicate = [entry, entry];
+  const duplicates = duplicate.map((_, i) => `catalog_counts[${i}].path`);
+  const deferred = pick(
+    random,
+    catalog.filter((c) => !c.patterns.length)
+  ).id;
+  const selectorChoices = { catalog_form: CATALOG_IDS };
+  const variantChoices = { catalog_variant: variants.map((v) => v.index) };
+  const rows = [
+    ['legacy', { form }, ['form']],
+    ['legacy conflict', { form, ...conflict }, ['form', field, 'draw[0]']],
+    ['conflict', conflict, [field, 'draw[0]']],
+    ['missing selector for variant', { catalog_variant }, ['catalog_form', 'catalog_variant']],
+    [
+      'missing selector for counts',
+      { catalog_counts: [entry] },
+      ['catalog_form', 'catalog_counts'],
+    ],
+    ['predicate', { want: wants }, wants.map((_, i) => `want[${i}]`)],
+    ['selectors', { form, catalog_form }, ['form', 'catalog_form']],
+
+    [
+      'duplicate',
+      { ...named, catalog_counts: duplicate },
+      duplicates,
+      { catalog_counts: [{ variant: catalog_variant, counts: paths }] },
+    ],
+    [
+      'duplicate with deferred selector',
+      { catalog_form: deferred, catalog_counts: duplicate },
+      duplicates,
+    ],
+    [
+      'duplicate with unknown selector',
+      { catalog_form: unknown, catalog_counts: duplicate },
+      [...duplicates, 'catalog_form'],
+      selectorChoices,
+    ],
+    [
+      'duplicate with unknown variant',
+      { catalog_form, catalog_variant: variants.length, catalog_counts: duplicate },
+      [...duplicates, 'catalog_variant'],
+      variantChoices,
+    ],
+    ['selector', { catalog_form: unknown }, ['catalog_form'], selectorChoices],
+    [
+      'variant',
+      { catalog_form, catalog_variant: variants.length },
+      ['catalog_variant'],
+      variantChoices,
+    ],
+    [
+      'count',
+      invalid,
+      ['catalog_counts[0].count'],
+      {
+        catalog_counts: [
+          {
+            variant: invalid.catalog_variant,
+            counts: describeForm(catalog, invalid.catalog_form).variants[invalid.catalog_variant]
+              .counts,
+          },
+        ],
+      },
+    ],
+    ...[badPath, occurrence, inactive].map((path, i) => {
+      const prior = path === inactive ? catalog_counts : [];
+      return [
+        'path ' + i,
+        { ...named, catalog_counts: [...prior, { ...entry, path }] },
+        [`catalog_counts[${prior.length}].path`],
+        { catalog_counts: [{ variant: catalog_variant, counts: paths }] },
+      ];
+    }),
+    [
+      'undeclared',
+      { ...named, catalog_counts, want: ['', ...native] },
+      native.map((_, i) => `want[${i + 1}]`),
+    ],
+  ];
+  const calls = [];
+  const { runVerb } = readerPythonBridge;
+  t.mock.method(readerPythonBridge, 'runVerb', (argv, options) => {
+    calls.push(argv.some((s) => s.startsWith('--catalog-check=')));
+    return runVerb(argv, options);
+  });
+  const { client, close } = await rawClient();
+  t.after(close);
+  for (const [surface, build] of [['raw'], ...SESSION_SURFACES]) {
+    const host = build && (await sessionSurface(t, build));
+    const quoted = new Set();
+    const keys = new Set(Object.keys(fields));
+    for (const [label, partial, expected, alternatives] of rows) {
+      if (!host && partial.form && !partial.catalog_form) continue;
+      await t.test(surface + ' ' + label, async () => {
+        const args = { ...window, ...partial };
+        calls.length = 0;
+        const receipt =
+          host &&
+          (await host.send(tool, {
+            session_id: (await host.send('begin_lyrics', {})).session_id,
+            ...args,
+          }));
+        const result = host
+          ? receipt.tool_result
+          : await client.callTool({ name: tool, arguments: args });
+        const fromHarness = partial.want?.includes(native[0]);
+        assert.deepEqual(calls, fromHarness ? [true] : []);
+        if (host)
+          assert.equal(
+            host.sessions.record(receipt.session_id, 'lyrics').session.sweep_check,
+            undefined
+          );
+        const data = fromHarness ? verdictOf(result) : JSON.parse(result.content.at(-1).text);
+        if (fromHarness) assert.equal(data.sweep_outcome, 'arguments refused');
+        else assert.equal(result.isError, true);
+        assert.equal(data.tool, tool);
+        assert.deepEqual(data.outcome, {
+          kind: 'decision',
+          by: 'writer',
+          ...(partial.draw ? { conflict: partial.draw } : {}),
+        });
+        if (host && !fromHarness) assert.deepEqual(receipt.outcome, data.outcome);
+        assert.equal(data.next_call, undefined);
+        assert.deepEqual(data.refused.map((r) => r.path).sort(), [...expected].sort());
+        for (const row of data.refused) assert.ok(row.reason);
+        if (fromHarness) assert.equal(data.refused[0].reason, data.refusal);
+        else assert.ok(result.content[0].text.includes(data.refused[0].reason));
+        if (partial.catalog_counts === duplicate && expected.length > duplicates.length)
+          assert.notEqual(data.refused.at(-1).reason, data.refused[0].reason);
+        if (alternatives) assert.deepEqual(data.alternatives, alternatives);
+        else assert.equal(Object.hasOwn(data, 'alternatives'), false);
+        const block = fromHarness ? data.report : result.content[0].text;
+        const sentence = block.slice(block.indexOf('NEXT: ')).trimEnd();
+        noSuggestedValue(sentence);
+        let start;
+        if (host && (partial.form || partial.draw)) {
+          start = 'NEXT: ' + (partial.form ? legacyInstruction : 'lyric_sweep.');
+          if (partial.draw) start += ' ' + keepGiven(field);
+        } else {
+          start =
+            !partial.catalog_form && CATALOG_FIELDS.some((key) => Object.hasOwn(partial, key))
+              ? 'NEXT: lyric_sweep. `catalog_variant` and `catalog_counts` are settings of a named form. If the person named a form, send it in `catalog_form`. If the person named none, leave out all three; the program draws them from the catalog by seed.'
+              : 'NEXT: lyric_sweep. For each field under `refused`, send what the person gave, once, spelled as its reason and `alternatives` allow. Leave out a refused field the person did not give; the program draws what is left from the catalog by seed.';
+        }
+        assert.equal(sentence, start + ' ' + keepOthers);
+        for (const [, name] of sentence.matchAll(/`([^`]+)`/g)) quoted.add(name);
+        for (const key of Object.keys(data)) keys.add(key);
+      });
+    }
+    for (const name of quoted) assert.ok(keys.has(name), name);
+  }
+});
+
 test('the first sweep covers source alternatives, supplied counts and unresolved occurrences', async () => {
   const { createHash } = await import('node:crypto');
   const digest = createHash('sha256').update(JSON.stringify(catalog)).digest('hex');
@@ -2062,9 +2466,8 @@ for (const [surfaceName, build] of SESSION_SURFACES)
         assert.equal(refused.tool_error, true);
         assert.equal(refused.tool_result.content[0].text, CREATION_FORM + CREATION_FORM_NEXT);
         assert.deepEqual(refused.outcome, {
-          kind: 'next_call',
+          kind: 'decision',
           by: 'writer',
-          call: { tool: 'lyric_sweep', args: {} },
         });
         assert.deepEqual(sent, [], 'nothing reached the engine');
         assert.deepEqual(taskOf(refused.session_id), before, 'nothing was recorded');
@@ -2100,13 +2503,13 @@ test('the SDK client refuses a new-song sweep that sends `form` before dispatch,
     [{ catalog_form: catalogForm(1) }, CREATION_FORM_NEXT],
     [
       { lines: DEFAULT_FORM_ROW.min_lines },
-      " NEXT: lyric_sweep with this call's other arguments and no `form`, and lines as a value or in `draw`, not both; " +
-        "the plan repeats the sweep's form, lines, functions, melody and `want`.",
+      ` NEXT: ${legacyInstruction} ${keepGiven('lines')} ${keepOthers}`,
     ],
   ])
     await assert.rejects(c.call('lyric_sweep', { ...args, ...extra }), (e) => {
       assert.equal(e.beforeDispatch, true);
       assert.equal(e.message, CREATION_FORM + next);
+      noSuggestedValue(e.message);
       return true;
     });
   assert.deepEqual(sent, [], 'nothing was dispatched');

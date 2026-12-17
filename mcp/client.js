@@ -3,11 +3,14 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { assertToolTask, instructionsForTask, taskDomain } from './task_contract.js';
-import { requestContext } from './execution_context.js';
 import { TOOL_BUDGET_MS, TOOL_DELIVERY_MARGIN_MS } from './budget.js';
 import {
   creationRefusal,
+  neverStarted,
+  sweepCorrection,
+  sweepRefusal,
   expectedPlanMeta,
+  GROUPS_META,
   planChangedResult,
   sameDeclaration,
   recordCreation,
@@ -16,6 +19,7 @@ import {
   withSweepNext,
   withSessionOutcome,
 } from './lyric_workflow.js';
+import { requestContext } from './execution_context.js';
 import { CONNECTOR_CONTRACT_VERSION } from './contract_version.js';
 import {
   expectedSurface,
@@ -121,9 +125,12 @@ export async function connectConnector({
           continuation,
         }),
       async call(name, args = {}, options = {}) {
+        let submitted;
         try {
           if (inFlight)
             throw new Error('A connector session must execute its workflow calls sequentially.');
+          if (name.startsWith('lyric_'))
+            submitted = structuredClone(requestContext().originalLyricArgs ?? args);
           args = structuredClone(args);
           assertToolTask(selected, name, args);
           if (!tools.some((t) => t.name === name)) throw new Error('Unknown task tool: ' + name);
@@ -165,8 +172,12 @@ export async function connectConnector({
           }
           const refusal = creationRefusal(workflowTask, name, args, continuation);
           // The refusal names the next call the gate admits (P2 F1).
-          if (refusal)
-            throw new Error(withNextCall(refusal, workflowTask, continuation, name, args));
+          if (refusal) {
+            const error = new Error(withNextCall(refusal, workflowTask, continuation, name, args));
+            if (name === 'lyric_sweep' && refusal === sweepRefusal(args))
+              error.correction = sweepCorrection(args, [], undefined, true);
+            throw error;
+          }
         } catch (error) {
           // Durable hosts can distinguish a rejected request from an unknown
           // outcome after dispatch. This flag never comes from model arguments.
@@ -175,9 +186,8 @@ export async function connectConnector({
         }
         inFlight = true;
         try {
-          // A new song's revise goes with the recorded plan's hash beside it:
-          // the tool builds the seed's plan again and refuses, before its
-          // loop runs, when a planner changed since has made it another plan.
+          // A revise and a grade with declared groups compare the rebuilt
+          // plan to the session's plan. A changed plan still stops a revise.
           const planMeta = expectedPlanMeta(workflowTask, name, args);
           const result = await client.callTool(
             { name, arguments: args, ...(planMeta ? { _meta: planMeta } : {}) },
@@ -203,7 +213,14 @@ export async function connectConnector({
               /* Plain-text deliverable, not a receipt. */
             }
           }
-          recordCreation(workflowTask, name, args, verdict, result.isError);
+          const proof = result._meta?.[GROUPS_META];
+          if (proof) {
+            delete result._meta[GROUPS_META];
+            if (!Object.keys(result._meta).length) delete result._meta;
+          }
+          if (neverStarted(verdict))
+            return withSessionOutcome(workflowTask, name, result, continuation, args, submitted);
+          recordCreation(workflowTask, name, args, verdict, result.isError, proof);
           if (!result.isError && name === 'lyric_plan') continuation = null;
           if (!result.isError && name === 'lyric_revise' && verdict && !args.recover_only) {
             if (revisionStopped(verdict)) continuation = null;
@@ -227,9 +244,6 @@ export async function connectConnector({
           // what that plan is not asked that the first was (#676).
           // Last, who acts next as data: the verdict's kind and actor, with
           // the call this session's receipts admit (writer plan, stage 2).
-          // The measured window keeps its size. Never copy a program draw into
-          // a next call where it would look like a count the person supplied.
-          if (name === 'lyric_sweep' && requestContext().drawnSweepCount) delete args.count;
           return withSessionOutcome(
             workflowTask,
             name,

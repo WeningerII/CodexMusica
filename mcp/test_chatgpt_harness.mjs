@@ -60,6 +60,8 @@ test('real lyric sweep, plan and screen receipts persist between operations', as
     await sessions.wait(q.operation_id);
     const r = sessions.status(q.operation_id, 'lyrics');
     assert(!r.tool_result.isError, JSON.stringify(r));
+    assert.match(r.note, /^Not graded\..*finished_clean, exit_code 0 and certified true/);
+    assert.ok(r.note.includes(verdictOf(r.tool_result).outcome.call.tool));
     session_id = r.session_id;
     return verdictOf(r.tool_result);
   };
@@ -151,6 +153,7 @@ test('a sweep check survives restart and stays with just its song and declaratio
   };
   const { directory } = storeFor(t);
   const restart = storeFor(t).directory;
+  const blocked = storeFor(t);
   const writes = [];
   let oversized = false;
   class Measured extends JobStore {
@@ -167,7 +170,11 @@ test('a sweep check survives restart and stays with just its song and declaratio
       t.diagnostic(
         `check progress ${jsonBytes(record.progress)}, pending record ${this.sizeOf(id)}`
       );
-      if (!writes.length) copyFileSync(join(directory, id + '.json'), join(restart, id + '.json'));
+      if (!writes.length) {
+        copyFileSync(join(directory, id + '.json'), join(restart, id + '.json'));
+        blocked.store.write(record);
+        blocked.store.proposerUsage(id, { in_flight: true });
+      }
       writes.push(record.progress.sweep_check);
       return saved;
     }
@@ -214,6 +221,29 @@ test('a sweep check survives restart and stays with just its song and declaratio
   assert.deepEqual(proof.original, first);
   assert.equal(proof.window.seed_from, initial.window.seed_from);
   assert.equal(proof.window.count, initial.window.count);
+  await t.test(
+    'an unresolved write blocks resume before reading the saved sweep check',
+    async () => {
+      const interrupted = open(blocked.directory);
+      const { record, session } = interrupted.record(operation_id, 'lyrics');
+      assert.deepEqual(record.progress.sweep_check, proof);
+      const wire = await connect(interrupted, { compatibility: true });
+      const call = (name) => wire.callTool({ name, arguments: { operation_id } });
+      const read = (await call('get_operation')).structuredContent;
+      assert.equal(read.status, 'interrupted');
+      assert.equal(read.uncertain_proposal, true);
+      assert.equal(read.resumable, false);
+      const denied = await call('resume_operation');
+      assert.equal(denied.isError, true);
+      assert.match(denied.content[0].text, /CONTINUATION_UNCERTAIN/);
+      assert.deepEqual(interrupted.store.get(operation_id), record);
+
+      Object.defineProperty(record.progress, 'sweep_check', {
+        get: () => assert.fail('read a proof before refusing the unresolved write'),
+      });
+      assert.throws(() => interrupted.resumeSnapshot(record, session), /CONTINUATION_UNCERTAIN/);
+    }
+  );
   sessions = open(restart);
   client = await connect(sessions, { compatibility: true });
   const resume = await send('resume_operation', { operation_id });

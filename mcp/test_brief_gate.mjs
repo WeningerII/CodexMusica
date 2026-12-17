@@ -1088,9 +1088,19 @@ test('after BRIEF_REQUIRED in a session for a new song the receipt names the gra
     by: 'writer',
     call: { tool: 'lyric_revise', args: { seed: 7 } },
   });
-  // Lyrics the person supplied hold no creation receipts: no outcome, as before.
+  // A pasted draft goes directly to the unseeded new run named by the brief refusal.
+  // A seeded edit would have been refused earlier by the phase gate.
   const pasted = { task: { domain: 'lyrics', phase: 'edit' }, native: { continuation: null } };
-  assert.equal(receiptOutcome(receiptOf(refusal, pasted), pasted, 'lyrics', sent), null);
+  const editReceipt = receiptOf(refusal, pasted);
+  assert.match(
+    editReceipt.tool_result.content[0].text,
+    /Call lyric_revise with the latest session_id, `new_run: true`/
+  );
+  assert.deepEqual(receiptOutcome(editReceipt, pasted, 'lyrics', { new_run: true }), {
+    kind: 'decision',
+    by: 'writer',
+    call: { tool: 'lyric_revise', args: { new_run: true } },
+  });
 });
 
 // Andrej's item 16: a session carries the run, and refuses `run_id` beside a

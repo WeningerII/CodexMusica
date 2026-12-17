@@ -3,6 +3,7 @@ import { projectSongFormCreation } from '../src/song-form-creation.mjs';
 import { formMandate, printedPhraseSetting } from '../src/song-form-mandate.mjs';
 import {
   automaticFormCandidates,
+  catalogCorrection,
   catalogDigest,
   catalogPopulation,
   namedFormCandidates,
@@ -68,6 +69,8 @@ import {
   planStatements,
   STATEABLE,
   statementConflict,
+  sweepCorrection,
+  formatNextCall,
   sweepNeeds,
   statementsOf,
   gradeVerdictQualifies,
@@ -90,7 +93,6 @@ import {
   isAutomaticForm,
   automaticSweepArgs,
   noneKeptMeaning,
-  noneKeptDeclared,
 } from './lyric_workflow.js';
 import {
   applyLexiconBasis,
@@ -136,6 +138,7 @@ import {
 } from './run_store.js';
 import { createBriefLedger, alignLines, fold } from './brief_ledger.js';
 import { parkedChangeable, declaredGroups, declaredReturns } from './parked_lines.js';
+import { SONG_IDLE_MS } from './song_scope.js';
 
 const HARNESS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lyric-harness');
 const PYTHON = process.env.LYRIC_PYTHON || 'python3';
@@ -386,11 +389,22 @@ const lookupBridge = createPythonBridge({
   maxAdmitted: LOOKUP_MAX_ADMITTED,
 });
 const admissionScope = new AsyncLocalStorage();
-const runVerb = (args, options = {}) =>
-  bridge.runVerb(args, {
+// Stop the whole tool, including a revision that would otherwise fall
+// through from a preliminary plan or a numbering comparison to another verb.
+export class BridgeStop extends Error {
+  constructor(result) {
+    super(result.stderr);
+    this.verdict = verdictOf(result);
+  }
+}
+const runVerb = async (args, options = {}) => {
+  const result = await bridge.runVerb(args, {
     ...options,
     admission: options.admission || admissionScope.getStore(),
   });
+  if (result.stage === 'not_started') throw new BridgeStop(result);
+  return result;
+};
 export const lyricCapacity = () => bridge.capacity();
 // M-187(a): whether the warm worker exists and whether it is warm in the sense
 // that matters — it has answered at least one request in this process, so its
@@ -465,7 +479,10 @@ function wireKey(wire) {
     return wire;
   }
 }
-export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey });
+// The song the current call belongs to (song_scope.js): set by a lyric
+// session's operation, absent on a raw call.
+const songScope = () => requestContext().songScope ?? null;
+export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey, scope: songScope });
 
 // BRIEF PROVENANCE (Refs #665). Which lines a revise run flagged without
 // asking about them, and which lines its loop replaced, kept across calls and
@@ -473,7 +490,42 @@ export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey });
 // draft that hand-edits a flagged line or puts a replaced line back. One store
 // per process, shared by every surface, as RUNS is. Checked before a run
 // starts; written at every stop and checkpoint; a certified exit 0 forgets it.
-export const BRIEFS = createBriefLedger();
+export const BRIEFS = createBriefLedger(process.env, { scope: songScope });
+
+// A SONG'S END (song_scope.js). Deletes everything one song stored outside
+// its session receipts: its brief ledger entries, its run records and run
+// ledger entries, and its memos in the Python worker. Called when a lyric
+// session's final result, exit 0 and certified, is delivered.
+// When each song stored something last (song scope -> ms). A song idle for
+// SONG_IDLE_MS is deleted by sweepIdleSongs, which the server runs on a timer.
+const SONG_SEEN = new Map();
+export function forgetSong(scope) {
+  SONG_SEEN.delete(scope);
+  BRIEFS.forgetScope(scope);
+  RUNS.forgetScope(scope);
+  bridge.forgetScope(scope);
+  lookupBridge.forgetScope(scope);
+}
+// The song is active: what it keeps stays another hour from now.
+export function touchSong(scope, now = Date.now()) {
+  if (scope) {
+    SONG_SEEN.delete(scope);
+    SONG_SEEN.set(scope, now);
+  }
+  BRIEFS.touchSong(scope);
+  RUNS.touchSong(scope);
+}
+// Deletes everything stored for each song with no activity for an hour.
+// Returns how many songs were deleted.
+export function sweepIdleSongs(now = Date.now()) {
+  let n = 0;
+  for (const [scope, at] of [...SONG_SEEN]) {
+    if (now - at < SONG_IDLE_MS) break;
+    forgetSong(scope);
+    n++;
+  }
+  return n;
+}
 
 export const BRIEF_LEDGER_UNAVAILABLE =
   "BRIEF_LEDGER_UNAVAILABLE: the record of which lines the revise loop briefed cannot be read, so no lyric_revise run starts until it is repaired. Nothing was run. Call lyric_revise with `recover_only: true` and the run's state or checkpoint to read its accepted lyrics.";
@@ -1269,6 +1321,12 @@ const HARNESS_VERB_TOOL = {
   verify: 'lyric_verify',
   types: 'lyric_types',
 };
+export function screenLimit(placements) {
+  const names = Object.keys(placements ?? {});
+  if (!names.length) return undefined;
+  return `lyric_screen checks single words only. Screen every gradable pair. For ${names.join(', ')}, lyric_grade checks the full spans in the draft.`;
+}
+
 function publishedReport(text) {
   if (typeof text !== 'string') return text;
   return (
@@ -1491,13 +1549,16 @@ function applyCheckExit(v) {
   if (v.certified !== true) {
     v.exit_code = 2;
     v.meaning =
-      'measured — coverage INCOMPLETE, uncertified (coverage.refused_obligations names what was not judged); ' +
+      'measured — coverage INCOMPLETE, uncertified (see coverage.refused_obligations, in a session use get_operation detail "coverage"); ' +
       (flags || whole ? standing : 'no flag stands on what was judged');
   } else if (flags || whole) {
     v.exit_code = 3;
     v.meaning = `answered — ${standing}`;
   }
-  if (v.exit_code !== 0) {
+  if (v.exit_code === 0) {
+    v.meaning =
+      'Check complete. No flags stand on the requested layers. A check alone needs no revision.';
+  } else {
     v.next = checkNext(v);
     if (v.exit_code === 3) v.next_call = { tool: 'lyric_revise', args: {} };
   }
@@ -1519,7 +1580,10 @@ function checkNext(v) {
       'asking about it, that line keeps its text for up to 3 hours, until the song is certified or a later ' +
       'run on it no longer flags the line (BRIEF_REQUIRED).'
     );
-  return unjudgedNext(v, 'Then call lyric_check again with the same declaration.');
+  return unjudgedNext(
+    v,
+    'In a session read coverage with get_operation detail "coverage". Then call lyric_check again with the same declaration.'
+  );
 }
 
 // WHAT TO DO ABOUT A MEASURED DRAFT THAT COULD NOT ALL BE JUDGED (exit 2), on
@@ -1602,7 +1666,11 @@ function verifyVerdictOf(r) {
     v.fixed_count = record.fixed?.length || 0;
     v.introduced_count = record.new?.length || 0;
     v.meaning =
-      v.verdict + ' — read accepted and reasons; exit zero means the comparison answered.';
+      v.verdict +
+      ' — read accepted and reasons; exit zero means the comparison answered. No draft was saved.' +
+      (v.accepted
+        ? ' The change passed this comparison only.'
+        : ' Keep the before lines and retry lyric_verify with a corrected after.');
   }
   v.scope =
     'A revision comparison, not whole-song completion. A banned pair the change introduces is in `new`; one that survived the change untouched is not reported. Read accepted and reasons; lyric_grade (planned) or lyric_check (pasted) assesses the complete draft, and a song is finished only at a lyric_revise stop condition.';
@@ -1703,10 +1771,15 @@ function checkLines(lines) {
 }
 
 async function withTempDir(fn) {
-  const token = bridge.admit({
-    bytes: requestContext().inputBytes || 0,
-    context: requestContext(),
-  });
+  let token;
+  try {
+    token = bridge.admit({
+      bytes: requestContext().inputBytes || 0,
+      context: requestContext(),
+    });
+  } catch (error) {
+    throw new BridgeStop(bridge.admissionFailure(error));
+  }
   let dir;
   try {
     dir = await mkdtemp(path.join(tmpdir(), 'lyric-'));
@@ -2003,6 +2076,17 @@ async function checkSweep(dir, original, effective, argv) {
   });
 }
 
+function refusedSweep(a, reason, refused, alternatives) {
+  const correction = sweepCorrection(a, refused, alternatives);
+  return {
+    isError: true,
+    content: [
+      { type: 'text', text: `Error: ${reason} ${formatNextCall({ ...correction, args: a })}` },
+      { type: 'text', text: JSON.stringify(correction) },
+    ],
+  };
+}
+
 async function creationSetting(a, sweep = false) {
   if (a.catalog_form !== undefined && a.form !== undefined)
     throw refuse('Select catalog_form or form; they specify alternate song structures.');
@@ -2118,14 +2202,22 @@ function extractSweepCounts(stdout) {
 // record (an earlier release) falls back to the counts its report prints;
 // that is the only prose-derived count.
 const SWEEP_COUNTS = ['swept', 'planned', 'planner_refused', 'accepted_count'];
-function sweepVerdict(v, r, { from, n, declared = {} }) {
+function sweepVerdict(v, r, { from, n }) {
   const sweep =
     r.lyric_result?.version === 1 && r.lyric_result.sweep?.version === 1
       ? r.lyric_result.sweep
       : null;
+  // An argument refusal carries no per-seed tally. In particular, do not
+  // discard a partial tally and then treat it as a valid catalog interval.
+  if (
+    sweep?.outcome === 'arguments refused' &&
+    (SWEEP_COUNTS.some((key) => Object.hasOwn(sweep, key)) ||
+      (sweep.catalog != null && !Number.isInteger(sweep.catalog.settings)))
+  )
+    return { ...v, sweep_outcome: null };
   const recorded = sweep && SWEEP_COUNTS.every((key) => Number.isInteger(sweep[key]));
   const stdout = r.stdout || '';
-  const legacy = sweep ? null : extractSweepCounts(stdout); // no machine record
+  const legacy = r.lyric_result?.sweep === undefined ? extractSweepCounts(stdout) : null;
   if (recorded) for (const key of SWEEP_COUNTS) v[key] = sweep[key];
   else if (legacy) Object.assign(v, legacy);
   const unkept = sweep?.outcome === 'arguments refused' && sweep.catalog?.planned_settings > 0;
@@ -2152,14 +2244,16 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
       if (typeof sweep?.accept_share_bound === 'number')
         v.accept_share_bound = sweep.accept_share_bound;
       if (Array.isArray(sweep?.held_by)) v.held_by = sweep.held_by.slice(0, 24);
-      v.window_meaning = noneKeptMeaning(v, declared);
+      v.window_meaning = noneKeptMeaning(v);
     }
   }
   v.sweep_outcome = sweep?.outcome ?? null;
   if (sweep) {
     if (Array.isArray(sweep.held_by)) v.held_by = sweep.held_by.slice(0, 24);
     if (Array.isArray(sweep.planner_refusals))
-      v.planner_refusals = sweep.planner_refusals.slice(0, 12);
+      v.planner_refusals = sweep.catalog
+        ? sweep.planner_refusals.slice(0, 12)
+        : sweep.planner_refusals;
   }
   // The outcome's meaning interpolates only recorded counts; an 'arguments
   // refused' record carries none and its meaning needs none. The meaning is
@@ -2350,6 +2444,9 @@ const functionsField = z
 const titleField = z
   .string()
   .max(MAX_LINE_CHARS)
+  // The Python bridge cannot pass a title containing NUL as a command-line argument.
+  // eslint-disable-next-line no-control-regex
+  .regex(/^[^\u0000]*$/)
   .optional()
   .describe(
     'The song\'s title, CARRIED into the blueprint and never inferred. Declaring one answers "is the title in the hook?" instead of leaving it refused as TITLE_UNDECLARED — and the answer can be NO: TITLE_NOT_IN_HOOK is a whole-draft FLAG (counted in whole_flags), so a title whose words are not a contiguous run inside the hook line (or the hook inside the title) keeps the draft from grading clean — lyric_grade exits 3 on it, or 2 when coverage is also incomplete. Containment is a normalised test of whole words as one unbroken run, in the same order, not a substring match. A title with more words than the hook can never be answered YES by any draft and is refused as TITLE_LONGER_THAN_HOOK rather than charged. Omit it and the question is reported as TITLE_UNDECLARED, not answered — which holds nothing back. A title is OPTIONAL. On a plan that declares no hook (the plan can omit one) a title only names the song — the question is not asked and nothing is held back for it.'
@@ -3342,6 +3439,8 @@ export function registerLyricTools(server, tool) {
           const report = wrote >= 0 ? r.stdout.slice(0, wrote).trimEnd() + '\n' : r.stdout;
           const plan = JSON.parse(await readFile(path.join(dir, 'plan.json'), 'utf8'));
           verdict.plan = plan;
+          const spans = r.lyric_result?.multiword_relations;
+          if (spans && Object.keys(spans).length) verdict.multiword_relations = spans;
           verdict.plan_sha256 = planSha256Of(plan);
           verdict.plan_request = planRequest(plan);
           // How each thing a new song states was stated, and what the plan
@@ -3372,7 +3471,7 @@ export function registerLyricTools(server, tool) {
         }
         // A refused plan says whether another seed can help, from the
         // planner's own record and never from its sentence.
-        if (r.code === 2 && verdict.plan_refusal)
+        if (r.code === 2 && ['seed', 'request'].includes(verdict.plan_refusal?.scope))
           verdict.next = planRefusedNext(verdict.plan_refusal.scope);
         return verdict;
       })
@@ -3385,12 +3484,12 @@ export function registerLyricTools(server, tool) {
       title: 'Grade a draft against its plan',
       description:
         'The whole-song verdict: re-derives the plan from the SAME seed and the same plan declarations given to ' +
-        `lyric_plan (${PLAN_DECLARATIONS} — every one that was declared there must be declared here, or a DIFFERENT ` +
+        `lyric_plan (${PLAN_DECLARATIONS} — a session restores the recorded plan declarations. Without a session repeat each one or a DIFFERENT ` +
         "plan is graded), fills it with the draft, and grades — each group's relation, verbatim returns, meter fit, section " +
         `functions, the slop floor — under the reading declarations (${READING_DECLARATIONS}), which lyric_revise then ` +
         "carries unchanged. The tool result's first text block is the graded draft in performance order under its " +
         "bracket headers (each section's lines, bars, meter and start beat) and the [GRADED — seed …] stamp. It is not a " +
-        'finished song: finished means `certified` true at lyric_revise exit 0, which its [FINISHED …] stamp shows. ' +
+        'finished song. Keep it for revision. Show a new song only after lyric_revise returns finished_clean, exit_code 0 and certified true. ' +
         'The second block is the verdict — READ IT, NOT THE EXIT CODE: ' +
         'measurement_status "graded" means the draft was measured; certified and coverage say whether every mandated ' +
         'pair and requested layer was judged (coverage.refused_obligations names what was not); flags and whole_flags ' +
@@ -3472,6 +3571,7 @@ export function registerLyricTools(server, tool) {
         const verdict = verdictOf(p3);
         verdict.plan_sha256 = planSha256Of(plan);
         verdict.plan_request = planRequest(plan);
+        requestContext().recordRebuild?.(plan, verdict.plan_sha256);
         // The grade verdict's `next`: the call that takes this exact draft on.
         // Set only at exit 0 or 3 on a grade the creation gate records as a
         // receipt (gradeVerdictQualifies). At exit 2 the gate admits two moves
@@ -3500,7 +3600,7 @@ export function registerLyricTools(server, tool) {
           verdict.next = unjudgedNext(
             verdict,
             (verdict.flags || 0) + (verdict.whole_flags || 0)
-              ? 'The flags in `standing` need a change too. Then call lyric_grade again with the complete changed draft and the same seed and declarations.'
+              ? 'The flags in `blocking` need a change too. Then call lyric_grade again with the complete changed draft and the same seed and declarations.'
               : 'Then call lyric_grade again with the complete changed draft and the same seed and declarations.'
           );
         }
@@ -4102,11 +4202,20 @@ export function registerLyricTools(server, tool) {
                 const expected = requestContext().expectedPlanSha256;
                 const named = typeof expected === 'string';
                 if (built.code === 0) {
-                  planSha256 = planSha256Of(JSON.parse(await readFile(planPath, 'utf8')));
-                  if (named && expected !== planSha256) throw refuse(planChangedRefusal(a.seed));
+                  const plan = JSON.parse(await readFile(planPath, 'utf8'));
+                  planSha256 = planSha256Of(plan);
+                  if (named && expected !== planSha256) {
+                    requestContext().recordRebuild?.(plan, planSha256);
+                    throw refuse(planChangedRefusal(a.seed));
+                  }
                 } else if (named) {
                   const stopped = verdictOf(built);
-                  if (!stopped.plan_refusal) return stopped;
+                  if (!stopped.plan_refusal) {
+                    if (built.code === 1)
+                      stopped.meaning +=
+                        ' The plan step failed before revision began. Once planning is available, retry lyric_revise with the same arguments and plan hash.';
+                    return stopped;
+                  }
                   const reason = String(stopped.refusal ?? '')
                     .split('\n')[0]
                     .trim();
@@ -4601,7 +4710,15 @@ export function registerLyricTools(server, tool) {
                           ? // The next step is read off what was refused (#676):
                             // a declaration is not cleared by a pronunciation.
                             '\n\nNOT CERTIFIED: no line is open, but coverage is incomplete (see `coverage`). ' +
-                            uncertifiedAdvice(verdict)
+                            (a.seed != null
+                              ? uncertifiedAdvice(verdict)
+                              : unjudgedNext(
+                                  verdict,
+                                  'In a session read coverage with get_operation detail "coverage". Check the corrected draft and declarations with lyric_check, then follow that check\'s `outcome`: finished when clean, the named call when a flag stands.' +
+                                    (refusedByRemedy(verdict).reading
+                                      ? ' In a session, get_operation detail "pronunciations" lists reading options.'
+                                      : '')
+                                ))
                           : '';
                   return {
                     content: [
@@ -4716,19 +4833,28 @@ export function registerLyricTools(server, tool) {
     async (a) => {
       const original = requestContext().sweepCheck?.original ?? a;
       const automatic = isAutomaticForm(a);
-      if (automatic && (a.catalog_variant !== undefined || a.catalog_counts !== undefined))
-        throw refuse('catalog_variant and catalog_counts require catalog_form.');
+      if (automatic && (a.catalog_variant !== undefined || a.catalog_counts !== undefined)) {
+        const reason = 'catalog_variant and catalog_counts require catalog_form.';
+        const { refused, alternatives } = await catalogCorrection(a, reason);
+        return refusedSweep(original, reason, refused, alternatives);
+      }
       a = automaticSweepArgs(a);
       const from = a.seed_from;
       const n = a.count;
-      const wants = (a.want || []).map((w) => String(w).trim()).filter(Boolean);
-      for (const w of wants)
-        if (!WANT_RE.test(w))
-          throw refuse(
+      const predicates = (a.want || [])
+        .map((w, i) => ({ text: String(w).trim(), path: `want[${i}]` }))
+        .filter((w) => w.text);
+      const malformed = predicates
+        .filter((w) => !WANT_RE.test(w.text))
+        .map(({ text: w, path }) => ({
+          path,
+          reason:
             `'${w}' is not a predicate — write NAME<=N, NAME>=N or NAME=VALUE ` +
-              "(the names are listed in this tool's `want` description, and an " +
-              'undeclared one refuses by name with the whole table)'
-          );
+            "(the names are listed in this tool's `want` description, and an " +
+            'undeclared one refuses by name with the whole table)',
+        }));
+      if (malformed.length) return refusedSweep(original, malformed[0].reason, malformed);
+      const wants = predicates.map((w) => w.text);
       // HI IS EXCLUSIVE in the harness (`range(lo, hi)`), so composing the
       // range HERE from a count rather than asking the caller for an endpoint
       // removes the off-by-one from the caller entirely — and makes the
@@ -4742,16 +4868,24 @@ export function registerLyricTools(server, tool) {
       declarationArgs(args, a);
       // Raw engine: a value and a draw for one field refuse; nothing is
       // required when the form and seed can supply it.
+      let setting;
+      try {
+        setting = automatic ? {} : await creationSetting(a, true);
+      } catch (error) {
+        if (!error.isRefusal) throw error;
+        const reason = error.message;
+        const details =
+          a.form !== undefined && a.catalog_form !== undefined
+            ? { refused: ['form', 'catalog_form'].map((path) => ({ path, reason })) }
+            : await catalogCorrection(a, reason);
+        if (!details) throw error;
+        return refusedSweep(original, reason, details.refused, details.alternatives);
+      }
       const conflict = statementConflict(statementsOf(a).conflict, 'STATEMENT_CONFLICT');
-      const { r, contract, named } = await withTempDir(async (dir) => {
-        const paths = a.catalog_counts?.map((c) => c.path) ?? [];
-        const invalid =
-          conflict ||
-          (a.form !== undefined && a.catalog_form !== undefined) ||
-          new Set(paths).size !== paths.length;
-        const failure = invalid ? null : await checkSweep(dir, original, a, args);
-        const { contract, candidates: named } = automatic ? {} : await creationSetting(a, true);
-        if (conflict) throw refuse(conflict);
+      if (conflict) return refusedSweep(original, conflict, []);
+      const { contract, candidates: named } = setting;
+      const r = await withTempDir(async (dir) => {
+        const failure = await checkSweep(dir, original, a, args);
         if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
         if (automatic || named) {
           const candidates = named ?? (await automaticFormCandidates(a));
@@ -4761,7 +4895,7 @@ export function registerLyricTools(server, tool) {
           await writeFile(file, JSON.stringify(candidates), 'utf8');
           args.push(`--catalog-candidates=${file}`);
         }
-        return { r: failure ?? (await runVerb(args)), contract, named };
+        return failure ?? runVerb(args);
       });
       const v = verdictOf(r);
       const selected = r.lyric_result?.sweep?.catalog_selection;
@@ -4800,7 +4934,30 @@ export function registerLyricTools(server, tool) {
             Number(/seed (-?\d+)/.exec(seed[0])[1])
           )
         );
-      const result = sweepVerdict(v, r, { from, n, declared: noneKeptDeclared(a) });
+      const result = sweepVerdict(v, r, { from, n });
+      const rejected = r.lyric_result?.sweep?.refused_wants;
+      if (
+        result.exit_code === 2 &&
+        r.lyric_result?.status === 'refused' &&
+        r.lyric_result.exit === result.exit_code &&
+        result.sweep_outcome === 'arguments refused' &&
+        Array.isArray(rejected) &&
+        rejected.length &&
+        rejected.every(
+          (row) =>
+            Number.isInteger(row?.index) &&
+            predicates[row.index] &&
+            typeof row.reason === 'string' &&
+            row.reason
+        )
+      ) {
+        result.tool = 'lyric_sweep';
+        result.refused = rejected.map(({ index, reason }) => ({
+          path: predicates[index].path,
+          reason,
+        }));
+        result.report = `${result.report.trimEnd()}\n${formatNextCall(result)}\n`;
+      }
       if (v.catalog_selection && result.accepted_shown?.length) {
         const { tool, args: next } = sweepNextCall(a, result.accepted_shown[0]);
         result.next_call = { tool, args: next };
@@ -4820,7 +4977,7 @@ export function registerLyricTools(server, tool) {
         'ways a revision goes wrong and all three are silent: it fixes the flagged line and breaks another, it ' +
         'satisfies the group with a word that changes what the line says, or it quietly rewrites lines nobody ' +
         'asked about. Declare `targeted` to turn the third one on. READ `accepted`, NOT `exit_code`: this verb ' +
-        'exits 0 for ACCEPTED and REJECTED alike, because the verdict is an answer and not an error. IT IS A DIFF, ' +
+        'exits 0 for ACCEPTED and REJECTED alike. Neither saves a draft. On rejection keep before and retry the diff. IT IS A DIFF, ' +
         'NOT A GRADE — it reports what this change fixed and what it introduced (in `new`), and says nothing ' +
         "about a defect that survived it untouched. Whether a whole draft is clean is lyric_grade's question (planned) or " +
         "lyric_check's (pasted); a song is finished only at a lyric_revise stop condition. " +
@@ -4898,8 +5055,7 @@ export function registerLyricTools(server, tool) {
     {
       title: 'Structure a pasted song (the second door into the pipeline)',
       description:
-        'THE FIRST STEP FOR LYRICS A HUMAN PASTES, before lyric_check: a pasted song goes through every step a ' +
-        'planned one does, and the first is to STRUCTURE it. The harness reads the paste as printed: a row that is ' +
+        'THE FIRST STEP FOR LYRICS A HUMAN PASTES, before lyric_check: STRUCTURE the paste. The harness reads the paste as printed: a row that is ' +
         'only a [SECTION] marker declares a section, a blank row is a stanza break (as an empty entry in `lines`, ' +
         'or a blank row in `lines_text`; with neither marks nor breaks the sectioning is refused), and a ' +
         "'---' rule is set aside and listed in `set_aside`; a bracketed label ([Chorus], [Spoken]) is taken out of its " +
@@ -4911,7 +5067,7 @@ export function registerLyricTools(server, tool) {
         '`groups` and `returns` strings numbered over those lines: hand `lines` with that mandate to lyric_check and ' +
         'lyric_revise, so they grade the lines the mandate names. `refusals` lists each refused coordinate with its ' +
         'reason — a work order, never a guess. Optional catalog_form reports its declared shape separately from the recovered mandate. The meter is always refused (counting gives syllables, not a bar ' +
-        'grid — declare one with a blueprint), so exit 3 is the ordinary result; a REPEAT edge that binds at a ' +
+        'grid). Carry a supplied blueprint and subdivision into the check and revision. Otherwise leave meter unjudged and proceed without asking. Exit 3 is ordinary; a REPEAT edge that binds at a ' +
         'placement is refused with the reason the cover does not spell it — declare the placed returns you mean in ' +
         '`returns` (N.PLACE,N.PLACE). Derived coordinates are NOT independent of the grader: a recovered web graded ' +
         'at the same cut cannot fail on rhyme, and the report says so. `placements` narrows the cover: the default ' +
@@ -4959,15 +5115,15 @@ export function registerLyricTools(server, tool) {
         if (rec && (r.code === 0 || r.code === 3)) {
           v.meaning =
             r.code === 0
-              ? 'recovered — every coordinate obtained; none refused. Hand `lines` with `mandate` to lyric_check and lyric_revise.'
-              : 'recovered with REFUSALS — each coordinate under `refusals` carries its reason and must be DECLARED by the caller before the graders can ask about it (the meter always: counting gives syllables, not a grid). Hand `lines` with `mandate` to lyric_check and lyric_revise.';
+              ? 'recovered — every coordinate obtained; none refused. Hand `lines` with `mandate` to lyric_check.'
+              : 'recovered with REFUSALS — each coordinate under `refusals` carries its reason, and none of them counts as checked. Carry a supplied meter grid as blueprint and subdivision. Otherwise leave meter unjudged and proceed without asking. Hand `lines` with `mandate` to lyric_check.';
           v.lines = rec.lines;
           if (rec.paragraph_starts?.length === rec.lines.length) {
             v.paragraph_text = rec.lines
               .map((line, i) => (i && rec.paragraph_starts[i] ? '\n' : '') + line)
               .join('\n');
-            v.meaning =
-              'Recovered source paragraph layout. Use paragraph_text as lines_text for checking, or draft_text for revision.';
+            v.meaning +=
+              ' Recovered source paragraph layout. Use paragraph_text as lines_text for checking, or draft_text for revision.';
           }
           if (rec.printed_lines) {
             v.printed_lines = rec.printed_lines;
@@ -4999,7 +5155,10 @@ export function registerLyricTools(server, tool) {
         'not the paste. ' +
         'A declaration is REQUIRED: nothing declared means ' +
         'nothing mandated, and "nothing flagged" about that would be a vacuous pass. FLAGS are defects with line ' +
-        'numbers; everything else is reported as notes, which are measurements. The exit code is the verdict, as on ' +
+        "numbers; everything else is reported as notes, which are measurements. Follow the check's `outcome`: finished when clean, the named call when a flag stands. " +
+        'In a session read `blocking`, `certified` and `not_checked`. Use get_operation with the same `operation_id` ' +
+        'and `detail` "findings", "coverage" or "pronunciations" for specifics. For all fields below use `detail` "full". ' +
+        'The exit code is the verdict, as on ' +
         'lyric_grade: 0 when nothing stands, 3 when a FLAG stands, 2 when coverage is incomplete; at 3 and at 2 `next` ' +
         'says what to do. Read `flags` and `whole_flags` for ' +
         'what stands, `certified` and `coverage` for whether every declared pair and requested layer was judged ' +
@@ -5138,6 +5297,7 @@ export function registerLyricTools(server, tool) {
         a.word_b,
         `--position=${a.position || 'end'}`,
       ]);
+      if (r.stage === 'not_started') throw new BridgeStop(r);
       const v = verdictOf(r);
       // A lookup grades nothing, so it never says "no flag stands": a typed
       // pair is a classification, an indeterminate one is undecided, and an
@@ -5193,19 +5353,19 @@ export function lyricInstructions({ kitchen = false } = {}) {
     'A named form is a catalog_form. Send what the person gave and nothing else. The program draws every other choice from the catalog by seed. A new-song session refuses `form` on lyric_sweep (CREATION_FORM); it remains for raw, low-level callers and songs planned before. ' +
     "The sweep's NEXT line, a grade verdict's `next` and each CREATION_* refusal name the next call; a create " +
     'session refuses any other (CREATION_*). The first text block of a lyric_grade result, and of a lyric_revise ' +
-    'result at a stop condition, is the deliverable: the song under its bracket headers ([NAME — N lines — B bars ' +
-    'of METER, START BEAT], which are measurements) and its stamp. Finished means `certified` true at lyric_revise ' +
-    "exit 0, which the stamp shows. lyric_plan's first block is its plan report and brief, under the same bracket " +
+    'result at a stop condition, holds the draft under its bracket headers ([NAME — N lines — B bars ' +
+    'of METER, START BEAT], which are measurements) and its stamp. Show a new song only after lyric_revise returns finished_clean, ' +
+    "exit_code 0 and certified true. Copy that first block exactly. lyric_plan's first block is its plan report and brief, under the same bracket " +
     'header rows; in the brief, a section the same as an earlier one of its name, bracket and every row, is one ' +
     "row that names that section, in its place; a later section whose bracket is the first of its name's says so " +
     'in its own row instead of printing it; and a later section that prints none of the rows the first of its name ' +
     'says every later one has, has those rows. For ' +
-    'lyrics a user pastes, the SAME steps as a planned song: lyric_recover FIRST to structure them (blank stanza ' +
+    'lyrics a user pastes, lyric_recover FIRST to structure them (blank stanza ' +
     'breaks as empty entries, [SECTION] rows as they are; fewer `placements` for a long paste) — ' +
     'it hands back the sung `lines`, the `mandate` (groups/returns) numbered over them, and the ' +
-    'coordinates it REFUSED with their reasons (the meter, always) for the user to declare — then lyric_check ' +
-    'with those lines and that mandate (and a declared blueprint + subdivision when the user gives the grid), ' +
-    'then lyric_revise WITHOUT a seed, with the same lines and mandate, to drive the loop to a stop condition; a ' +
+    'coordinates it REFUSED with their reasons. A text cannot supply meter. Call lyric_check ' +
+    'with those lines and that mandate. Carry a supplied blueprint + subdivision throughout, otherwise leave meter unjudged and proceed without asking. ' +
+    "Follow the check's `outcome`: finished when clean, the named call when a flag stands, with the same lines and mandate. A " +
     'bare lyric_check on a paste is the rhyme and floor layers only, and its verdict says so. lyric_verify ' +
     'judges a CHANGE to one, which is the other half of a revision round: read its `accepted`, not its exit ' +
     'code, and remember it is a DIFF that cannot report a defect surviving untouched. FLAGS are defects; ' +

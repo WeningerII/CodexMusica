@@ -631,6 +631,10 @@
           "group": "a"
         },
         {
+          "name": "catalog coverage locates unresolved readings in the draft and line-filtered detail",
+          "group": "d"
+        },
+        {
           "name": "editorial function readings bind the submitted text through grade, reconnect and revision",
           "group": "d"
         },
@@ -670,7 +674,7 @@
           "group": "remaining"
         },
         {
-          "name": "a clean grade or check is never finished; a verdict-less result has no outcome",
+          "name": "a status alone never finishes a check or grade; a verdict-less result has no outcome",
           "group": "remaining"
         },
         {
@@ -686,7 +690,7 @@
           "group": "remaining"
         },
         {
-          "name": "a window that kept no seed says each count, and offers only what was not done",
+          "name": "a window that kept no seed reports the measured counts and bound without advice",
           "group": "remaining"
         },
         {
@@ -698,7 +702,7 @@
           "group": "remaining"
         },
         {
-          "name": "a window that kept no seed advises a length to a call that only bounds it; the gate counts any bound",
+          "name": "a window that kept no seed preserves a drawn or bounded length and the gate counts any bound",
           "group": "remaining"
         },
         {
@@ -726,7 +730,15 @@
           "group": "remaining"
         },
         {
-          "name": "an operation cut by a process restart says how many in a row; after two, resuming is the person’s choice",
+          "name": "an interrupted sweep crosses engines with only the submitted inputs",
+          "group": "remaining"
+        },
+        {
+          "name": "a bare crash reopens only when the new session draws a fresh start",
+          "group": "remaining"
+        },
+        {
+          "name": "a resumable operation stays with the writer through repeated process restarts",
           "group": "remaining"
         },
         {
@@ -866,6 +878,10 @@
         },
         {
           "name": "the website chat preserves explicit named form choices through sweep and plan",
+          "group": "remaining"
+        },
+        {
+          "name": "malformed sweeps identify the refused arguments without dispatching a correction",
           "group": "remaining"
         },
         {

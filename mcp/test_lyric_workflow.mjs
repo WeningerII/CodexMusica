@@ -14,7 +14,14 @@ import {
   withPlanLineage,
 } from './lyric_workflow.js';
 import { runTurn, LIMITS, declarationsFor } from './gemini_agent.js';
-import { _verdictInternals } from './lyric_tools.js';
+import { _verdictInternals, LYRIC_TOOL_SCHEMAS, readerPythonBridge } from './lyric_tools.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { buildServer } from './tools.js';
+import { childExecutionContext, withExecutionContext } from './execution_context.js';
+import { buildWorkflowServer } from './workflow_tools.js';
+import { WorkflowSessions, verdictOf, executeNative } from './workflow_sessions.js';
+import { JobStore } from './job_store.js';
+import { sweepCount } from './lyric_form.js';
 import { stated } from './statement_fixture.mjs';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -1505,4 +1512,181 @@ test('catalog repeat selections survive a split call and a changed count cannot 
   assert.equal(grade.form, undefined);
   const moved = { seed: 16, draft, catalog_counts: [{ path: '1.1', count: 1 }, catalog_counts[1]] };
   assert.match(creationRefusal(reconnected, 'lyric_grade', moved), /catalog_counts differs/);
+});
+
+const expire = (run, signal) =>
+  withExecutionContext(childExecutionContext({ deadlineAt: performance.now(), signal }), run);
+
+const sweepFields = LYRIC_TOOL_SCHEMAS.lyric_sweep;
+const start = DRAWN.seed % (sweepFields.seed_from.maxValue + 1);
+const windowArgs = { seed_from: start, count: sweepCount(start, sweepFields.count) };
+const [word_a, word_b] = SCREEN_WORDS;
+const groups = draft.map((_, i) => i + 1).join(',');
+const pasted = draft.join('\n');
+const editCalls = [
+  ['lyric_screen', { words: SCREEN_WORDS }],
+  ['lyric_recover', { lines_text: pasted }],
+  ['lyric_check', { lines_text: pasted, groups }],
+  ['lyric_verify', { before_text: pasted, after: DIFFERENT, groups }],
+  ['lyric_revise', { draft_text: pasted, groups }],
+];
+
+async function linkedClient(t, server, task) {
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  const client = task
+    ? await connectConnector({ task, transport: b })
+    : new Client({ name: 'lyric-workflow', version: '1' }, { capabilities: {} });
+  if (!task) await client.connect(b);
+  t.after(async () => {
+    await client.close();
+    await server.close();
+  });
+  return client;
+}
+
+function checkNotStarted(result, tool, args, { busy = false } = {}) {
+  const v = verdictOf(result);
+  assert.ok(v, tool);
+  assert.equal(v.exit_code, -1, tool);
+  assert.equal(v.measurement_status, 'no_authenticated_verdict', tool);
+  assert.equal(v.certified, false, tool);
+  if (busy) {
+    assert.equal(v.path, 'busy', tool);
+    assert.notEqual(v.timed_out, true, tool);
+  } else assert.equal(v.timed_out, true, tool);
+  assert.equal(v.retained.stage, 'not_started', tool);
+  assert.deepEqual(v.outcome, { kind: 'next_call', by: 'writer', call: { tool, args } }, tool);
+  if (tool === 'lyric_sweep') {
+    for (const key of [
+      'window',
+      'swept',
+      'planned',
+      'planner_refused',
+      'accepted_count',
+      'accepted_shown',
+    ])
+      assert.equal(Object.hasOwn(v, key), false, key);
+  }
+  return v.outcome.call;
+}
+
+test('each lyric tool names its original arguments when the caller deadline precedes dispatch', async (t) => {
+  const client = await linkedClient(t, buildServer({ task: 'lyrics' }));
+  const probes = [
+    ['lyric_types', { word_a, word_b }],
+    ['lyric_sweep', windowArgs],
+    ['lyric_plan', { seed: start }],
+    ['lyric_grade', { seed: start, draft_text: pasted }],
+    ['lyric_revise', { seed: start, draft_text: pasted }],
+    ...editCalls,
+  ];
+  assert.deepEqual(
+    new Set(probes.map(([name]) => name)),
+    new Set((await client.listTools()).tools.map((tool) => tool.name))
+  );
+  for (const [name, args] of probes) {
+    const call = () => client.callTool({ name, arguments: structuredClone(args) });
+    checkNotStarted(await expire(call), name, args);
+  }
+  const cancelled = verdictOf(
+    await expire(
+      () => client.callTool({ name: 'lyric_screen', arguments: { words: SCREEN_WORDS } }),
+      AbortSignal.abort()
+    )
+  );
+  assert.equal(cancelled.cancelled, true);
+  assert.notEqual(cancelled.timed_out, true);
+  assert.notEqual(cancelled.retained.stage, 'not_started');
+  assert.notEqual(cancelled.outcome.kind, 'next_call');
+});
+
+test('a maintained client retries a plan without disclosing restored catalog coordinates', async (t) => {
+  const task = { domain: 'lyrics', phase: 'create' };
+  const client = await linkedClient(t, buildServer({ task }), task);
+  const lines = draft.length;
+  const sweep = verdictOf(
+    await client.call('lyric_sweep', { seed_from: start, count: sweepFields.count.minValue, lines })
+  );
+  assert.equal(sweep.exit_code, 0);
+  assert.ok(sweep.outcome.call.args.catalog_form);
+  const args = { seed: sweep.accepted_shown[0], lines };
+  const prior = client.snapshot();
+  assert.ok(prior.task.workflow.sweeps.some((held) => held.accepted.includes(args.seed)));
+  checkNotStarted(await expire(() => client.call('lyric_plan', { ...args })), 'lyric_plan', args);
+  assert.deepEqual(client.snapshot(), prior);
+});
+
+test('both session surfaces preserve omitted draws and the original edit arguments after expiry', async (t) => {
+  const injectedCount = Array.from({ length: sweepFields.count.maxValue }, (_, offset) =>
+    sweepCount(start + offset, sweepFields.count)
+  ).find((n) => n !== windowArgs.count);
+  assert.ok(Number.isInteger(injectedCount));
+  for (const options of [{ domain: 'lyrics' }, { compatibility: true }]) {
+    const countDraws = [];
+    const sessions = new WorkflowSessions({
+      store: new JobStore(),
+      drawSweepStart: () => start,
+      drawSweepCount: (seed) => {
+        countDraws.push(seed);
+        return injectedCount;
+      },
+      execute: (...input) => expire(() => executeNative(...input)),
+    });
+    const client = await linkedClient(t, await buildWorkflowServer({ ...options, sessions }));
+    const send = (name, args) => client.callTool({ name, arguments: structuredClone(args) });
+    const lookup = { word_a, word_b };
+    checkNotStarted(await expire(() => send('lyric_types', lookup)), 'lyric_types', lookup);
+    let id;
+    const step = async (tool, args) => {
+      const { operation_id } = (await send(tool, { ...args, session_id: id })).structuredContent;
+      await sessions.wait(operation_id);
+      const { session_id, tool_result } = (await send('get_operation', { operation_id }))
+        .structuredContent;
+      id = session_id;
+      return checkNotStarted(tool_result, tool, args);
+    };
+    id = (await send('begin_lyrics', {})).structuredContent.session_id;
+    const first = id;
+    const next = await step('lyric_sweep', {});
+    const duplicate = await send(next.tool, { session_id: first, ...next.args });
+    assert.equal(duplicate.structuredContent.operation_id, id);
+    assert.deepEqual(countDraws, [start]);
+    await step(next.tool, next.args);
+    const { record, session } = sessions.record(id, 'lyrics');
+    assert.deepEqual(record.intent.action.arguments, {});
+    assert.equal(record.intent.effective_seed_from, start);
+    assert.equal(record.intent.effective_count, injectedCount);
+    assert.deepEqual(countDraws, [start]);
+    assert.equal(session.drawn_sweep_start, start);
+    assert.equal(session.given_sweep_count, undefined);
+    await step('lyric_sweep', windowArgs);
+    assert.equal(sessions.record(id, 'lyrics').session.given_sweep_count, windowArgs.count);
+    id = (await send('begin_lyrics', { phase: 'edit' })).structuredContent.session_id;
+    for (const [name, args] of editCalls) await step(name, args);
+  }
+});
+
+test('busy admission names the same call before preparation and at direct execution', async (t) => {
+  const client = await linkedClient(t, buildServer({ task: 'lyrics' }));
+  const before = readerPythonBridge.capacity();
+  const reservation = readerPythonBridge.admit({ bytes: before.maxInputBytes });
+  try {
+    for (const [name, args] of [
+      ['lyric_sweep', windowArgs],
+      ['lyric_plan', { seed: start }],
+      ['lyric_screen', { words: SCREEN_WORDS }],
+    ]) {
+      const call = () => client.callTool({ name, arguments: structuredClone(args) });
+      checkNotStarted(await call(), name, args, { busy: true });
+      const cancelled = verdictOf(await expire(call, AbortSignal.abort()));
+      assert.equal(cancelled.cancelled, true, name);
+      assert.notEqual(cancelled.timed_out, true, name);
+      assert.notEqual(cancelled.retained.stage, 'not_started', name);
+      assert.notEqual(cancelled.outcome?.kind, 'next_call', name);
+    }
+  } finally {
+    reservation.release();
+  }
+  assert.deepEqual(readerPythonBridge.capacity(), before);
 });

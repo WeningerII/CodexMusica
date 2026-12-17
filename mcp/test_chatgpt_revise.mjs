@@ -5,15 +5,10 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
-import { buildWorkflowServer } from './workflow_tools.js';
-import { anyReadingShares, dictionaryReadings, drawLines } from './corpus_lines.mjs';
+import { anyReadingShares, dictionaryReadings } from './corpus_lines.mjs';
+import { POOL, storeFor, connect, connectShared, data, call } from './chatgpt_revise_fixture.mjs';
 
 // Every line is drawn by seed from the song collection (the owner's rule,
 // 1 Dec 2026: no typed writing in tests). The first draft must FAIL rime
@@ -26,14 +21,6 @@ const rimeOf = (phones) => {
   if (v < 0) v = p.findLastIndex((x) => /\d$/.test(x));
   return p.slice(Math.max(0, v)).join(' ');
 };
-const POOL = drawLines({
-  n: 16,
-  tag: 'chatgpt-revise/lines',
-  words: '2-8',
-  plain: true,
-  readable: true,
-  keyed: true,
-}).lines;
 // Every reading of each drawn end word: a partner rhymes under none of them.
 const READ = dictionaryReadings(POOL.map((d) => d.last_word));
 const passedOver = [];
@@ -56,42 +43,6 @@ assert.ok(
   `drawn lines for both drafts and the answer (seed ${process.env.LYRIC_DRAW_SEED ?? 'default'})`
 );
 console.log(`  chatgpt revise draw: passed over ${JSON.stringify(passedOver)}`);
-
-function storeFor(t) {
-  const directory = mkdtempSync(join(tmpdir(), 'chatgpt-mcp-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-  return { directory, store: new JobStore(directory) };
-}
-
-async function connect(t, domain, sessions) {
-  const server = await buildWorkflowServer({ domain, sessions });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: 'chatgpt-contract-test', version: '1' }, { capabilities: {} });
-  await server.connect(a);
-  await client.connect(b);
-  t.after(async () => {
-    await client.close();
-    await server.close();
-  });
-  return client;
-}
-async function connectShared(t, sessions) {
-  const server = await buildWorkflowServer({ sessions, compatibility: true });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  const client = new Client({ name: 'shared-contract-test', version: '1' }, { capabilities: {} });
-  await server.connect(a);
-  await client.connect(b);
-  t.after(async () => {
-    await client.close();
-    await server.close();
-  });
-  return client;
-}
-const data = (result) => {
-  assert(result.structuredContent, JSON.stringify(result));
-  return result.structuredContent;
-};
-const call = (client, name, args) => client.callTool({ name, arguments: args });
 
 test('lyric_types is a lookup: it answers at once and takes no session', async (t) => {
   const sessions = new WorkflowSessions({

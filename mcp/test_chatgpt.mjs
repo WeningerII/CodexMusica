@@ -11,12 +11,13 @@ import {
   WorkflowSessions,
   SESSION_STORE_LIMITS,
   publicToolResult,
+  receiptOutcome,
   executeNative,
 } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
-import { LYRIC_TOOL_SCHEMAS, readerPythonBridge } from './lyric_tools.js';
+import { LYRIC_TOOL_SCHEMAS, _verdictInternals, readerPythonBridge } from './lyric_tools.js';
 import { automaticFormCandidates, sweepCount } from './lyric_form.js';
-import { catalogSelection } from './lyric_workflow.js';
+import { catalogSelection, sessionOutcome } from './lyric_workflow.js';
 import { legacyStated, legacySweep, stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
 import { startRecipe, editRecipe, renderRecipe } from './engine.js';
@@ -946,6 +947,92 @@ const lyricResult = (text, extra = {}) => ({
   ],
 });
 
+test('one allowlisted lyric step per completion across retries and polls', async (t) => {
+  const { seed } = DRAWN.lines;
+  const [{ id }] = await automaticFormCandidates({ seed_from: seed });
+  const log = t.mock.method(console, 'error', () => {});
+  const sessions = new WorkflowSessions({
+    store: storeFor(t).store,
+    execute: async (session, name, input) => {
+      if (input.catalog_form) throw new Error('PRIVATE_CODE: ' + input.catalog_form);
+      return {
+        session,
+        result: lyricResult(LINES[0], {
+          exit_code: 2,
+          catalog_selection: { catalog_form: id },
+          state: session,
+          stderr: LINES[1],
+        }),
+      };
+    },
+  });
+  const client = await connect(t, 'lyrics', sessions);
+  const { session_id } = data(await call(client, 'begin_lyrics', {}));
+  const args = { session_id, seed };
+  const { operation_id } = data(await call(client, 'lyric_plan', args));
+  await sessions.wait(operation_id);
+  assert.equal(data(await call(client, 'lyric_plan', args)).operation_id, operation_id);
+  for (let i = 0; i < 2; i++) await call(client, 'get_operation', { operation_id });
+  const next = data(
+    await call(client, 'lyric_plan', {
+      session_id: operation_id,
+      seed,
+      catalog_form: session_id,
+    })
+  );
+  await sessions.wait(next.operation_id);
+  assert.deepEqual(
+    log.mock.calls.map((c) => c.arguments),
+    [
+      [`[lyric_step] {"tool":"lyric_plan","exit_code":2,"catalog_form":"${id}"}`],
+      ['[lyric_step] {"tool":"lyric_plan","refusal_code":"UNKNOWN"}'],
+    ]
+  );
+});
+
+test('tool refusals keep their code and abnormal harness exits have a separate label', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const server = buildServer({ task: { domain: 'lyrics' } });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'step-test', version: '1' }, { capabilities: {} });
+  await server.connect(a);
+  await client.connect(b);
+  t.after(async () => {
+    await client.close();
+    await server.close();
+  });
+  const { seed } = DRAWN.lines;
+  const fixed = (await automaticFormCandidates({ seed_from: seed })).find((form) =>
+    form.sections.every((section) => Number.isInteger(section.lines))
+  );
+  const lines = fixed.sections.reduce((total, section) => total + section.lines, 0);
+  const refusal = await call(client, 'lyric_plan', { seed, lines, draw: ['lines'] });
+  assert.match(refusal.content[0].text, /^Error: STATEMENT_CONFLICT:/);
+  const exits = Object.keys(_verdictInternals.EXIT_MEANING).map(Number);
+  for (const result of [
+    refusal,
+    ...exits.map((exit_code) => lyricResult(LINES[0], { exit_code })),
+    ...[-1, 137].map((exit_code) => lyricResult(LINES[0], { exit_code })),
+  ]) {
+    const sessions = new WorkflowSessions({
+      store: storeFor(t).store,
+      execute: async (session) => ({ session, result }),
+    });
+    const { session_id } = sessions.open('lyrics');
+    const { operation_id } = sessions.submit(session_id, 'lyrics', 'lyric_plan', { seed });
+    await sessions.wait(operation_id);
+  }
+  assert.deepEqual(
+    log.mock.calls.map((c) => c.arguments),
+    [
+      ['[lyric_step] {"tool":"lyric_plan","refusal_code":"STATEMENT_CONFLICT"}'],
+      ...exits.map((code) => [`[lyric_step] {"tool":"lyric_plan","exit_code":${code}}`]),
+      ['[lyric_step] {"tool":"lyric_plan","exit_code":"HARNESS_FAILURE"}'],
+      ['[lyric_step] {"tool":"lyric_plan","exit_code":"HARNESS_FAILURE"}'],
+    ]
+  );
+});
+
 test('a completed operation leads with the tool’s own blocks; reading a refused call is not an error', async (t) => {
   const song = '[VERSE — 1 line]\nA line with "quotes" and a \\ backslash';
   const sessions = new WorkflowSessions({
@@ -1357,6 +1444,8 @@ test('recipe calls still answer when the session store refuses, and say they wer
   assert.equal(edited.structuredContent.session_id, undefined);
   assert.equal(JSON.parse(edited.content[0].text).recipe, editRecipe({ workspace, edits }).recipe);
   assert.match(JSON.parse(edited.content.at(-1).text).note, /^NOT SAVED: .*disk unavailable/);
+  assert.doesNotMatch(edited.structuredContent.note, /Do not resubmit|Tell the person/);
+  assert.match(edited.structuredContent.note, /Retry this call later/);
   // The caller-managed surface hands back the workspace so work can go on.
   const fresh = await call(shared, 'start_recipe', { traditions });
   assert.equal(fresh.structuredContent.status, 'unsaved');
@@ -1878,6 +1967,82 @@ test('a finished lyric_check is read as the short verdict, and its parts with de
   );
 });
 
+test('a rejected diff can be corrected in either lyrics phase without committing the change', () => {
+  for (const phase of ['create', 'edit']) {
+    const task = { domain: 'lyrics', phase };
+    const outcome = sessionOutcome(task, 'lyric_verify', { exit_code: 0, accepted: false }, null);
+    assert.deepEqual(outcome, {
+      kind: 'decision',
+      by: 'writer',
+      call: { tool: 'lyric_verify', args: {} },
+    });
+  }
+});
+
+test('every registered lyric tool has an outcome when refused in an edit session', async (t) => {
+  const sessions = new WorkflowSessions({ store: storeFor(t).store });
+  const client = await connect(t, 'lyrics', sessions);
+  const tools = (await client.listTools()).tools.filter(({ name }) => name.startsWith('lyric_'));
+  assert.ok(tools.length);
+  for (const { name } of tools) {
+    const { session_id } = data(await call(client, 'begin_lyrics', { phase: 'edit' }));
+    const { operation_id } = sessions.submit(session_id, 'lyrics', name, { [name]: true });
+    await sessions.wait(operation_id);
+    const receipt = data(await call(client, 'get_operation', { operation_id }));
+    assert.equal(receipt.tool, name);
+    assert.equal(receipt.tool_error, true, name);
+    assert.ok(receipt.outcome?.call?.tool, name);
+  }
+});
+
+test('edit refusals name the next edit or a safe read without replay', () => {
+  const task = { domain: 'lyrics', phase: 'edit' };
+  const operation_id = randomBytes(32).toString('hex');
+  const refused = (tool, text, args = {}, uncertain_proposal = false, held = {}) =>
+    receiptOutcome(
+      {
+        operation_id,
+        uncertain_proposal,
+        tool,
+        status: 'completed',
+        tool_error: true,
+        tool_result: { content: [{ type: 'text', text }] },
+      },
+      { task, ...held },
+      'lyrics',
+      args
+    );
+  for (const tool of ['lyric_recover', 'lyric_check', 'lyric_verify'])
+    assert.deepEqual(refused(tool, 'invalid input').call, { tool, args: {} });
+  const blocked = 'Error: BRIEF_LEDGER_UNAVAILABLE: offline';
+  const recover = { kind: 'decision', by: 'writer', call: { tool: 'lyric_recover', args: {} } };
+  const journal = {
+    kind: 'next_call',
+    by: 'writer',
+    call: { tool: 'lyric_revise', args: { recover_only: true } },
+  };
+  for (const [held, expected] of [
+    [{}, recover],
+    [{ recovery: {} }, journal],
+    [{ native: { continuation: { args: { state: {} } } } }, journal],
+    [{ native: { continuation: { args: {} } } }, recover],
+  ]) {
+    assert.deepEqual(refused('lyric_revise', blocked, {}, false, held), expected);
+    assert.deepEqual(refused('lyric_revise', blocked, {}, true, held), expected);
+    assert.deepEqual(refused('lyric_revise', undefined, {}, false, held), expected);
+    assert.deepEqual(refused(undefined, 'invalid input', {}, false, held), expected);
+    assert.deepEqual(
+      refused('lyric_revise', 'nothing to recover', { recover_only: true }, false, held),
+      recover
+    );
+  }
+  assert.equal(refused('lyric_types', 'invalid input').call.tool, 'lyric_types');
+  assert.deepEqual(refused('lyric_revise', 'BRIEF_REQUIRED: restore changes').call, {
+    tool: 'lyric_revise',
+    args: { new_run: true },
+  });
+});
+
 test('get_operation refuses a detail or lines the operation cannot serve; an edit grade of an unplanned song is refused toward lyric_recover', async (t) => {
   const { store } = storeFor(t);
   const sessions = new WorkflowSessions({ store });
@@ -1937,6 +2102,11 @@ test('get_operation refuses a detail or lines the operation cannot serve; an edi
     verdict.tool_result.content[0].text,
     /^CREATION_PLAN: lyric_grade with a seed is for a new song, and a new song needs begin_lyrics phase 'create'\. .*structure them with lyric_recover, grade them with lyric_check/
   );
+  assert.deepEqual(verdict.outcome, {
+    kind: 'decision',
+    by: 'writer',
+    call: { tool: 'lyric_recover', args: {} },
+  });
   const pairs = await read(graded.operation_id, { detail: 'pairs' });
   assert.match(
     text(pairs),
@@ -2087,6 +2257,80 @@ test('automatic sweep journals one start before dispatch and resumes the origina
     assert.equal(refused.isError, true);
     assert.match(refused.content[0].text, /seed/);
   }
+});
+
+test('a later accounting failure revokes the pre-execution retry', async (t) => {
+  const { childExecutionContext, withExecutionContext } = await import('./execution_context.js');
+  const { verdictOf } = await import('./workflow_sessions.js');
+  const sessions = new WorkflowSessions({
+    store: storeFor(t).store,
+    createBudget: () => {
+      const budget = createOperationBudget();
+      return {
+        ...budget,
+        close() {
+          budget.close();
+          throw new Error(t.name);
+        },
+      };
+    },
+    execute: async (...input) => {
+      const result = await withExecutionContext(
+        childExecutionContext({ deadlineAt: performance.now() }),
+        () => executeNative(...input)
+      );
+      const v = verdictOf(result.result);
+      assert.equal(v.retained.stage, 'not_started');
+      assert.equal(v.outcome.kind, 'next_call');
+      return result;
+    },
+  });
+  const client = await connect(t, 'lyrics', sessions);
+  const { session_id } = data(await call(client, 'begin_lyrics', { phase: 'edit' }));
+  const { operation_id } = data(await call(client, 'lyric_recover', { session_id, lines: PASTED }));
+  await sessions.wait(operation_id);
+  const receipt = data(await call(client, 'get_operation', { operation_id }));
+  assert.equal(receipt.status, 'completed');
+  assert.equal(receipt.uncertain_proposal, true);
+  const v = verdictOf(receipt.tool_result);
+  assert.equal(v.exit_code, -1);
+  assert.notEqual(v.retained.stage, 'not_started');
+  assert.equal(v.proposer_usage_unknown, true);
+  assert.deepEqual(v.outcome, {
+    kind: 'unknown',
+    by: 'writer',
+    call: { tool: 'lyric_revise', args: { recover_only: true } },
+  });
+});
+
+test('a hosted retry omits private continuation data and yields to an uncertain proposal', async () => {
+  const { withSessionOutcome } = await import('./lyric_workflow.js');
+  const { verdictOf } = await import('./workflow_sessions.js');
+  const { childExecutionContext, withExecutionContext } = await import('./execution_context.js');
+  const session = new WorkflowSessions({ store: new JobStore() }).fresh('lyrics', {
+    phase: 'edit',
+  });
+  const args = { draft_text: PASTED.join('\n'), groups: PASTED.map((_, i) => i + 1).join(',') };
+  const tool = 'lyric_revise';
+  const { result } = await withExecutionContext(
+    childExecutionContext({ deadlineAt: performance.now() }),
+    () => executeNative(session, tool, args)
+  );
+  const secrets = {
+    state: randomBytes(32).toString('hex'),
+    checkpoint: JSON.stringify({ accepted_lines: PASTED }),
+    run_id: randomBytes(32).toString('hex'),
+  };
+  const host = (carried) =>
+    verdictOf(withSessionOutcome(session.task, tool, result, carried, { ...args, ...secrets }));
+  assert.deepEqual(host(null).outcome, { kind: 'next_call', by: 'writer', call: { tool, args } });
+  const held = host({ uncertain_proposal: true });
+  assert.notEqual(held.retained.stage, 'not_started');
+  assert.deepEqual(held.outcome, {
+    kind: 'unknown',
+    by: 'writer',
+    call: { tool, args: { recover_only: true } },
+  });
 });
 
 // A check is private. Only its authenticated argument refusal can answer a sweep.
