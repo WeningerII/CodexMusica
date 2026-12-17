@@ -1,6 +1,7 @@
 // Clients own short capabilities; the service owns exact workspaces and receipts.
 // JobStore's single-successor admission makes a retried submission observe the
 // same operation. A process restart never silently redispatches paid work.
+import { readFileSync } from 'node:fs';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
@@ -9,6 +10,7 @@ import { z } from 'zod';
 import {
   BRIEF_WIRE_SONG,
   LYRIC_TOOL_SCHEMAS,
+  _verdictInternals,
   admitLyricCall,
   forgetSong as forgetSongData,
   touchSong as touchSongData,
@@ -32,6 +34,8 @@ import { HTTP_REQUEST_BYTES, jsonBytes } from './payload_limits.js';
 import { sessionView, verdictShape, DETAIL_FOR, LINE_PARTS, LINE_TOOLS } from './verdict_view.js';
 import {
   PLAN_FIELDS,
+  PLAN_CHANGED,
+  CREATION_FORM,
   MAX_SWEEP_START,
   droppedOf,
   failedScreenNote,
@@ -741,6 +745,51 @@ export async function executeNative(session, name, input) {
   }
 }
 
+const refusalCodes = new Set([
+  'CREATION_ORDER',
+  CREATION_FORM.split(':', 1)[0],
+  'CREATION_STATEMENT',
+  'CREATION_PLAN',
+  'CREATION_GRADE',
+  'CREATION_DRAFT',
+  'CREATION_CONTINUATION',
+  'BRIEF_REQUIRED',
+  'STATEMENT_CONFLICT',
+  'CONTINUATION_INVALID',
+  'SESSION_CONTINUATION',
+  PLAN_CHANGED,
+  'SESSION_RESULT_NOT_KEPT',
+]);
+let catalogIds;
+
+function logLyricStep(tool, args, { result, session }) {
+  if (session.task.domain !== 'lyrics' || !Object.hasOwn(LYRIC_TOOL_SCHEMAS, tool)) return;
+  const verdict = verdictOf(result);
+  const event = { tool };
+  if (verdict && Object.hasOwn(_verdictInternals.EXIT_MEANING, verdict.exit_code))
+    event.exit_code = verdict.exit_code;
+  else if (verdict) event.exit_code = 'HARNESS_FAILURE';
+  else {
+    const prefix = /^(?:Error: )?([A-Z_]+):/.exec(result?.content?.[0]?.text)?.[1];
+    event.refusal_code = refusalCodes.has(prefix) ? prefix : 'UNKNOWN';
+  }
+  const id =
+    verdict?.catalog_selection?.catalog_form ??
+    verdict?.catalog_form?.id ??
+    verdict?.plan_request?.song_form?.id ??
+    args.catalog_form ??
+    session.native?.task?.workflow?.plan?.request?.song_form?.id;
+  if (typeof id === 'string') {
+    catalogIds ??= new Set(
+      JSON.parse(readFileSync(new URL('../data/song-forms.json', import.meta.url), 'utf8')).map(
+        (row) => row.id
+      )
+    );
+    if (catalogIds.has(id)) event.catalog_form = id;
+  }
+  console.error('[lyric_step] ' + JSON.stringify(event));
+}
+
 export class WorkflowSessions {
   constructor({
     store,
@@ -1126,6 +1175,17 @@ export class WorkflowSessions {
   }
 
   async run(id, session, name, args) {
+    // Only the pending -> completed write owns the event. Polls and retries
+    // read that receipt, and interrupted work has no finished step yet.
+    const complete = (body) => {
+      const saved = this.store.complete(id, 200, body);
+      if (saved.state !== 'completed') return;
+      try {
+        logLyricStep(name, args, body);
+      } catch {
+        // A logging fault must never change a committed receipt.
+      }
+    };
     let budget;
     // Kept in scope for the catch: a result the store refuses as too large was
     // still executed, and the refusal says so.
@@ -1165,7 +1225,7 @@ export class WorkflowSessions {
           ...this.store.get(id)?.proposer_usage,
           accounting_unknown: true,
         });
-      this.store.complete(id, 200, { ...out, accounting: budget.snapshot() });
+      complete({ ...out, accounting: budget.snapshot() });
     } catch (error) {
       try {
         const accountingError = closeBudget(budget);
@@ -1196,7 +1256,7 @@ export class WorkflowSessions {
             w.plan
               ? w
               : null;
-          this.store.complete(id, 200, {
+          complete({
             session: kept,
             result: {
               isError: true,

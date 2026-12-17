@@ -14,7 +14,7 @@ import {
   executeNative,
 } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
-import { LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
+import { LYRIC_TOOL_SCHEMAS, _verdictInternals } from './lyric_tools.js';
 import { automaticFormCandidates, sweepCount } from './lyric_form.js';
 import { catalogSelection } from './lyric_workflow.js';
 import { stated } from './statement_fixture.mjs';
@@ -944,6 +944,92 @@ const lyricResult = (text, extra = {}) => ({
     { type: 'text', text },
     { type: 'text', text: JSON.stringify({ exit_code: 0, ...extra }) },
   ],
+});
+
+test('one allowlisted lyric step per completion across retries and polls', async (t) => {
+  const { seed } = DRAWN.lines;
+  const [{ id }] = await automaticFormCandidates({ seed_from: seed });
+  const log = t.mock.method(console, 'error', () => {});
+  const sessions = new WorkflowSessions({
+    store: storeFor(t).store,
+    execute: async (session, name, input) => {
+      if (input.catalog_form) throw new Error('PRIVATE_CODE: ' + input.catalog_form);
+      return {
+        session,
+        result: lyricResult(LINES[0], {
+          exit_code: 2,
+          catalog_selection: { catalog_form: id },
+          state: session,
+          stderr: LINES[1],
+        }),
+      };
+    },
+  });
+  const client = await connect(t, 'lyrics', sessions);
+  const { session_id } = data(await call(client, 'begin_lyrics', {}));
+  const args = { session_id, seed };
+  const { operation_id } = data(await call(client, 'lyric_plan', args));
+  await sessions.wait(operation_id);
+  assert.equal(data(await call(client, 'lyric_plan', args)).operation_id, operation_id);
+  for (let i = 0; i < 2; i++) await call(client, 'get_operation', { operation_id });
+  const next = data(
+    await call(client, 'lyric_plan', {
+      session_id: operation_id,
+      seed,
+      catalog_form: session_id,
+    })
+  );
+  await sessions.wait(next.operation_id);
+  assert.deepEqual(
+    log.mock.calls.map((c) => c.arguments),
+    [
+      [`[lyric_step] {"tool":"lyric_plan","exit_code":2,"catalog_form":"${id}"}`],
+      ['[lyric_step] {"tool":"lyric_plan","refusal_code":"UNKNOWN"}'],
+    ]
+  );
+});
+
+test('tool refusals keep their code and abnormal harness exits have a separate label', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const server = buildServer({ task: { domain: 'lyrics' } });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'step-test', version: '1' }, { capabilities: {} });
+  await server.connect(a);
+  await client.connect(b);
+  t.after(async () => {
+    await client.close();
+    await server.close();
+  });
+  const { seed } = DRAWN.lines;
+  const fixed = (await automaticFormCandidates({ seed_from: seed })).find((form) =>
+    form.sections.every((section) => Number.isInteger(section.lines))
+  );
+  const lines = fixed.sections.reduce((total, section) => total + section.lines, 0);
+  const refusal = await call(client, 'lyric_plan', { seed, lines, draw: ['lines'] });
+  assert.match(refusal.content[0].text, /^Error: STATEMENT_CONFLICT:/);
+  const exits = Object.keys(_verdictInternals.EXIT_MEANING).map(Number);
+  for (const result of [
+    refusal,
+    ...exits.map((exit_code) => lyricResult(LINES[0], { exit_code })),
+    ...[-1, 137].map((exit_code) => lyricResult(LINES[0], { exit_code })),
+  ]) {
+    const sessions = new WorkflowSessions({
+      store: storeFor(t).store,
+      execute: async (session) => ({ session, result }),
+    });
+    const { session_id } = sessions.open('lyrics');
+    const { operation_id } = sessions.submit(session_id, 'lyrics', 'lyric_plan', { seed });
+    await sessions.wait(operation_id);
+  }
+  assert.deepEqual(
+    log.mock.calls.map((c) => c.arguments),
+    [
+      ['[lyric_step] {"tool":"lyric_plan","refusal_code":"STATEMENT_CONFLICT"}'],
+      ...exits.map((code) => [`[lyric_step] {"tool":"lyric_plan","exit_code":${code}}`]),
+      ['[lyric_step] {"tool":"lyric_plan","exit_code":"HARNESS_FAILURE"}'],
+      ['[lyric_step] {"tool":"lyric_plan","exit_code":"HARNESS_FAILURE"}'],
+    ]
+  );
 });
 
 test('a completed operation leads with the tool’s own blocks; reading a refused call is not an error', async (t) => {
