@@ -302,6 +302,7 @@ function resultNotKeptSession(session, out, name) {
     // A grade that found the plan stale keeps saying so: its way on is a
     // new plan, which a result too large to keep does not change.
     cause: measured.cause === 'plan_changed' ? 'plan_changed' : 'not_kept',
+    ...(measured.group_sweep ? { group_sweep: measured.group_sweep } : {}),
   };
   return kept;
 }

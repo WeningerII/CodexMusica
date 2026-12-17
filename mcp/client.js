@@ -7,6 +7,7 @@ import { TOOL_BUDGET_MS, TOOL_DELIVERY_MARGIN_MS } from './budget.js';
 import {
   creationRefusal,
   expectedPlanMeta,
+  GROUPS_META,
   planChangedResult,
   sameDeclaration,
   recordCreation,
@@ -174,9 +175,8 @@ export async function connectConnector({
         }
         inFlight = true;
         try {
-          // A new song's revise goes with the recorded plan's hash beside it:
-          // the tool builds the seed's plan again and refuses, before its
-          // loop runs, when a planner changed since has made it another plan.
+          // A revise and a grade with declared groups compare the rebuilt
+          // plan to the session's plan. A changed plan still stops a revise.
           const planMeta = expectedPlanMeta(workflowTask, name, args);
           const result = await client.callTool(
             { name, arguments: args, ...(planMeta ? { _meta: planMeta } : {}) },
@@ -202,7 +202,12 @@ export async function connectConnector({
               /* Plain-text deliverable, not a receipt. */
             }
           }
-          recordCreation(workflowTask, name, args, verdict, result.isError);
+          const proof = result._meta?.[GROUPS_META];
+          if (proof) {
+            delete result._meta[GROUPS_META];
+            if (!Object.keys(result._meta).length) delete result._meta;
+          }
+          recordCreation(workflowTask, name, args, verdict, result.isError, proof);
           if (!result.isError && name === 'lyric_plan') continuation = null;
           if (!result.isError && name === 'lyric_revise' && verdict && !args.recover_only) {
             if (revisionStopped(verdict)) continuation = null;

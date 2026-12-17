@@ -3406,6 +3406,7 @@ export function registerLyricTools(server, tool) {
         const verdict = verdictOf(p3);
         verdict.plan_sha256 = planSha256Of(plan);
         verdict.plan_request = planRequest(plan);
+        requestContext().recordRebuild?.(plan, verdict.plan_sha256);
         // The grade verdict's `next`: the call that takes this exact draft on.
         // Set only at exit 0 or 3 on a grade the creation gate records as a
         // receipt (gradeVerdictQualifies). At exit 2 the gate admits two moves
@@ -4036,8 +4037,12 @@ export function registerLyricTools(server, tool) {
                 const expected = requestContext().expectedPlanSha256;
                 const named = typeof expected === 'string';
                 if (built.code === 0) {
-                  planSha256 = planSha256Of(JSON.parse(await readFile(planPath, 'utf8')));
-                  if (named && expected !== planSha256) throw refuse(planChangedRefusal(a.seed));
+                  const plan = JSON.parse(await readFile(planPath, 'utf8'));
+                  planSha256 = planSha256Of(plan);
+                  if (named && expected !== planSha256) {
+                    requestContext().recordRebuild?.(plan, planSha256);
+                    throw refuse(planChangedRefusal(a.seed));
+                  }
                 } else if (named) {
                   const stopped = verdictOf(built);
                   if (!stopped.plan_refusal) return stopped;

@@ -18,7 +18,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as E from './engine.js';
 import { TOOL_SCHEMAS } from './schemas.js';
 import { registerLyricTools, lyricInstructions, admitLyricCall } from './lyric_tools.js';
-import { withOutcome } from './lyric_workflow.js';
+import { GROUPS_META, groupIdentity, withOutcome } from './lyric_workflow.js';
 import {
   withExecutionContext,
   childExecutionContext,
@@ -135,6 +135,11 @@ function tool(server, name, config, fn) {
     annotations: { ...READ_ONLY_ANNOTATIONS, ...(config.annotations || {}) },
   };
   server.registerTool(name, withAnnotations, async (args, extra) => {
+    // A grade can report drift in its verdict, a revise in a refusal.
+    // Return the comparison to the session on either path, outside the text.
+    let proof;
+    const reply = (result) =>
+      proof ? { ...result, _meta: { ...result._meta, [GROUPS_META]: proof } } : result;
     try {
       const inputBytes = jsonBytes(args ?? {});
       if (inputBytes > HTTP_REQUEST_BYTES - 1024)
@@ -165,6 +170,11 @@ function tool(server, name, config, fn) {
           // Set on every call, so no enclosing context's value reaches a
           // handler whose own request sent none.
           expectedPlanSha256: typeof expectedPlan === 'string' ? expectedPlan : undefined,
+          recordRebuild: (plan, rebuilt) => {
+            if (typeof expectedPlan !== 'string' || expectedPlan === rebuilt) return;
+            const groups = groupIdentity(plan);
+            if (groups) proof = { expected: expectedPlan, rebuilt, groups };
+          },
           ...(name.startsWith('lyric_')
             ? {
                 deadlineAt: performance.now() + TOOL_BUDGET_MS,
@@ -180,11 +190,11 @@ function tool(server, name, config, fn) {
       // Every lyric result that carries a verdict says who acts next, as
       // data (`outcome`, lyric_workflow.js): one place, so no handler can
       // return a verdict without it.
-      if (out && Array.isArray(out.content)) return withOutcome(name, out, args ?? {});
-      return withOutcome(name, jsonResult(out), args ?? {});
+      const result = Array.isArray(out?.content) ? out : jsonResult(out);
+      return reply(withOutcome(name, result, args ?? {}));
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
-      return { content: [{ type: 'text', text: `Error: ${msg}` }], isError: true };
+      return reply({ content: [{ type: 'text', text: `Error: ${msg}` }], isError: true });
     }
   });
 }

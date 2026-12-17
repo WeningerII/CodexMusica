@@ -472,7 +472,7 @@ function sweepFor(w, args, { restore = false } = {}) {
 // The newest sweep the recorded plan matches: it accepted the plan's seed,
 // and each of its coordinates and its `want` list is the plan request's (the
 // planner's own spelling of a relation the sweep sent bare included).
-function planSweep(w) {
+function planSweep(w, receipt) {
   const r = toolRequest(w.plan?.request);
   if (!r) return null;
   return (
@@ -480,6 +480,7 @@ function planSweep(w) {
       .reverse()
       .find(
         (s) =>
+          (!receipt || hash(s) === receipt) &&
           s.accepted.includes(r.seed) &&
           coordinatesOf(s).every((k) => sameDeclared(k, s.args[k], r[k])) &&
           same(list(r.wants), sweepWants(s))
@@ -721,13 +722,58 @@ function recordedSweeps(w, args) {
   );
 }
 
-// The sweep a stale plan is planned again under: the plan's own, while it is
-// still on record and no sweep was recorded after the grade found the plan
-// stale. Otherwise none, and the newest sweep's seed is the plan to make.
+// The planner's groups string includes the ordered members and their
+// placements. Bind them to the same request and the type of each group.
+export const GROUPS_META = 'codexmusica.com/rebuilt-groups';
+export function groupIdentity(plan) {
+  const request = planRequest(plan);
+  if (
+    !Array.isArray(request?.group_types) ||
+    !request.group_types.length ||
+    typeof plan.groups !== 'string' ||
+    !plan.groups ||
+    !Object.keys(plan.relations ?? {}).length
+  )
+    return null;
+  return hash([request, plan.groups, plan.relations]);
+}
+
+// A changed plan hash proves nothing about group identity. Keep a carry
+// only for the recorded plan, its accepted sweep and the matching rebuild.
+function recordGroupMatch(task, proof) {
+  const w = task.workflow;
+  const p = task.plan?.result;
+  if (
+    !proof ||
+    !p ||
+    !w.plan.group_sweep ||
+    proof.expected !== w.plan.sha256 ||
+    typeof proof.rebuilt !== 'string' ||
+    proof.rebuilt === w.plan.sha256 ||
+    w.grade_attempt.plan_sha256 !== w.plan.sha256 ||
+    task.plan.sha256 !== w.plan.sha256 ||
+    hash(p) !== w.plan.sha256 ||
+    !same(planRequest(p), w.plan.request) ||
+    !proof.groups ||
+    proof.groups !== groupIdentity(p)
+  )
+    return;
+  const s = planSweep(w, w.plan.group_sweep);
+  if (s) w.grade_attempt.group_sweep = hash(s);
+}
+const groupSweep = (w) =>
+  w.grade_attempt?.cause === 'plan_changed' &&
+  w.grade_attempt.plan_sha256 === w.plan?.sha256 &&
+  w.grade_attempt.group_sweep &&
+  w.grade_attempt.group_sweep === w.plan.group_sweep &&
+  planSweep(w, w.grade_attempt.group_sweep);
+
+// Preserve the catalog route for existing receipts without group evidence.
+// A new verified carry keeps its own receipt even after another sweep.
 const hasGroupDeclarations = (w) =>
   !!w.plan?.request?.song_form && !unset(w.plan.request.group_types ?? null);
 export const stalePlanSweep = (w) =>
-  w.grade_attempt?.swept_after && !hasGroupDeclarations(w) ? null : planSweep(w);
+  groupSweep(w) || (w.grade_attempt?.swept_after && !hasGroupDeclarations(w) ? null : planSweep(w));
 // A grade rebuilt the recorded plan's seed and got another plan. The seed is
 // named only when it is the plan the gate admits (nextCreationCall). A revise
 // that found the same thing is named as the finder (`found_by`), and what it
@@ -737,8 +783,7 @@ export const planChanged = (w) => {
   const revise = w.grade_attempt?.found_by === 'lyric_revise';
   // The planner gave no plan at all for the recorded settings (the tool's
   // planRefusedRefusal): said as that, with the planner's own first line.
-  // A sweep recorded since makes the next plan that sweep's own (stalePlanSweep),
-  // so the planner's answer for these settings is promised only without one.
+  // Name the old seed only when its own sweep is still the one to use.
   if (w.grade_attempt?.planner_refused)
     return `lyric_revise could not rebuild seed ${seed}'s plan: the planner now refuses the settings the plan on record was made with (the planner changed after lyric_plan ran), so no revise under the recorded plan can be run.${w.grade_attempt.planner_reason ? ` ${PLANNER_REASON}${w.grade_attempt.planner_reason}` : ''} ${stalePlanSweep(w) ? `Call lyric_plan again with seed ${seed}: ${PLAN_ANSWER}` : 'Call lyric_plan again; then lyric_screen and lyric_grade under the new plan.'}`;
   return `${revise ? 'lyric_revise' : 'lyric_grade'} rebuilt seed ${seed}'s plan and got a different plan from the one on record (the planner changed after lyric_plan ran), so no ${revise ? 'revise under the recorded plan can be run' : 'grade under the recorded plan can be written'}. Call lyric_plan again${stalePlanSweep(w) ? ` with seed ${seed}` : ''}; then lyric_screen and lyric_grade under the new plan.`;
@@ -783,9 +828,11 @@ function plannerReasonIn(said) {
   const to = said.lastIndexOf(PLANNER_REASON_END);
   return { reason: from >= 0 && to > from ? said.slice(from + PLANNER_REASON.length, to) : '' };
 }
-// -> the `_meta` a host sends beside a new song's lyric_revise, or undefined.
+// A revise checks the plan hash. A grade with declared groups also needs it.
 export function expectedPlanMeta(task, name, args) {
-  if (name !== 'lyric_revise' || isRecoveryOnly(name, args)) return undefined;
+  if (name !== 'lyric_revise' && !(name === 'lyric_grade' && args?.group_types?.length))
+    return undefined;
+  if (isRecoveryOnly(name, args)) return undefined;
   const sha256 = workflowFor(task)?.plan?.sha256;
   return typeof sha256 === 'string' ? { [EXPECTED_PLAN_META]: sha256 } : undefined;
 }
@@ -822,6 +869,7 @@ export function planChangedResult(task, name, args, result, carried = null) {
   const lead = `Error: ${PLAN_CHANGED}: `;
   if (!said.startsWith(lead)) return null;
   recordPlanChanged(w, args, plannerReasonIn(said.slice(lead.length)));
+  if (!w.grade_attempt.planner_refused) recordGroupMatch(task, result._meta?.[GROUPS_META]);
   return {
     isError: true,
     content: [
@@ -1268,7 +1316,7 @@ function verifiedPlan(v) {
     p.sections.length > 0
   );
 }
-export function recordCreation(task, name, args, verdict, isError = false) {
+export function recordCreation(task, name, args, verdict, isError = false, proof = null) {
   if (isRecoveryOnly(name, args)) return;
   const w = workflowFor(task);
   if (!w || isError || !verdict) return;
@@ -1308,9 +1356,10 @@ export function recordCreation(task, name, args, verdict, isError = false) {
   ) {
     const accepted = verdict.accepted_shown.filter(Number.isInteger);
     if (accepted.length) {
-      const original = hasGroupDeclarations(w) && planSweep(w);
+      const pinned = w.grade_attempt?.group_sweep || w.plan?.group_sweep;
+      const original = (pinned || hasGroupDeclarations(w)) && planSweep(w, pinned);
       w.sweeps = [...w.sweeps, { args: structuredClone(args), accepted }].slice(-8);
-      if (original && !planSweep(w)) w.sweeps[0] = original;
+      if (original && !planSweep(w, pinned)) w.sweeps[0] = original;
       if (w.grade_attempt?.cause === 'plan_changed') w.grade_attempt.swept_after = true;
     }
   } else if (name === 'lyric_screen' && w.plan) {
@@ -1342,17 +1391,19 @@ export function recordCreation(task, name, args, verdict, isError = false) {
     if (!verifiedPlan(verdict)) return;
     const p = verdict.plan;
     const request = toolRequest(planRequest(p));
+    const sweep = sweepFor(w, request);
     if (
       !PLAN_FIELDS.every((key) => sameDeclared(key, args[key], request[key])) ||
       // ~~The relation the gate matched to the sweep is the one sent~~: a
       // plan states no relation (2026-12-07), so the request alone is matched.
-      !sweepFor(w, request)
+      !sweep
     )
       return;
     w.plan = {
       sha256: verdict.plan_sha256,
       request: structuredClone(planRequest(p)),
       lines: p.total_lines,
+      ...(groupIdentity(p) ? { group_sweep: hash(sweep) } : {}),
     };
     task.plan = {
       args: structuredClone(planRequest(p)),
@@ -1416,8 +1467,11 @@ export function recordCreation(task, name, args, verdict, isError = false) {
       w.grade_attempt &&
       typeof verdict.plan_sha256 === 'string' &&
       verdict.plan_sha256 !== w.plan.sha256
-    )
+    ) {
       w.grade_attempt.cause = 'plan_changed';
+      if (proof?.rebuilt === verdict.plan_sha256 && same(verdict.plan_request, w.plan.request))
+        recordGroupMatch(task, proof);
+    }
   } else if (name === 'lyric_revise' && w.plan && [0, 3, 4].includes(verdict.exit_code)) {
     // A verdict names the plan its run was built under (lyric_tools.js). One
     // built under another plan starts nothing here: a host that sent the
@@ -1511,12 +1565,9 @@ export function nextCreationCall(task, carried, name, args = null) {
     w.plan &&
     w.grade_attempt?.cause === 'plan_changed' &&
     w.grade_attempt.plan_sha256 === w.plan.sha256;
-  // A stale plan is planned again under the sweep it was recorded under: its
-  // seed belongs to that sweep, and another sweep's coordinates would refuse
-  // it. With no such sweep on record, or with a sweep recorded after the
-  // grade found the plan stale, the newest sweep's own seed and coordinates
-  // are the plan the gate admits.
-  const own = stale ? stalePlanSweep(w) : null;
+  // All three readers (verdict, error receipt and NEXT) use this choice.
+  const carry = stale && groupSweep(w);
+  const own = stale ? carry || stalePlanSweep(w) : null;
   if (!w.plan || name === 'lyric_plan' || stale) {
     const s = own || w.sweeps[w.sweeps.length - 1];
     const args = { seed: own ? w.plan.request.seed : s.accepted[0] };
@@ -1541,7 +1592,10 @@ export function nextCreationCall(task, carried, name, args = null) {
     if (stale) {
       const r = w.plan.request;
       for (const key of OPTIONAL_DECLARATIONS) {
-        if (hasValue(s.args, key)) continue;
+        if (hasValue(s.args, key)) {
+          if (carry) kept.push(key);
+          continue;
+        }
         if (unset(r[key] ?? null) || r[key] === false) continue;
         if (key === 'group_types' && !own) {
           dropped.push(key);
@@ -1555,6 +1609,7 @@ export function nextCreationCall(task, carried, name, args = null) {
       tool: 'lyric_plan',
       args,
       melody: declared,
+      ...(carry ? { groupCarry: true } : {}),
       ...(kept.length ? { kept } : {}),
       ...(dropped.length ? { dropped, from_seed: w.plan.request.seed } : {}),
     };
@@ -2103,6 +2158,18 @@ function withGradeNext(task, result, carried) {
     changed = true;
     const { next: _text, next_call: _call, ...rest } = v;
     const call = gradedNextCall(task, carried);
+    if (!call) {
+      const next = nextCreationCall(task, carried, 'lyric_grade');
+      if (next?.groupCarry)
+        return {
+          ...block,
+          text: JSON.stringify({
+            ...rest,
+            next_call: { tool: next.tool, args: next.args },
+            next: formatNextCall(next),
+          }),
+        };
+    }
     return {
       ...block,
       text: JSON.stringify(
@@ -2196,7 +2263,8 @@ export function withSweepNext(task, name, result, carried) {
   // A held run (an uncertified parked run, an unknown-outcome proposal) gets
   // no NEXT; the harness's own "lyric_plan with seed N" line is removed too,
   // since the surface refuses that plan.
-  const line = formatNextCall(nextCreationCall(task, carried, 'lyric_plan'));
+  const next = nextCreationCall(task, carried, 'lyric_plan');
+  const line = formatNextCall(next);
   const NEXT_LINE = new RegExp(`[ \\t]*${SWEEP_NEXT.source}\\n?`);
   let changed = false;
   const content = result.content.map((block) => {
@@ -2207,10 +2275,14 @@ export function withSweepNext(task, name, result, carried) {
     } catch {
       return block;
     }
-    if (!v || typeof v.report !== 'string' || !SWEEP_NEXT.test(v.report)) return block;
+    const carry = next?.groupCarry && v?.exit_code === 0;
+    const printed = typeof v?.report === 'string' && SWEEP_NEXT.test(v.report);
+    if (!printed && !carry) return block;
     changed = true;
-    const report = line ? v.report.replace(SWEEP_NEXT, line) : v.report.replace(NEXT_LINE, '');
-    return { ...block, text: JSON.stringify({ ...v, report }) };
+    if (printed)
+      v.report = line ? v.report.replace(SWEEP_NEXT, line) : v.report.replace(NEXT_LINE, '');
+    if (carry) v.next_call = { tool: next.tool, args: next.args };
+    return { ...block, text: JSON.stringify(v) };
   });
   return changed ? { ...result, content } : result;
 }

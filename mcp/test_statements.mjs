@@ -1355,7 +1355,128 @@ async function sampledSweeps() {
   }
 }
 
-test('sweep and plan share declarations and preserve the first call that carries them', async () => {
+// A saved plan and the current planner disagree about provenance. Keep the
+// recorded hash honest, including when group membership itself has changed.
+function priorPlan(task, changedGroups = false) {
+  const copy = structuredClone(task);
+  const { plan, workflow: w } = copy;
+  delete plan.result.choices.relations.chosen_from;
+  if (changedGroups) {
+    const members = plan.result.groups.split(';');
+    plan.result.groups = members.map((g) => g.split(',').reverse().join(',')).join(';');
+    assert.notEqual(plan.result.groups, task.plan.result.groups);
+  }
+  plan.sha256 = createHash('sha256').update(JSON.stringify(plan.result)).digest('hex');
+  assert.notEqual(plan.sha256, task.plan.sha256);
+  w.plan.sha256 = plan.sha256;
+  for (const receipt of [w.screen, w.grade]) if (receipt) receipt.plan_sha256 = plan.sha256;
+  return copy;
+}
+
+async function declaredRebuild(t, recorded, args, later) {
+  const { send, sessions, taskOf } = await sessionSurface(t, SESSION_SURFACES[0][1]);
+  const { seed } = args;
+  const drawn = drawBatch({
+    words: { n: STATEABLE.length, tag: 'statements/groups-screen', wordList: true },
+    lines: {
+      n: recorded.workflow.plan.lines,
+      tag: 'statements/groups-draft',
+      letters: true,
+      plain: true,
+      readable: true,
+    },
+  });
+  const words = drawn.words.words.map((row) => row.word);
+  const draft = drawn.lines.lines.map((row) => row.line);
+  let id = await legacySession(sessions, recorded);
+  const run = async (name, input, error = false) => {
+    const r = await send(name, { session_id: id, ...input });
+    assert.equal(
+      !!r.tool_error,
+      error,
+      name + ' ' + r.tool_result?.content[0]?.text?.slice(0, 350)
+    );
+    id = r.session_id;
+    return r;
+  };
+  await run('lyric_screen', { words });
+  const screened = taskOf(id);
+  const expected = { kind: 'next_call', by: 'writer', call: { tool: 'lyric_plan', args } };
+  const check = (r) => {
+    const task = taskOf(id);
+    const next = nextCreationCall(task, null, 'lyric_grade');
+    assert.equal(next.groupCarry, true);
+    const text = formatNextCall(next);
+    assert.doesNotMatch(text, /no group_types:/);
+    if (r.tool_error) {
+      assert.deepEqual(r.outcome, expected);
+      assert.ok(r.tool_result.content[0].text.endsWith(text));
+    } else {
+      const v = verdictOf(r.tool_result);
+      assert.deepEqual(v.outcome, expected);
+      assert.deepEqual(v.next_call, expected.call);
+      assert.ok((v.next || v.report).includes(text));
+    }
+    assert.equal(creationRefusal(task, next.tool, structuredClone(next.args)), null);
+  };
+  const grade = { seed, draft };
+  await run('lyric_grade', grade);
+  const graded = taskOf(id);
+  assert.ok(graded.workflow.grade);
+  id = await legacySession(sessions, priorPlan(graded));
+  check(await run('lyric_revise', { seed }, true));
+
+  id = await legacySession(sessions, priorPlan(screened, true));
+  await run('lyric_grade', grade);
+  assert.equal(taskOf(id).workflow.grade_attempt.cause, 'plan_changed');
+  assert.ok(!nextCreationCall(taskOf(id), null, 'lyric_grade').groupCarry);
+
+  id = await legacySession(sessions, priorPlan(screened));
+  const drift = await run('lyric_grade', grade);
+  check(drift);
+  const hashOnly = priorPlan(screened);
+  recordCreation(hashOnly, 'lyric_grade', grade, verdictOf(drift.tool_result));
+  assert.ok(!nextCreationCall(hashOnly, null, 'lyric_grade').groupCarry);
+  const unpinned = structuredClone(taskOf(id));
+  delete unpinned.workflow.plan.group_sweep;
+  assert.ok(!nextCreationCall(unpinned, null, 'lyric_grade').groupCarry);
+  const matching = await run('lyric_sweep', recorded.workflow.sweeps.at(-1).args);
+  check(matching);
+  assert.ok(verdictOf(matching.tool_result).accepted_shown.includes(seed));
+  const swept = await run('lyric_sweep', later);
+  check(swept);
+  const missing = structuredClone(taskOf(id));
+  missing.workflow.sweeps = missing.workflow.sweeps.slice(-1);
+  assert.deepEqual(nextCreationCall(missing, null, 'lyric_grade').dropped, ['group_types']);
+  // Retain the original through receipt eviction, even with a conflicting
+  // later declaration. The replacement is sampled from the planner's registry.
+  const [row] = args.group_types;
+  const type = pick(
+    rng(seed),
+    P.types.filter((name) => name !== P.registry[row.type])
+  );
+  const conflict = {
+    ...later,
+    group_types: [{ group: row.group, type: P.registry.indexOf(type) }],
+  };
+  assert.notDeepEqual(conflict.group_types, args.group_types);
+  const conflicting = await run('lyric_sweep', conflict);
+  check(conflicting);
+  const accepted = verdictOf(conflicting.tool_result);
+  assert.ok(accepted.accepted_shown.length);
+  const held = structuredClone(taskOf(id));
+  for (const _ of CATALOG_IDS) recordCreation(held, 'lyric_sweep', conflict, accepted);
+  assert.deepEqual(held.workflow.sweeps.at(-1).args.group_types, conflict.group_types);
+  id = await legacySession(sessions, held);
+  check(await run('lyric_grade', grade, true));
+  const replanned = verdictOf((await run(expected.call.tool, expected.call.args)).tool_result);
+  assert.equal(replanned.exit_code, 0);
+  assert.deepEqual(taskOf(id).workflow.plan.request, recorded.workflow.plan.request);
+  assert.deepEqual(replanned.plan_request.group_types, args.group_types);
+  assert.equal(replanned.outcome.call.tool, 'lyric_screen');
+}
+
+test('sweep and plan share declarations and preserve the first call that carries them', async (t) => {
   const { lyric_plan: plan, lyric_sweep: sweep } = LYRIC_TOOL_SCHEMAS;
   for (const key of ['title', 'narrative', 'group_types']) assert.equal(sweep[key], plan[key]);
   assert.ok(!('seed' in sweep) && !('seed_from' in plan) && !('relation' in sweep));
@@ -1386,6 +1507,15 @@ test('sweep and plan share declarations and preserve the first call that carries
     const late = verdictOf(await c.call('lyric_plan', { ...args, ...declarations }));
     assert.equal(late.exit_code, 0, late.report);
     assert.equal(c.snapshot().task.workflow.plan.sha256, late.plan_sha256);
+    await declaredRebuild(
+      t,
+      c.snapshot().task,
+      { ...args, ...declarations },
+      {
+        ...fixed.args,
+        seed_from: first.window.next_seed_from,
+      }
+    );
     const early = verdictOf(await c.call('lyric_sweep', { ...fixed.args, ...declarations }));
     assert.equal(early.exit_code, 0, early.report);
     const next = early.outcome.call.args;

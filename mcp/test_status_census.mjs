@@ -706,19 +706,20 @@ test('windows the planner refused whole: one window names the next; a host that 
 });
 
 test('a session states the seeds refused in a row beside the outcome it worked out from them', () => {
+  const { count, seed_from } = CASES_WINDOW;
   const task = { domain: 'lyrics', phase: 'create' };
   const window = (from) => ({
     exit_code: 2,
     sweep_outcome: 'planner refused every seed',
     planner_refusals: [{ scope: 'seed', reason: '<reason>' }],
-    window: { seed_from: from, count: 4, next_seed_from: from + 4 },
-    ...emptyTally(CASES_WINDOW.count),
+    window: { seed_from: from, count, next_seed_from: nextSweepStart(from + count) },
+    ...emptyTally(count),
     window_meaning: '<one window>',
     next: '<sentence>',
   });
   const published = (from) => {
     const v = window(from);
-    recordCreation(task, 'lyric_sweep', { seed_from: from, count: 4 }, v);
+    recordCreation(task, 'lyric_sweep', { seed_from: from, count }, v);
     const out = withSessionOutcome(
       task,
       'lyric_sweep',
@@ -728,18 +729,21 @@ test('a session states the seeds refused in a row beside the outcome it worked o
     );
     return JSON.parse(out.content[0].text);
   };
-  const first = published(0);
+  const first = published(seed_from);
   assert.deepEqual(first.refused_in_a_row, {
-    seeds: 4,
-    plan_share_bound: Math.round(planShareBound(4) * 1e4) / 1e4,
+    seeds: count,
+    plan_share_bound: Math.round(planShareBound(count) * 1e4) / 1e4,
   });
   assert.equal(first.window_meaning, '<one window>', 'one window adds no second sentence');
   assert.equal(first.outcome.kind, 'next_call');
-  const second = published(4);
-  assert.equal(second.refused_in_a_row.seeds, 8);
+  const second = published(first.window.next_seed_from);
+  const total = first.swept + second.swept;
+  assert.equal(second.refused_in_a_row.seeds, total);
   assert.match(
     second.window_meaning,
-    /^<one window> Across the windows refused in a row under this request, none of the 8 seeds planned: at most \d+\.\d% of seeds plan \(95% bound\)\.$/
+    new RegExp(
+      String.raw`^<one window> Across the windows refused in a row under this request, none of the ${total} seeds planned: at most \d+\.\d% of seeds plan \(95% bound\)\.$`
+    )
   );
   // `next` stays the last field, with the outcome ahead of it.
   assert.deepEqual(Object.keys(second).slice(-2), ['outcome', 'next']);
@@ -872,6 +876,7 @@ test('a session adds up the windows that kept no seed and continues with the nex
 // tell the writer to choose a value in its place. A reordered `draw` list is
 // the same request, so the windows still add up.
 test('a window that kept no seed advises nothing the call stated by a draw or a want', () => {
+  const { count, seed_from } = CASES_WINDOW;
   const rows = STATEABLE.filter((r) => ['lines', 'functions'].includes(r.field));
   const ways = (row) => [
     ['draw', { draw: [row.field] }],
@@ -883,15 +888,15 @@ test('a window that kept no seed advises nothing the call stated by a draw or a 
   const v = (from) => ({
     exit_code: 2,
     sweep_outcome: 'no seed kept',
-    ...emptyTally(CASES_WINDOW.count, CASES_WINDOW.count),
+    ...emptyTally(count, count),
     held_by: [{ want: '<predicate>', held: 0 }],
-    accept_share_bound: Math.round(planShareBound(4) * 1e4) / 1e4,
-    window: { seed_from: from, count: 4, next_seed_from: from + 4 },
+    accept_share_bound: Math.round(planShareBound(count) * 1e4) / 1e4,
+    window: { seed_from: from, count, next_seed_from: nextSweepStart(from + count) },
     window_meaning: '<one window>',
     next: '<sentence>',
   });
   const publish = (task, sent, from) => {
-    const call_ = { ...sent, seed_from: from, count: 4 };
+    const call_ = { ...sent, seed_from: from, count };
     recordCreation(task, 'lyric_sweep', call_, v(from));
     return JSON.parse(
       withSessionOutcome(
@@ -906,7 +911,7 @@ test('a window that kept no seed advises nothing the call stated by a draw or a 
   for (const row of rows)
     for (const [way, said] of ways(row)) {
       const task = { domain: 'lyrics', phase: 'create' };
-      const out = publish(task, { form: '<form>', ...said }, 0);
+      const out = publish(task, { form: '<form>', ...said }, seed_from);
       assert.equal(out.window_meaning.includes(`\`${row.field}\``), false, `${way} ${row.field}`);
       const other = rows.find((r) => r !== row);
       assert.equal(out.window_meaning.includes(`\`${other.field}\``), true, `${way} ${row.field}`);
@@ -914,13 +919,18 @@ test('a window that kept no seed advises nothing the call stated by a draw or a 
   // Both drawn, the draw list sent in either order: the same request.
   const task = { domain: 'lyrics', phase: 'create' };
   const fields = rows.map((r) => r.field);
-  publish(task, { form: '<form>', draw: fields }, 0);
-  const second = publish(task, { form: '<form>', draw: [...fields].reverse() }, 4);
-  assert.equal(second.unkept_in_a_row.seeds, 8);
+  const first = publish(task, { form: '<form>', draw: fields }, seed_from);
+  const second = publish(
+    task,
+    { form: '<form>', draw: [...fields].reverse() },
+    first.window.next_seed_from
+  );
+  assert.equal(second.unkept_in_a_row.seeds, first.swept + second.swept);
   for (const f of fields) assert.equal(second.window_meaning.includes(`\`${f}\``), false, f);
 });
 
 test('a window that kept no seed advises a length to a call that only bounds it; the gate counts any bound', () => {
+  const { count, seed_from } = CASES_WINDOW;
   // The planner's comparison operators, read from its table.
   const ops = JSON.parse(
     execFileSync(
@@ -936,10 +946,10 @@ test('a window that kept no seed advises a length to a call that only bounds it;
   const v = (from) => ({
     exit_code: 2,
     sweep_outcome: 'no seed kept',
-    ...emptyTally(CASES_WINDOW.count, CASES_WINDOW.count),
+    ...emptyTally(count, count),
     held_by: [{ want: '<predicate>', held: 0 }],
-    accept_share_bound: Math.round(planShareBound(4) * 1e4) / 1e4,
-    window: { seed_from: from, count: 4, next_seed_from: from + 4 },
+    accept_share_bound: Math.round(planShareBound(count) * 1e4) / 1e4,
+    window: { seed_from: from, count, next_seed_from: nextSweepStart(from + count) },
     window_meaning: '<one window>',
     next: '<sentence>',
   });
@@ -966,13 +976,13 @@ test('a window that kept no seed advises a length to a call that only bounds it;
       // out of `draw` and in it.
       for (const draw of [['functions'], ['functions', 'lines']]) {
         const task = { domain: 'lyrics', phase: 'create' };
-        const call_ = { form: '<form>', draw, want, seed_from: 0, count: 4 };
-        recordCreation(task, 'lyric_sweep', call_, v(0));
+        const call_ = { form: '<form>', draw, want, seed_from, count };
+        recordCreation(task, 'lyric_sweep', call_, v(seed_from));
         const out = JSON.parse(
           withSessionOutcome(
             task,
             'lyric_sweep',
-            { content: [{ type: 'text', text: JSON.stringify(v(0)) }] },
+            { content: [{ type: 'text', text: JSON.stringify(v(seed_from)) }] },
             null,
             call_
           ).content[0].text
