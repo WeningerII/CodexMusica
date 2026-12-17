@@ -18,8 +18,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
-import { BRIEFS } from './lyric_tools.js';
-import { legacySession, legacyStated, legacySweep } from './statement_fixture.mjs';
+import { BRIEFS, LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
+import { songScopeOf } from './song_scope.js';
+import { legacySession, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
 import { drawLines } from './corpus_lines.mjs';
 
 // Every line and word sent as song text is drawn by seed from the song
@@ -85,7 +86,17 @@ test('a parked new song continues exactly as its note says', { timeout: 300_000 
   // website chat's parked note says, and the rewrite below may change it.
   BRIEFS.resetForTests();
   t.after(() => BRIEFS.resetForTests());
-  await BRIEFS.capture({ runId: 'an-earlier-run', cur: draft, input: draft, flagged: [3] });
+  // That run was this song's: the ledger holds a song's briefs apart from
+  // every other song's (song_scope.js), so it is captured under this
+  // session's song.
+  const { session } = sessions.record(session_id, 'lyrics');
+  const scopeOf = BRIEFS.scopeOf;
+  BRIEFS.scopeOf = () => songScopeOf(session);
+  try {
+    await BRIEFS.capture({ runId: 'an-earlier-run', cur: draft, input: draft, flagged: [3] });
+  } finally {
+    BRIEFS.scopeOf = scopeOf;
+  }
   const parked = await run('lyric_revise', { seed, draft, ...budget });
   assert.equal(verdictOf(parked.tool_result).exit_code, 3, `${SEED}: ${JSON.stringify(parked)}`);
   for (const e of BRIEFS.free.values())
@@ -238,3 +249,42 @@ test(
     assert(!fresh.tool_error, JSON.stringify(fresh));
   }
 );
+
+test('a seeded session restores omitted plan declarations when grading after reconnect', async (t) => {
+  const { directory, store } = storeFor(t);
+  let sessions = new WorkflowSessions({ store });
+  let session_id = sessions.open('lyrics').session_id;
+  const run = async (name, args) => {
+    const { operation_id } = sessions.submit(session_id, 'lyrics', name, args);
+    await sessions.wait(operation_id);
+    const receipt = sessions.status(operation_id, 'lyrics', { detail: 'full' });
+    assert.ok(!receipt.tool_error, name);
+    const outcome = receipt.outcome ?? verdictOf(receipt.tool_result).outcome;
+    assert.equal(outcome.by, 'writer');
+    const move = receipt.note.split(' Show only after ')[0];
+    assert.deepEqual(move.match(/lyric_\w+/g), [outcome.call.tool]);
+    session_id = receipt.session_id;
+    return verdictOf(receipt.tool_result);
+  };
+  const sweep = await run(
+    'lyric_sweep',
+    stated({
+      seed_from: DRAWN.seed,
+      count: LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue,
+      lines: LINES.length,
+    })
+  );
+  assert.equal(sweep.outcome.call.tool, 'lyric_plan');
+  const planned = await run('lyric_plan', sweep.outcome.call.args);
+  assert.ok(planned.plan_request.song_form);
+  assert.equal(planned.plan_request.lines, LINES.length);
+  const screen = await run('lyric_screen', { words: SCREEN_WORDS });
+  assert.equal(screen.outcome.call.tool, 'lyric_grade');
+  const { seed } = screen.outcome.call.args;
+  assert.equal(seed, planned.plan_request.seed);
+  sessions = new WorkflowSessions({ store: new JobStore(directory) });
+  const grade = await run('lyric_grade', { seed, draft: LINES });
+  assert.equal(grade.measurement_status, 'graded');
+  assert.deepEqual(grade.plan_request, planned.plan_request);
+  assert.equal(grade.plan_sha256, planned.plan_sha256);
+});

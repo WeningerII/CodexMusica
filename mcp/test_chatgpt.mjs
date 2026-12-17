@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -7,8 +7,17 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { JobStore } from './job_store.js';
-import { WorkflowSessions, SESSION_STORE_LIMITS, publicToolResult } from './workflow_sessions.js';
+import {
+  WorkflowSessions,
+  SESSION_STORE_LIMITS,
+  publicToolResult,
+  receiptOutcome,
+  executeNative,
+} from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
+import { LYRIC_TOOL_SCHEMAS, _verdictInternals } from './lyric_tools.js';
+import { automaticFormCandidates, sweepCount } from './lyric_form.js';
+import { catalogSelection, sessionOutcome } from './lyric_workflow.js';
 import { stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
 import { startRecipe, editRecipe, renderRecipe } from './engine.js';
@@ -938,6 +947,92 @@ const lyricResult = (text, extra = {}) => ({
   ],
 });
 
+test('one allowlisted lyric step per completion across retries and polls', async (t) => {
+  const { seed } = DRAWN.lines;
+  const [{ id }] = await automaticFormCandidates({ seed_from: seed });
+  const log = t.mock.method(console, 'error', () => {});
+  const sessions = new WorkflowSessions({
+    store: storeFor(t).store,
+    execute: async (session, name, input) => {
+      if (input.catalog_form) throw new Error('PRIVATE_CODE: ' + input.catalog_form);
+      return {
+        session,
+        result: lyricResult(LINES[0], {
+          exit_code: 2,
+          catalog_selection: { catalog_form: id },
+          state: session,
+          stderr: LINES[1],
+        }),
+      };
+    },
+  });
+  const client = await connect(t, 'lyrics', sessions);
+  const { session_id } = data(await call(client, 'begin_lyrics', {}));
+  const args = { session_id, seed };
+  const { operation_id } = data(await call(client, 'lyric_plan', args));
+  await sessions.wait(operation_id);
+  assert.equal(data(await call(client, 'lyric_plan', args)).operation_id, operation_id);
+  for (let i = 0; i < 2; i++) await call(client, 'get_operation', { operation_id });
+  const next = data(
+    await call(client, 'lyric_plan', {
+      session_id: operation_id,
+      seed,
+      catalog_form: session_id,
+    })
+  );
+  await sessions.wait(next.operation_id);
+  assert.deepEqual(
+    log.mock.calls.map((c) => c.arguments),
+    [
+      [`[lyric_step] {"tool":"lyric_plan","exit_code":2,"catalog_form":"${id}"}`],
+      ['[lyric_step] {"tool":"lyric_plan","refusal_code":"UNKNOWN"}'],
+    ]
+  );
+});
+
+test('tool refusals keep their code and abnormal harness exits have a separate label', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  const server = buildServer({ task: { domain: 'lyrics' } });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'step-test', version: '1' }, { capabilities: {} });
+  await server.connect(a);
+  await client.connect(b);
+  t.after(async () => {
+    await client.close();
+    await server.close();
+  });
+  const { seed } = DRAWN.lines;
+  const fixed = (await automaticFormCandidates({ seed_from: seed })).find((form) =>
+    form.sections.every((section) => Number.isInteger(section.lines))
+  );
+  const lines = fixed.sections.reduce((total, section) => total + section.lines, 0);
+  const refusal = await call(client, 'lyric_plan', { seed, lines, draw: ['lines'] });
+  assert.match(refusal.content[0].text, /^Error: STATEMENT_CONFLICT:/);
+  const exits = Object.keys(_verdictInternals.EXIT_MEANING).map(Number);
+  for (const result of [
+    refusal,
+    ...exits.map((exit_code) => lyricResult(LINES[0], { exit_code })),
+    ...[-1, 137].map((exit_code) => lyricResult(LINES[0], { exit_code })),
+  ]) {
+    const sessions = new WorkflowSessions({
+      store: storeFor(t).store,
+      execute: async (session) => ({ session, result }),
+    });
+    const { session_id } = sessions.open('lyrics');
+    const { operation_id } = sessions.submit(session_id, 'lyrics', 'lyric_plan', { seed });
+    await sessions.wait(operation_id);
+  }
+  assert.deepEqual(
+    log.mock.calls.map((c) => c.arguments),
+    [
+      ['[lyric_step] {"tool":"lyric_plan","refusal_code":"STATEMENT_CONFLICT"}'],
+      ...exits.map((code) => [`[lyric_step] {"tool":"lyric_plan","exit_code":${code}}`]),
+      ['[lyric_step] {"tool":"lyric_plan","exit_code":"HARNESS_FAILURE"}'],
+      ['[lyric_step] {"tool":"lyric_plan","exit_code":"HARNESS_FAILURE"}'],
+    ]
+  );
+});
+
 test('a completed operation leads with the tool’s own blocks; reading a refused call is not an error', async (t) => {
   const song = '[VERSE — 1 line]\nA line with "quotes" and a \\ backslash';
   const sessions = new WorkflowSessions({
@@ -1349,6 +1444,8 @@ test('recipe calls still answer when the session store refuses, and say they wer
   assert.equal(edited.structuredContent.session_id, undefined);
   assert.equal(JSON.parse(edited.content[0].text).recipe, editRecipe({ workspace, edits }).recipe);
   assert.match(JSON.parse(edited.content.at(-1).text).note, /^NOT SAVED: .*disk unavailable/);
+  assert.doesNotMatch(edited.structuredContent.note, /Do not resubmit|Tell the person/);
+  assert.match(edited.structuredContent.note, /Retry this call later/);
   // The caller-managed surface hands back the workspace so work can go on.
   const fresh = await call(shared, 'start_recipe', { traditions });
   assert.equal(fresh.structuredContent.status, 'unsaved');
@@ -1870,6 +1967,66 @@ test('a finished lyric_check is read as the short verdict, and its parts with de
   );
 });
 
+test('a rejected diff can be corrected in either lyrics phase without committing the change', () => {
+  for (const phase of ['create', 'edit']) {
+    const task = { domain: 'lyrics', phase };
+    const outcome = sessionOutcome(task, 'lyric_verify', { exit_code: 0, accepted: false }, null);
+    assert.deepEqual(outcome, {
+      kind: 'decision',
+      by: 'writer',
+      call: { tool: 'lyric_verify', args: {} },
+    });
+  }
+});
+
+test('edit refusals name the next edit or a safe read without replay', () => {
+  const task = { domain: 'lyrics', phase: 'edit' };
+  const operation_id = randomBytes(32).toString('hex');
+  const refused = (tool, text, args = {}, uncertain_proposal = false, held = {}) =>
+    receiptOutcome(
+      {
+        operation_id,
+        uncertain_proposal,
+        tool,
+        status: 'completed',
+        tool_error: true,
+        tool_result: { content: [{ type: 'text', text }] },
+      },
+      { task, ...held },
+      'lyrics',
+      args
+    );
+  for (const tool of ['lyric_recover', 'lyric_check', 'lyric_verify'])
+    assert.deepEqual(refused(tool, 'invalid input').call, { tool, args: {} });
+  const blocked = 'Error: BRIEF_LEDGER_UNAVAILABLE: offline';
+  const recover = { kind: 'decision', by: 'writer', call: { tool: 'lyric_recover', args: {} } };
+  const journal = {
+    kind: 'next_call',
+    by: 'writer',
+    call: { tool: 'lyric_revise', args: { recover_only: true } },
+  };
+  for (const [held, expected] of [
+    [{}, recover],
+    [{ recovery: {} }, journal],
+    [{ native: { continuation: { args: { state: {} } } } }, journal],
+    [{ native: { continuation: { args: {} } } }, recover],
+  ]) {
+    assert.deepEqual(refused('lyric_revise', blocked, {}, false, held), expected);
+    assert.deepEqual(refused('lyric_revise', blocked, {}, true, held), expected);
+    assert.deepEqual(refused('lyric_revise', undefined, {}, false, held), expected);
+    assert.deepEqual(refused(undefined, 'invalid input', {}, false, held), expected);
+    assert.deepEqual(
+      refused('lyric_revise', 'nothing to recover', { recover_only: true }, false, held),
+      recover
+    );
+  }
+  assert.equal(refused('lyric_types', 'invalid input').call.tool, 'lyric_types');
+  assert.deepEqual(refused('lyric_revise', 'BRIEF_REQUIRED: restore changes').call, {
+    tool: 'lyric_revise',
+    args: { new_run: true },
+  });
+});
+
 test('get_operation refuses a detail or lines the operation cannot serve; an edit grade of an unplanned song is refused toward lyric_recover', async (t) => {
   const { store } = storeFor(t);
   const sessions = new WorkflowSessions({ store });
@@ -1929,6 +2086,11 @@ test('get_operation refuses a detail or lines the operation cannot serve; an edi
     verdict.tool_result.content[0].text,
     /^CREATION_PLAN: lyric_grade with a seed is for a new song, and a new song needs begin_lyrics phase 'create'\. .*structure them with lyric_recover, grade them with lyric_check/
   );
+  assert.deepEqual(verdict.outcome, {
+    kind: 'decision',
+    by: 'writer',
+    call: { tool: 'lyric_recover', args: {} },
+  });
   const pairs = await read(graded.operation_id, { detail: 'pairs' });
   assert.match(
     text(pairs),
@@ -1939,4 +2101,144 @@ test('get_operation refuses a detail or lines the operation cannot serve; an edi
   // measured grade in the test above).
   const unmeasured = await read(graded.operation_id, { detail: 'findings', lines: [2] });
   assert.match(text(unmeasured), /^DETAIL_NOT_READY: this lyric_grade finished without a verdict/);
+});
+
+test('automatic sweep journals one start before dispatch and resumes the original request', async (t) => {
+  const { store, directory } = storeFor(t);
+  const draws = [];
+  const counted = [];
+  const drawSweepCount = (start, bounds) => {
+    counted.push(start);
+    return sweepCount(start, bounds);
+  };
+  const drawSweepStart = () => {
+    assert.ok(draws.length, 'unexpected redraw');
+    return draws.shift();
+  };
+  const first = new WorkflowSessions({
+    store,
+    drawSweepStart,
+    drawSweepCount,
+    execute: async () => new Promise(() => {}),
+  });
+  const client = await connect(t, 'lyrics', first);
+  const { inputSchema } = (await client.listTools()).tools.find(
+    (tool) => tool.name === 'lyric_sweep'
+  );
+  assert.deepEqual(inputSchema.required, ['session_id']);
+  const fields = inputSchema.properties;
+  const countFor = (start) => sweepCount(start, LYRIC_TOOL_SCHEMAS.lyric_sweep.count);
+  const minimum = fields.seed_from.minimum;
+  const catalog = await automaticFormCandidates({ seed_from: DRAWN.lines.seed });
+  const forms = [
+    ...new Set(catalog.map((song_form) => catalogSelection({ song_form }).catalog_form)),
+  ];
+  const starts = forms.map(
+    (id) => createHash('sha256').update(id).digest().readUInt32BE() % (fields.seed_from.maximum + 1)
+  );
+  const [firstStart, independent, namedStart] = starts;
+  draws.push(firstStart, independent, namedStart);
+  const legal = new Set();
+  for (let n = fields.count.minimum; n <= fields.count.maximum; n++) legal.add(n);
+  const observed = new Set();
+  for (const start of starts) {
+    for (const offset of legal)
+      observed.add(countFor((start + offset) % (fields.seed_from.maximum + 1)));
+  }
+  assert.deepEqual(observed, legal);
+  const count = starts.map(countFor).find((size) => size !== countFor(minimum));
+  assert.ok(legal.has(count));
+  const args = { session_id: data(await call(client, 'begin_lyrics', {})).session_id };
+  const sweep = async (c, a) => data(await call(c, 'lyric_sweep', a)).operation_id;
+  const operation_id = await sweep(client, args);
+  const { intent } = store.get(operation_id);
+  assert.deepEqual(intent.action.arguments, {});
+  assert.equal(intent.effective_count, countFor(firstStart));
+  assert.equal(intent.effective_seed_from, firstStart);
+  assert.equal(await sweep(client, args), operation_id);
+
+  const dispatched = [];
+  const sessions = new WorkflowSessions({
+    store: new JobStore(directory),
+    drawSweepStart,
+    drawSweepCount,
+    execute: (session, tool, input) => {
+      dispatched.push([input.seed_from, input.count]);
+      return executeNative(session, tool, input);
+    },
+  });
+  const c = await connect(t, 'lyrics', sessions);
+  assert.equal(await sweep(c, args), operation_id);
+  const resumed = data(await call(c, 'resume_operation', { operation_id }));
+  const finish = async (id, start, count = countFor(start)) => {
+    await sessions.wait(id);
+    const r = data(await call(c, 'get_operation', { operation_id: id }));
+    assert.equal(r.tool_error, undefined, JSON.stringify(r).slice(0, 400));
+    assert.deepEqual(dispatched.shift(), [start, count]);
+    assert.equal(sessions.store.get(id).intent.effective_count, count);
+    const { window } = value(r);
+    assert.deepEqual(window, {
+      seed_from: start,
+      count,
+      next_seed_from: (start + count) % (fields.seed_from.maximum + 1),
+    });
+    return { session_id: r.session_id, seed_from: window.next_seed_from };
+  };
+  const next = await finish(resumed.operation_id, firstStart);
+  assert.deepEqual(counted, [firstStart]);
+  assert.equal(await sweep(c, args), operation_id);
+  const repeat = async ({ session_id }) => finish(await sweep(c, { session_id }), firstStart);
+  const nextArgs = await repeat(next);
+  const automatic = await finish(await sweep(c, nextArgs), nextArgs.seed_from);
+  assert.deepEqual(counted, [firstStart, firstStart, nextArgs.seed_from]);
+  // Even a value equal to the previous draw is a given count when explicitly sent.
+  const given = { ...automatic, count: countFor(nextArgs.seed_from) };
+  const id = await sweep(c, given);
+  assert.equal(await sweep(c, given), id);
+  const later = await finish(id, given.seed_from, given.count);
+  assert.equal(await sweep(c, given), id);
+  const kept = await finish(await sweep(c, later), later.seed_from, given.count);
+  const changed = starts.map(countFor).find((size) => size !== given.count);
+  assert.ok(legal.has(changed));
+  const replacement = { ...kept, count: changed };
+  const replaced = await finish(await sweep(c, replacement), kept.seed_from, changed);
+  await finish(await sweep(c, replaced), replaced.seed_from, changed);
+  assert.deepEqual(counted, [firstStart, firstStart, nextArgs.seed_from]);
+  const fresh = async () => ({
+    session_id: data(await call(c, 'begin_lyrics', {})).session_id,
+    count,
+  });
+  const zero = await finish(
+    await sweep(c, { ...(await fresh()), seed_from: minimum }),
+    minimum,
+    count
+  );
+  await finish(await sweep(c, { session_id: zero.session_id }), independent, count);
+  const end = await finish(
+    await sweep(c, { ...(await fresh()), seed_from: fields.seed_from.maximum }),
+    fields.seed_from.maximum,
+    count
+  );
+  await finish(await sweep(c, end), end.seed_from, count);
+  const shared = await connectShared(t, sessions);
+  const raw = await call(shared, 'lyric_sweep', { seed_from: firstStart });
+  assert.equal(raw.isError, true);
+  assert.match(raw.content[0].text, /count/);
+  const named = await sweep(
+    shared,
+    stated({ session_id: (await fresh()).session_id, catalog_form: forms.at(0) })
+  );
+  await sessions.wait(named);
+  assert.equal(sessions.store.get(named).intent.effective_seed_from, namedStart);
+  assert.deepEqual(dispatched, [[namedStart, countFor(namedStart)]]);
+  assert.deepEqual(draws, []);
+  const { session_id } = await fresh();
+  for (const [name, fields] of [
+    ['lyric_plan', {}],
+    ['lyric_grade', { draft: PASTED }],
+  ]) {
+    const refused = await call(c, name, { session_id, ...fields });
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0].text, /seed/);
+  }
 });

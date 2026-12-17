@@ -191,7 +191,12 @@ export function gradeObservations(catalog, id, { variant, counts, lines, section
           else if (match && right[1] !== null) outcome = 'pass';
         }
       }
-      return { kind: 'alliterative-long-line', lines: [i + 1], outcome };
+      return {
+        kind: creation.contract.lineProfile,
+        lines: [i + 1],
+        outcome,
+        ...(outcome === 'unknown' && { readingField: 'alliterativeHalves' }),
+      };
     });
     if (!checks.length) checks.push({ kind: 'alliterative-long-line', outcome: 'unknown' });
     return {
@@ -234,7 +239,12 @@ export function gradeObservations(catalog, id, { variant, counts, lines, section
           else if (left.length === 1 && right.length === 1) outcome = 'pass';
         }
       }
-      return { kind: 'caesural-rhyme', lines: [i + 1], outcome };
+      return {
+        kind: creation.contract.lineProfile,
+        lines: [i + 1],
+        outcome,
+        ...(outcome === 'unknown' && { readingField: 'caesuralRhyme' }),
+      };
     });
     if (!checks.length) checks.push({ kind: 'caesural-rhyme', outcome: 'unknown' });
     const verdict = checks.some((c) => c.outcome === 'fail')
@@ -391,6 +401,7 @@ export function gradeObservations(catalog, id, { variant, counts, lines, section
           : undefined;
       extras.push({
         kind: 'regular-anapestic-line',
+        ...(actual === undefined && { readingField: 'stress' }),
         lines: [line],
         expected: stress,
         ...(actual && { actual }),
@@ -599,6 +610,7 @@ export function gradeObservations(catalog, id, { variant, counts, lines, section
           ...check,
           outcome,
           basis: 'relative sung syllable counts',
+          ...(outcome === 'unknown' && { readingField: 'syllables' }),
           comparedLines: [pair.long, pair.short],
         };
       }
@@ -609,6 +621,7 @@ export function gradeObservations(catalog, id, { variant, counts, lines, section
         const matches = ending ? stress?.endsWith(ending) : stress === regularAlexandrine;
         return {
           ...check, // A noncanonical alexandrine can contain metrical substitutions.
+          ...(stress === undefined && { readingField: 'stress' }),
           outcome: matches ? 'pass' : stress === undefined || !ending ? 'unknown' : 'fail',
         };
       }
@@ -635,7 +648,12 @@ export function gradeObservations(catalog, id, { variant, counts, lines, section
         : states.includes('unknown')
           ? 'unknown'
           : 'pass';
-      return { ...check, basis: 'observed sequence of line syllable counts', outcome };
+      return {
+        ...check,
+        basis: 'observed sequence of line syllable counts',
+        outcome,
+        ...(outcome === 'unknown' && { readingField: 'syllables' }),
+      };
     }
     if (check.kind === 'role' && lines && plan.coverage.lines === 'complete') {
       const node = addresses.get(check.address);
@@ -668,6 +686,7 @@ export function gradeObservations(catalog, id, { variant, counts, lines, section
             Math.max(observed[0], observed[2]) < Math.min(observed[1], observed[3], observed[4]);
           return {
             ...check,
+            ...(observed.includes(undefined) && { readingField: 'syllables' }),
             outcome: within ? 'pass' : 'unknown',
             basis:
               'English five-line short–long–short–long–long setting within 31 measured syllables',
@@ -684,6 +703,7 @@ export function gradeObservations(catalog, id, { variant, counts, lines, section
         .filter((items) => items?.length);
       if (known.length > 1 && !known[0].some((key) => known.every((keys) => keys.includes(key))))
         return { ...check, outcome: 'fail' };
+      return { ...check, readingField: check.kind };
     }
     if (check.kind === 'rhyme-distinct') {
       const groups = check.labels.map((label) => byClass.get(label));
@@ -696,6 +716,7 @@ export function gradeObservations(catalog, id, { variant, counts, lines, section
         )
       )
         return { ...check, outcome: 'pass' };
+      return { ...check, readingField: 'rhyme' };
     }
     return check;
   }

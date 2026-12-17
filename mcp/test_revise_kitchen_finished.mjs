@@ -18,12 +18,18 @@ import { createChatRouter, CHAT_LIMITS } from './chat.js';
 import { LIMITS, runTurn, completedRevises, reviseRepeatKey } from './gemini_agent.js';
 import { buildServer } from './tools.js';
 import { _workerInternals } from './lyric_tools.js';
+import { JobStore } from './job_store.js';
+import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
+import { buildWorkflowServer } from './workflow_tools.js';
 import { chooseKitchenRepair } from './kitchen_fixture.mjs';
 
 // The kitchen-repair fixture (kitchen_fixture.mjs, shared with
 // test_kitchen_repairs.mjs): drawn lines chosen on the real engine, where L2
 // breaks the declared assonance with L1 and the writer's replacement repairs it.
-const { initial, replacement, draw, passedOver } = await chooseKitchenRepair();
+const revisions = [];
+const { initial, replacement, draw, passedOver } = await chooseKitchenRepair((result) =>
+  revisions.push(result)
+);
 console.log(`kitchen repair draw: ${draw}, passed over [${passedOver.join('; ')}]`);
 const repaired = [initial[0], replacement];
 const decl = { groups: '1,2', relation: 'class:ASSONANCE' };
@@ -431,4 +437,51 @@ test('terminal outcomes with a token are done; continuations, recovery and new_r
   assert.equal(sent.length, 4, 'new_run, a checkpoint continuation and recovery all run');
   assert.equal(out.usage.reviseRepeated, 0);
   assert(out.calls.every((c) => !c.not_run));
+});
+
+test('new-song receipts keep the draft and distinguish a stop from a certified finish', async (t) => {
+  const seen = new Set();
+  for (const result of revisions) {
+    const verdict = verdictOf(result);
+    const sessions = new WorkflowSessions({
+      store: new JobStore(),
+      execute: async (session) => ({ session, result }),
+    });
+    const workflow = await buildWorkflowServer({ sessions, compatibility: true });
+    const [serverEnd, clientEnd] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: t.name, version: process.version }, { capabilities: {} });
+    await workflow.connect(serverEnd);
+    await client.connect(clientEnd);
+    t.after(async () => {
+      await client.close();
+      await workflow.close();
+    });
+    const call = (name, args) => client.callTool({ name, arguments: args });
+    const { session_id } = (await call('begin_lyrics', {})).structuredContent;
+    const { operation_id } = (await call('lyric_revise', { session_id })).structuredContent;
+    await sessions.wait(operation_id);
+    const read = await call('get_operation', { operation_id });
+    const { note } = JSON.parse(read.content.at(-1).text);
+    const published = verdictOf(read.structuredContent.tool_result);
+    assert.equal(published.status, verdict.status);
+    assert.equal(published.certified, verdict.certified);
+    assert.equal(published.exit_code, verdict.exit_code);
+    const finished =
+      verdict.status === 'finished_clean' && verdict.exit_code === 0 && verdict.certified === true;
+    seen.add(finished);
+    if (finished) {
+      assert.equal(published.outcome.kind, 'finished');
+      assert.match(note, /^Finished\. Present/);
+      assert.equal(read.content[0].text, result.content[0].text);
+    } else {
+      assert.equal(published.outcome.by, 'writer');
+      assert.ok(published.outcome.call?.tool);
+      const move = note.split(' Show only after ')[0];
+      assert.deepEqual(move.match(/lyric_\w+/g), [published.outcome.call.tool]);
+      assert.doesNotMatch(note, /Present|stop and ask/i);
+      assert.match(note, /Graded, not finished/);
+      assert.ok(read.content[0].text.startsWith(result.content[0].text.split('\n\nCONTINUE:')[0]));
+    }
+  }
+  assert.deepEqual(seen, new Set([false, true]));
 });
