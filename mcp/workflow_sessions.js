@@ -482,9 +482,9 @@ export function continueNote(footnote, task = null, exitCode = null) {
     );
   if (task?.phase === 'edit' && exitCode === 2)
     return (
-      '\n\nCONTINUE: no question is pending. Rewrite the open line(s), check the complete rewritten draft ' +
-      'with lyric_check, then call lyric_revise with that exact draft and `new_run: true`. Use the same ' +
-      'declarations, no seed and the latest session_id for each call.' +
+      '\n\nCONTINUE: no question is pending. Rewrite the open line(s), then check the complete ' +
+      'rewritten draft with lyric_check, with the same declarations, no seed and the latest session_id. ' +
+      "Follow that check's `outcome`: finished when clean, the named call when a flag stands." +
       BRIEF_KEEP
     );
   return task?.phase === 'edit'

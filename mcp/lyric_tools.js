@@ -4576,7 +4576,7 @@ export function registerLyricTools(server, tool) {
                               ? uncertifiedAdvice(verdict)
                               : unjudgedNext(
                                   verdict,
-                                  'In a session read coverage with get_operation detail "coverage". Check the corrected draft and declarations with lyric_check, then start lyric_revise without a seed with `new_run: true`.' +
+                                  'In a session read coverage with get_operation detail "coverage". Check the corrected draft and declarations with lyric_check, then follow that check\'s `outcome`: finished when clean, the named call when a flag stands.' +
                                     (refusedByRemedy(verdict).reading
                                       ? ' In a session, get_operation detail "pronunciations" lists reading options.'
                                       : '')

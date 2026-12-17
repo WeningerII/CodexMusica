@@ -101,10 +101,11 @@ test('edit session rechecks an uncertified stop and completes a check alone', as
   const stopped = await run('lyric_revise', { draft, groups, attempts });
   assert.equal(stopped.verdict.exit_code, 2);
   assert.equal(stopped.verdict.certified, false);
-  assert.match(
-    stopped.tool_result.content[0].text,
-    /CONTINUE: .*lyric_check, then call lyric_revise/
-  );
+  const continuation = stopped.tool_result.content[0].text
+    .split('\n\n')
+    .find((paragraph) => paragraph.startsWith('CONTINUE:'));
+  assert.match(continuation, /lyric_check.*Follow that check's `outcome`/);
+  assert.doesNotMatch(continuation, /lyric_revise/);
   const exportCall = await blockedRevision({ ...request, new_run: true });
   assert.equal(exportCall.tool, 'lyric_revise');
   assert.deepEqual(exportCall.args, { recover_only: true });
