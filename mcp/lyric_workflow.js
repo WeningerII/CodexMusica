@@ -2,7 +2,7 @@
 // arguments and completedSteps are never evidence that a step occurred.
 import { createHash } from 'node:crypto';
 import { draftFromText, normalizeDraftLines } from './lyric_text.js';
-import { EXPECTED_PLAN_META } from './execution_context.js';
+import { EXPECTED_PLAN_META, requestContext } from './execution_context.js';
 import { refusedByRemedy } from './coverage_advice.js';
 
 // The form a plan request gets when it names none (`quality/plan.py`
@@ -1254,6 +1254,11 @@ export function recordCreation(task, name, args, verdict, isError = false) {
       if (Number.isInteger(verdict.catalog_fixed_lines))
         args.draw = args.draw.filter((field) => field !== 'lines');
     }
+    if (
+      ['planner refused every seed', 'no seed kept'].includes(verdict.sweep_outcome) &&
+      emptySweepStart(verdict, args) == null
+    )
+      return;
     const request = sweepRequest(args);
     if (verdict.sweep_outcome === 'planner refused every seed' && Number.isInteger(verdict.swept))
       w.refused_sweep = {
@@ -1659,25 +1664,73 @@ function declarationOnly(v) {
   const { reading, declarations, other } = refusedByRemedy(v);
   return declarations.length > 0 && !reading && !other.length;
 }
+const fault = () => ({ kind: 'unknown', by: 'writer', call: null });
+// The tool can supply the extent even if an older harness named no outcome.
+// Do not advance on a partial tally or a cursor at odds with the interval.
+function emptySweepStart(v, args) {
+  const { seed_from, count, next_seed_from } = v.window ?? {};
+  if (
+    v.exit_code !== 2 ||
+    !Number.isInteger(seed_from) ||
+    seed_from < 0 ||
+    seed_from > MAX_SWEEP_START ||
+    !Number.isSafeInteger(count) ||
+    count <= 0 ||
+    !Number.isSafeInteger(seed_from + count) ||
+    (args.seed_from !== undefined && args.seed_from !== seed_from) ||
+    (args.count !== undefined && args.count !== count) ||
+    (v.accepted_shown != null && (!Array.isArray(v.accepted_shown) || v.accepted_shown.length)) ||
+    v.accepted_truncated
+  )
+    return null;
+  const next = nextSweepStart(seed_from + count);
+  if (next_seed_from != null && next_seed_from !== next && next_seed_from !== seed_from + count)
+    return null;
+  // A catalog with planned settings but no match records setting counts
+  // instead of per-seed counts. An argument refusal alone is no window.
+  if (v.sweep_outcome === 'arguments refused') {
+    const { settings, planned_settings } = v.catalog_sweep ?? {};
+    return Number.isInteger(settings) &&
+      Number.isInteger(planned_settings) &&
+      planned_settings > 0 &&
+      planned_settings <= settings &&
+      ['swept', 'planned', 'planner_refused', 'accepted_count'].every((key) => v[key] == null)
+      ? next
+      : null;
+  }
+  const { swept, planned, planner_refused, accepted_count } = v;
+  if (
+    swept !== count ||
+    !Number.isInteger(planned) ||
+    planned < 0 ||
+    !Number.isInteger(planner_refused) ||
+    planner_refused < 0 ||
+    planned + planner_refused !== swept ||
+    accepted_count !== 0
+  )
+    return null;
+  const expected = planned ? 'no seed kept' : 'planner refused every seed';
+  return v.sweep_outcome == null || v.sweep_outcome === expected ? next : null;
+}
 export function outcomeOf(tool, v, args = {}) {
-  if (!v || typeof v !== 'object' || !Number.isInteger(v.exit_code)) return null;
+  if (!v || typeof v !== 'object' || !Number.isInteger(v.exit_code))
+    return tool === 'lyric_sweep' ? fault() : null;
   const code = v.exit_code;
   // The harness died: nothing says what it did, and the same call dies the
   // same way. There is no record to read on the raw engine.
-  if (code === 1) return { kind: 'unknown', by: 'writer', call: null };
+  if (code === 1) return fault();
   const named =
     v.next_call && typeof v.next_call === 'object' && typeof v.next_call.tool === 'string'
       ? v.next_call
       : null;
   if (tool === 'lyric_sweep') {
     if (code === 0) return takeOn(named ?? callOf('lyric_plan'));
-    const from = v.window?.next_seed_from;
     if (
-      (v.sweep_outcome === 'no seed kept' ||
-        (v.sweep_outcome === 'arguments refused' && v.catalog_sweep?.planned_settings > 0)) &&
-      Number.isInteger(from)
+      v.sweep_outcome === 'arguments refused' &&
+      (!v.catalog_sweep || v.catalog_sweep.planned_settings === 0)
     )
-      return takeOn(callOf('lyric_sweep', { seed_from: from }));
+      return choose('writer', callOf('lyric_sweep'));
+    const from = emptySweepStart(v, args);
     // A fully refused window with a recorded next start names the writer's next sweep.
     // That does not establish that a request-level refusal can be resolved by another seed.
     // One window cannot say more: with
@@ -1686,12 +1739,11 @@ export function outcomeOf(tool, v, args = {}) {
     // size finds a plan 95 times in 100. The verdict states the bound
     // (`plan_share_bound`); a host that keeps receipts adds the windows up
     // (sessionOutcome).
-    if (v.sweep_outcome === 'planner refused every seed' && Number.isInteger(from))
-      return takeOn(callOf('lyric_sweep', { seed_from: nextSweepStart(from) }));
-    return choose(
-      v.sweep_outcome === 'arguments refused' ? 'writer' : 'person',
-      callOf('lyric_sweep')
-    );
+    if (from == null) return fault();
+    // A recovered window has no earlier call to amend. Carry the original
+    // inputs too, without converting a session draw to a supplied count.
+    const original = v.sweep_outcome == null || v.window.next_seed_from == null ? args : {};
+    return takeOn(callOf('lyric_sweep', { ...original, seed_from: from }));
   }
   if (tool === 'lyric_screen')
     return [0, 3].includes(code)
@@ -1764,10 +1816,12 @@ export function outcomeOf(tool, v, args = {}) {
   return null;
 }
 // Attach it to the verdict block of a tool result (the block whose JSON has an
-// integer exit_code). A result with no verdict (a thrown refusal's text)
-// passes through: its text names the call that works (test_refusal_promise).
+// integer exit_code). A thrown refusal passes through (test_refusal_promise).
+// A completed sweep with no verdict is a fault, not an argument refusal.
 export function withOutcome(tool, result, args = {}, derive = outcomeOf) {
   if (!tool.startsWith('lyric_') || !result || !Array.isArray(result.content)) return result;
+  const sweep = tool === 'lyric_sweep';
+  if (sweep && result.isError) return result;
   let changed = false;
   const content = result.content.map((block) => {
     if (changed || block?.type !== 'text') return block;
@@ -1777,6 +1831,7 @@ export function withOutcome(tool, result, args = {}, derive = outcomeOf) {
     } catch {
       return block;
     }
+    if (!Number.isInteger(v?.exit_code)) return block;
     const outcome = derive(tool, v, args);
     if (!outcome) return block;
     changed = true;
@@ -1793,6 +1848,11 @@ export function withOutcome(tool, result, args = {}, derive = outcomeOf) {
       }),
     };
   });
+  if (!changed && sweep) {
+    const text = JSON.stringify({ outcome: fault() });
+    if (!content.some((block) => block?.text === text))
+      return { ...result, content: [...content, { type: 'text', text }] };
+  }
   return changed ? { ...result, content } : result;
 }
 
@@ -1810,8 +1870,13 @@ export function sessionOutcome(task, name, v, carried, args = {}) {
   if (carried?.uncertain_proposal)
     return { kind: 'unknown', by: 'writer', call: callOf('lyric_revise', { recover_only: true }) };
   if (base.call.tool === 'lyric_sweep') {
-    if (name === 'lyric_sweep' && base.kind === 'next_call')
-      return takeOn(callOf('lyric_sweep', { ...args, ...base.call.args }));
+    if (name === 'lyric_sweep' && base.kind === 'next_call') {
+      // Check the interval against the actual dispatch first. Only the
+      // next call omits a count drawn by the session.
+      const next = { ...args, ...base.call.args };
+      if (requestContext().drawnSweepCount) delete next.count;
+      return takeOn(callOf('lyric_sweep', next));
+    }
     return base;
   }
   if (base.call.args.new_run) return base;
@@ -1859,7 +1924,7 @@ function withRefusedInARow(task, name, result, args = {}) {
     } catch {
       return block;
     }
-    if (!v || !Number.isInteger(v.swept)) return block;
+    if (!v || !Number.isInteger(v.swept) || emptySweepStart(v, args) == null) return block;
     if (unkept && v.sweep_outcome === 'no seed kept') {
       changed = true;
       const bound = Math.round(planShareBound(unkept.seeds) * 1e4) / 1e4;

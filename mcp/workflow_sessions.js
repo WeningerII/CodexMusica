@@ -30,6 +30,7 @@ import {
   MAX_SWEEP_START,
   droppedOf,
   nextCreationCall,
+  outcomeOf,
   planChanged,
   sameDeclaration,
 } from './lyric_workflow.js';
@@ -181,6 +182,13 @@ export function receiptOutcome(receipt, session, domain, args = null) {
       ? act('decision', 'lyric_revise', { new_run: true })
       : act('decision', 'lyric_grade');
   }
+  if (
+    receipt.status === 'completed' &&
+    receipt.tool === 'lyric_sweep' &&
+    !receipt.tool_error &&
+    !verdictOf(receipt.tool_result)
+  )
+    return outcomeOf(receipt.tool, null);
   if (receipt.tool_error && session?.task?.domain === 'lyrics') {
     // On a copy: reading the creation receipts fills in an empty workflow.
     // After the brief gate's refusal the caller reaches for the grade of the
@@ -1278,6 +1286,10 @@ export class WorkflowSessions {
       ),
     };
     const outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
+    // The outer receipt's optional call is an object when present. Keep
+    // the raw verdict's explicit null on the tool result alone.
+    if (outcome?.kind === 'unknown' && outcome.call === null)
+      return { ...receipt, outcome: { kind: outcome.kind, by: outcome.by } };
     return outcome ? { ...receipt, outcome } : receipt;
   }
 

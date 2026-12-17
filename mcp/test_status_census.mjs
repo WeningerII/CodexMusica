@@ -22,9 +22,10 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JobStore } from './job_store.js';
-import { WorkflowSessions } from './workflow_sessions.js';
+import { WorkflowSessions, receiptOutcome } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
-import { requestContext } from './execution_context.js';
+import { requestContext, withExecutionContext } from './execution_context.js';
+import { connectConnector } from './client.js';
 import { continuationSemanticIdentity } from './state_codec.js';
 import { LEXICON_MANIFEST } from './lexicon_basis.js';
 import { _verdictInternals, MAX_WRITE_LINES } from './lyric_tools.js';
@@ -43,6 +44,7 @@ import {
   STATEABLE,
   catalogSelection,
   creationRefusal,
+  nextSweepStart,
   noneKeptDeclared,
   noneKeptMeaning,
   outcomeOf,
@@ -85,6 +87,12 @@ const CASES_WINDOW = {
   count: STATEABLE.length,
   next_seed_from: CATALOG_IDS.length + STATEABLE.length,
 };
+const emptyTally = (swept, planned = 0) => ({
+  swept,
+  planned,
+  planner_refused: swept - planned,
+  accepted_count: 0,
+});
 const CASES = [
   // ── lyric_sweep ──
   [
@@ -100,9 +108,14 @@ const CASES = [
       exit_code: 2,
       sweep_outcome: 'planner refused every seed',
       planner_refusals: [{ scope: 'seed', reason: '<reason>' }],
-      window: { seed_from: 0, count: 10, next_seed_from: 10 },
+      ...emptyTally(CASES_WINDOW.count),
+      window: CASES_WINDOW,
     },
-    { kind: 'next_call', by: 'writer', call: call('lyric_sweep', { seed_from: 10 }) },
+    {
+      kind: 'next_call',
+      by: 'writer',
+      call: call('lyric_sweep', { seed_from: CASES_WINDOW.next_seed_from }),
+    },
   ],
   [
     'a sweep the planner refused for the request itself',
@@ -111,6 +124,7 @@ const CASES = [
       exit_code: 2,
       sweep_outcome: 'planner refused every seed',
       planner_refusals: [{ scope: 'request', reason: '<reason>' }],
+      ...emptyTally(CASES_WINDOW.count),
       window: CASES_WINDOW,
     },
     {
@@ -125,6 +139,7 @@ const CASES = [
     {
       exit_code: 2,
       sweep_outcome: 'no seed kept',
+      ...emptyTally(CASES_WINDOW.count, CASES_WINDOW.count),
       window: CASES_WINDOW,
     },
     {
@@ -539,7 +554,7 @@ test('windows the planner refused whole: one window names the next; a host that 
     sweep_outcome: 'planner refused every seed',
     planner_refusals: [{ scope: 'seed', reason: '<reason>' }],
     window: { seed_from: from, count, next_seed_from: from + count },
-    swept: count,
+    ...emptyTally(count),
     plan_share_bound: Math.round(planShareBound(count) * 1e4) / 1e4,
   });
   const sweepOn = (from) => ({
@@ -547,6 +562,77 @@ test('windows the planner refused whole: one window names the next; a host that 
     by: 'writer',
     call: call('lyric_sweep', { seed_from: from }),
   });
+  const crash = outcomeOf('lyric_sweep', { exit_code: 1 });
+  const tool = 'lyric_sweep';
+  const task = { domain: 'lyrics', phase: 'create' };
+  const refusal = { isError: true, content: [] };
+  assert.equal(withOutcome(tool, refusal), refusal);
+  const noVerdict = withSessionOutcome(task, tool, { content: [] });
+  assert.deepEqual(JSON.parse(noVerdict.content.at(-1).text).outcome, crash);
+  assert.equal(withSessionOutcome(task, tool, noVerdict), noVerdict);
+  assert.deepEqual(receiptOutcome({ status: 'completed', tool }, null, 'lyrics'), crash);
+  const { count, seed_from } = CASES_WINDOW;
+  const catalog = { settings: CATALOG_IDS.length, planned_settings: count };
+  const project = (fields) =>
+    _verdictInternals.sweepVerdict(
+      { exit_code: 2 },
+      {
+        code: 2,
+        lyric_result: {
+          version: 1,
+          sweep: {
+            version: 1,
+            outcome: 'arguments refused',
+            catalog,
+            ...fields,
+          },
+        },
+      },
+      { from: seed_from, n: count }
+    );
+  assert.deepEqual(outcomeOf(tool, project({})), sweepOn(CASES_WINDOW.next_seed_from));
+  for (const key of Object.keys(emptyTally(count)))
+    assert.deepEqual(outcomeOf(tool, project({ [key]: count })), crash);
+  assert.deepEqual(outcomeOf(tool, project({ catalog: { ...catalog, planned_settings: 0 } })), {
+    kind: 'decision',
+    by: 'writer',
+    call: call(tool),
+  });
+  for (const start of [seed_from, MAX_SWEEP_START]) {
+    const window = { seed_from: start, count };
+    const legacy = { exit_code: 2, window, ...emptyTally(count, count) };
+    const next = nextSweepStart(start + count);
+    assert.deepEqual(outcomeOf(tool, legacy), sweepOn(next));
+    assert.deepEqual(outcomeOf(tool, legacy, window), {
+      kind: 'next_call',
+      by: 'writer',
+      call: call(tool, { ...window, seed_from: next }),
+    });
+    for (const sent of [{ seed_from: start }, window]) {
+      assert.deepEqual(sessionOutcome(task, tool, legacy, null, sent), {
+        kind: 'next_call',
+        by: 'writer',
+        call: call(tool, { ...sent, seed_from: next }),
+      });
+    }
+    for (const broken of [
+      null,
+      {},
+      { ...legacy, window: undefined },
+      { ...legacy, swept: count - 1 },
+      { ...legacy, planner_refused: count },
+      { ...legacy, accepted_count: count },
+      { ...legacy, accepted_shown: [start] },
+      { ...legacy, window: { ...window, next_seed_from: start } },
+      { ...legacy, sweep_outcome: 'planner refused every seed' },
+      { ...legacy, sweep_outcome: 'no seed kept', planned: undefined },
+    ]) {
+      assert.deepEqual(outcomeOf(tool, broken), crash);
+      assert.deepEqual(sessionOutcome(task, tool, broken, null, window), crash);
+    }
+    assert.deepEqual(outcomeOf(tool, legacy, { ...window, seed_from: next }), crash);
+    assert.deepEqual(outcomeOf(tool, legacy, { ...window, count: count + 1 }), crash);
+  }
   // Every window size the tool admits; no size is special.
   for (let count = 1; count <= 64; count++) {
     // The raw engine reads one window, and one window cannot say more than
@@ -601,7 +687,7 @@ test('a session states the seeds refused in a row beside the outcome it worked o
     sweep_outcome: 'planner refused every seed',
     planner_refusals: [{ scope: 'seed', reason: '<reason>' }],
     window: { seed_from: from, count: 4, next_seed_from: from + 4 },
-    swept: 4,
+    ...emptyTally(CASES_WINDOW.count),
     window_meaning: '<one window>',
     next: '<sentence>',
   });
@@ -696,8 +782,7 @@ test('a session adds up the windows that kept no seed and continues with the nex
       const v = {
         exit_code: 2,
         sweep_outcome: 'no seed kept',
-        swept: count,
-        planned: count,
+        ...emptyTally(count, count),
         held_by: [{ want: '<predicate>', held: 0 }],
         accept_share_bound: Math.round(planShareBound(count) * 1e4) / 1e4,
         window: { seed_from: from, count, next_seed_from: from + count },
@@ -773,8 +858,7 @@ test('a window that kept no seed advises nothing the call stated by a draw or a 
   const v = (from) => ({
     exit_code: 2,
     sweep_outcome: 'no seed kept',
-    swept: 4,
-    planned: 4,
+    ...emptyTally(CASES_WINDOW.count, CASES_WINDOW.count),
     held_by: [{ want: '<predicate>', held: 0 }],
     accept_share_bound: Math.round(planShareBound(4) * 1e4) / 1e4,
     window: { seed_from: from, count: 4, next_seed_from: from + 4 },
@@ -827,8 +911,7 @@ test('a window that kept no seed advises a length to a call that only bounds it;
   const v = (from) => ({
     exit_code: 2,
     sweep_outcome: 'no seed kept',
-    swept: 4,
-    planned: 4,
+    ...emptyTally(CASES_WINDOW.count, CASES_WINDOW.count),
     held_by: [{ want: '<predicate>', held: 0 }],
     accept_share_bound: Math.round(planShareBound(4) * 1e4) / 1e4,
     window: { seed_from: from, count: 4, next_seed_from: from + 4 },
@@ -1312,6 +1395,7 @@ test('a running operation is read again and never sent again; a dropped connecti
   const finished = receiptOf(await follow(client, queued));
   assert.equal(finished.status, 'completed');
   assert.equal(finished.session_id, queued.operation_id);
+  assert.deepEqual(finished.outcome, { kind: 'unknown', by: 'writer' });
   assert.equal(dispatched, 1, 'the work ran once');
   // WHEN THE HOST FAILS A CALL the server cannot speak, so the step is in what
   // an agent has already read: the description of the tool that reads an
@@ -1589,6 +1673,49 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
     by: 'writer',
     call: call('lyric_sweep', { ...sent, seed_from: left.window.next_seed_from }),
   });
+  // At the maintained client boundary a drawn count is still part of the
+  // dispatch. A different, internally consistent interval must not advance.
+  const server = buildServer({ task: { domain: 'lyrics' } });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const forward = a.send.bind(a);
+  let alter = false;
+  a.send = async (message, ...rest) => {
+    if (alter && message.result?.content) {
+      const v = JSON.parse(message.result.content.at(-1).text);
+      v.window.count++;
+      v.window.next_seed_from = nextSweepStart(v.window.seed_from + v.window.count);
+      v.swept++;
+      v.planned++;
+      message.result.content.at(-1).text = JSON.stringify(v);
+      alter = false;
+    }
+    return forward(message, ...rest);
+  };
+  await server.connect(a);
+  const connector = await connectConnector({ task: 'lyrics', transport: b });
+  try {
+    const dispatch = async () =>
+      JSON.parse(
+        (
+          await withExecutionContext({ drawnSweepCount: true }, () =>
+            connector.call('lyric_sweep', sent)
+          )
+        ).content.at(-1).text
+      );
+    const drawn = await dispatch();
+    const { count: _count, ...next } = left.outcome.call.args;
+    assert.deepEqual(drawn.outcome, {
+      kind: 'next_call',
+      by: 'writer',
+      call: call('lyric_sweep', next),
+    });
+    alter = true;
+    assert.deepEqual((await dispatch()).outcome, outcomeOf('lyric_sweep', { exit_code: 1 }));
+    assert.equal(alter, false);
+  } finally {
+    await connector.close();
+    await server.close();
+  }
   const resumed = await follow(client, { ...receipt, outcome: left.outcome });
   assert.notEqual(resumed.isError, true);
   const continued = await settled(receiptOf(resumed));

@@ -2049,9 +2049,17 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
     r.lyric_result?.version === 1 && r.lyric_result.sweep?.version === 1
       ? r.lyric_result.sweep
       : null;
+  // An argument refusal carries no per-seed tally. In particular, do not
+  // discard a partial tally and then treat it as a valid catalog interval.
+  if (
+    sweep?.outcome === 'arguments refused' &&
+    (SWEEP_COUNTS.some((key) => Object.hasOwn(sweep, key)) ||
+      (sweep.catalog != null && !Number.isInteger(sweep.catalog.settings)))
+  )
+    return { ...v, sweep_outcome: null };
   const recorded = sweep && SWEEP_COUNTS.every((key) => Number.isInteger(sweep[key]));
   const stdout = r.stdout || '';
-  const legacy = sweep ? null : extractSweepCounts(stdout); // no machine record
+  const legacy = r.lyric_result?.sweep === undefined ? extractSweepCounts(stdout) : null;
   if (recorded) for (const key of SWEEP_COUNTS) v[key] = sweep[key];
   else if (legacy) Object.assign(v, legacy);
   const unkept = sweep?.outcome === 'arguments refused' && sweep.catalog?.planned_settings > 0;
