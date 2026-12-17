@@ -831,8 +831,6 @@ test('a satisfied want preserves the drawn plan through seeded grading', async (
   const { client, close } = await rawClient();
   t.after(close);
   const { seed } = drawLines({ n: catalog.length, tag: 'catalog-want' });
-  const base = await planOf(client, { seed });
-  const wants = [`lines=${base.plan.total_lines}`];
   // The native sweep filters the seed with recurrence policy and no shape selector.
   const swept = JSON.parse(
     execFileSync(
@@ -841,21 +839,21 @@ test('a satisfied want preserves the drawn plan through seeded grading', async (
         '-c',
         `import json, sys
 from quality import plan as P
-request = json.load(sys.stdin)
-seed = request["seed"]
-wants = [P.parse_sweep_want(w) for w in request["wants"]]
-result = P.sweep([seed], wants=wants)
-plan = P.make_plan(seed=seed, _recurrence_wants=wants)
-print(json.dumps({"accepted": result["accepted"], "shape": plan["choices"]["drawn_shape"]}))`,
+from quality.test_plan import _draw_satisfied_want
+seed = json.load(sys.stdin)
+want, plan = _draw_satisfied_want(seed, P.make_plan(seed=seed))
+result = P.sweep([seed], wants=[P.parse_sweep_want(want)])
+print(json.dumps({"accepted": result["accepted"], "wants": [want],
+                  "shape": plan["choices"]["drawn_shape"], "sections": plan["sections"]}))`,
       ],
-      { cwd: HARNESS, input: JSON.stringify({ seed, wants }), encoding: 'utf8' }
+      { cwd: HARNESS, input: JSON.stringify(seed), encoding: 'utf8' }
     )
   );
   assert.deepEqual(swept.accepted, [seed]);
+  const { wants } = swept;
   const planned = await planOf(client, { seed, wants });
   assert.deepEqual(planned.plan.choices.drawn_shape, swept.shape);
-  assert.deepEqual(planned.plan.choices.drawn_shape, base.plan.choices.drawn_shape);
-  assert.deepEqual(planned.plan.sections, base.plan.sections);
+  assert.deepEqual(planned.plan.sections, swept.sections);
   assert.deepEqual(planned.plan_request.wants, wants);
   const draft = drawLines({
     n: planned.plan.total_lines,
