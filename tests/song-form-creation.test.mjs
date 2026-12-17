@@ -799,6 +799,28 @@ test('each form holds one contiguous run of the draw however many settings it ha
   }
 });
 
+test('the omitted automatic start and the first catalog index give the same candidate order', async () => {
+  const [seed_from] = catalog.keys();
+  assert.deepEqual(await automaticFormCandidates({}), await automaticFormCandidates({ seed_from }));
+});
+
+test('a single count with repeated ancestors has a finite catalog maximum', () => {
+  for (const { id } of catalog) {
+    const { patterns, variants } = describeForm(catalog, id);
+    for (const { index, counts } of variants) {
+      if (counts.length !== 1) continue;
+      const [{ path, max }] = counts;
+      let node = patterns[index];
+      let occurrences = 1;
+      for (const child of path.split('.').slice(1)) {
+        occurrences *= Array.isArray(node.times) ? node.times[0] : (node.times ?? 1);
+        node = node.children[Number(child) - 1];
+      }
+      if (occurrences > 1) assert.ok(Number.isInteger(max), JSON.stringify({ id, index, path }));
+    }
+  }
+});
+
 test('named scalar counts replay and respect template and occurrence pins', async () => {
   let occurrences = 0;
   for (const [i, variants] of readyCounts.entries()) {

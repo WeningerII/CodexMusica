@@ -809,6 +809,10 @@
           "group": "remaining"
         },
         {
+          "name": "a seed alone draws the same catalog shape for raw planning and grading",
+          "group": "plan-revision"
+        },
+        {
           "name": "the plan result's statements hold the plan's own values, said as value, want or draw, and a draw changes no plan byte",
           "group": "plan-revision"
         },

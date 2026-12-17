@@ -349,11 +349,12 @@ export async function automaticFormCandidates({ lines, seed_from }, previous) {
   const table = await automaticTable();
   // The order is drawn from the sweep's first seed, so the same request
   // over the same window tries the same settings in the same order.
-  const next = seededInts(seed_from ?? 0);
+  const start = seed_from ?? 0;
+  const next = seededInts(start);
   // Each form gets one place in the draw, however many variants or settings
   // it has.
   return shuffled(table, next).flatMap((variants) =>
-    shuffledSettings(variants, lines, next, seed_from, previous)
+    shuffledSettings(variants, lines, next, start, previous)
   );
 }
 

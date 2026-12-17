@@ -48,7 +48,7 @@ import {
 import { LEXICON_MANIFEST } from './lexicon_basis.js';
 import { buildServer } from './tools.js';
 import { connectConnector } from './client.js';
-import { drawBatch } from './corpus_lines.mjs';
+import { drawBatch, drawLines } from './corpus_lines.mjs';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
@@ -804,6 +804,29 @@ const planOf = async (client, args) => {
   assert.equal(v.exit_code, 0, JSON.stringify(v).slice(0, 600));
   return v;
 };
+test('a seed alone draws the same catalog shape for raw planning and grading', async (t) => {
+  const { client, close } = await rawClient();
+  t.after(close);
+  const { seed } = drawLines({ n: catalog.length, tag: 'catalog-order' });
+  const planned = await planOf(client, { seed });
+  const shape = planned.plan.choices.drawn_shape.contract;
+  assert.deepEqual(planned.plan_request.song_form, shape);
+  const draft = drawLines({
+    n: planned.plan.total_lines,
+    tag: 'catalog-replay',
+    readable: true,
+  }).lines.map(({ line }) => line);
+  const result = await client.callTool({
+    name: 'lyric_grade',
+    arguments: { seed, draft },
+  });
+  assert.notEqual(result.isError, true);
+  const grade = verdictOf(result);
+  assert.deepEqual(grade.plan_request.song_form, shape);
+  assert.ok(planned.plan_sha256);
+  assert.equal(grade.plan_sha256, planned.plan_sha256);
+});
+
 const own = (plan) => ({
   form: plan.request.form,
   lines: plan.total_lines,
