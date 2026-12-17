@@ -1273,7 +1273,7 @@ function verifiedPlan(v) {
   );
 }
 export function recordCreation(task, name, args, verdict, isError = false, proof = null) {
-  if (isRecoveryOnly(name, args)) return;
+  if (isRecoveryOnly(name, args) || neverStarted(verdict)) return;
   const w = workflowFor(task);
   if (!w || isError || !verdict) return;
   if (name === 'lyric_sweep') {
@@ -1739,9 +1739,40 @@ function emptySweepStart(v, args) {
   const expected = planned ? 'no seed kept' : 'planner refused every seed';
   return v.sweep_outcome == null || v.sweep_outcome === expected ? next : null;
 }
+// The chat adds private run credentials before dispatch. Its response
+// projection removes top-level state only, so keep it out of nested calls.
+export function chatSubmission(args) {
+  const submitted = { ...args };
+  for (const key of ['state', 'checkpoint', 'run_id', 'run_revision', 'replay_draft', 'writer'])
+    delete submitted[key];
+  return submitted;
+}
+
+export function neverStarted(v) {
+  return (
+    v?.exit_code === -1 &&
+    v.measurement_status === 'no_authenticated_verdict' &&
+    v.retained?.stage === 'not_started' &&
+    (v.timed_out === true || v.path === 'busy') &&
+    !v.cancelled &&
+    !v.uncertain_proposal &&
+    !v.proposer_usage_unknown &&
+    !v.accounting_unknown &&
+    !v.termination_pending &&
+    !v.checkpoint &&
+    !v.retained.proposer_in_flight &&
+    !v.accounting?.accounting_unknown &&
+    !v.accounting?.events?.length &&
+    !v.accounting?.usd &&
+    !v.accounting?.reservedUsd &&
+    !v.accounting?.unknownUsd
+  );
+}
+
 export function outcomeOf(tool, v, args = {}) {
   if (!v || typeof v !== 'object' || !Number.isInteger(v.exit_code))
     return tool === 'lyric_sweep' ? fault() : null;
+  if (neverStarted(v)) return takeOn(callOf(tool, args));
   const code = v.exit_code;
   // The harness died: nothing says what it did, and the same call dies the
   // same way. There is no record to read on the raw engine.
@@ -1880,6 +1911,8 @@ export function withOutcome(tool, result, args = {}, derive = outcomeOf) {
     // Kept ahead of `next_call` and `next`, which stay the verdict's last
     // fields where they exist.
     let { next_call, next, ...rest } = v;
+    if (rest.retained?.stage === 'not_started' && outcome.kind !== 'next_call')
+      rest.retained = { ...rest.retained, stage: 'spawned' };
     if (sweep && typeof rest.window_meaning === 'string') {
       // A session rechecks the raw verdict against its own dispatch.
       if (rest.window_meaning.endsWith(NEXT_UNKEPT_SWEEP))
@@ -1936,6 +1969,7 @@ export function sessionOutcome(task, name, v, carried, args = {}) {
   // answered. The journal export reads what was kept.
   if (carried?.uncertain_proposal)
     return { kind: 'unknown', by: 'writer', call: callOf('lyric_revise', { recover_only: true }) };
+  if (neverStarted(v)) return base;
   if (base.call.tool === 'lyric_sweep') {
     if (name === 'lyric_sweep' && base.kind === 'next_call') {
       // Check the interval against the actual dispatch first. Only the
@@ -2036,10 +2070,16 @@ function withRefusedInARow(task, name, result, args = {}) {
   });
   return changed ? { ...result, content } : result;
 }
-export const withSessionOutcome = (task, name, result, carried, args = {}) =>
+export const withSessionOutcome = (task, name, result, carried, args = {}, submitted) =>
   task?.domain === 'lyrics'
     ? withOutcome(name, withRefusedInARow(task, name, result, args), args, (tool, v, a) =>
-        sessionOutcome(task, tool, v, carried, a)
+        sessionOutcome(
+          task,
+          tool,
+          v,
+          carried,
+          neverStarted(v) ? (submitted ?? chatSubmission(a)) : a
+        )
       )
     : result;
 

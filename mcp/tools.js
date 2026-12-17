@@ -17,8 +17,13 @@ import { CONNECTOR_VERSION } from './contract_version.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as E from './engine.js';
 import { TOOL_SCHEMAS } from './schemas.js';
-import { registerLyricTools, lyricInstructions, admitLyricCall } from './lyric_tools.js';
-import { GROUPS_META, groupIdentity, withOutcome } from './lyric_workflow.js';
+import {
+  BridgeStop,
+  registerLyricTools,
+  lyricInstructions,
+  admitLyricCall,
+} from './lyric_tools.js';
+import { GROUPS_META, groupIdentity, chatSubmission, withOutcome } from './lyric_workflow.js';
 import {
   withExecutionContext,
   childExecutionContext,
@@ -138,6 +143,7 @@ function tool(server, name, config, fn) {
     // A grade can report drift in its verdict, a revise in a refusal.
     // Return the comparison to the session on either path, outside the text.
     let proof;
+    let submitted;
     const reply = (result) =>
       proof ? { ...result, _meta: { ...result._meta, [GROUPS_META]: proof } } : result;
     try {
@@ -160,7 +166,10 @@ function tool(server, name, config, fn) {
         );
       // The recognition caps (#677 W5): refused here, before the handler can
       // reach the Python bridge's queue, with RESOURCE_LIMIT and its cause.
-      if (name.startsWith('lyric_')) admitLyricCall(name, args ?? {});
+      if (name.startsWith('lyric_')) {
+        admitLyricCall(name, args ?? {});
+        submitted = structuredClone(server.kitchen ? chatSubmission(args ?? {}) : (args ?? {}));
+      }
       const expectedPlan = extra?._meta?.[EXPECTED_PLAN_META];
       const out = await withExecutionContext(
         childExecutionContext({
@@ -177,6 +186,7 @@ function tool(server, name, config, fn) {
           },
           ...(name.startsWith('lyric_')
             ? {
+                lyricInvocation: {},
                 deadlineAt: performance.now() + TOOL_BUDGET_MS,
               }
             : {}),
@@ -193,6 +203,8 @@ function tool(server, name, config, fn) {
       const result = Array.isArray(out?.content) ? out : jsonResult(out);
       return reply(withOutcome(name, result, args ?? {}));
     } catch (err) {
+      if (err instanceof BridgeStop)
+        return reply(withOutcome(name, jsonResult(err.verdict), submitted));
       const msg = err && err.message ? err.message : String(err);
       return reply({ content: [{ type: 'text', text: `Error: ${msg}` }], isError: true });
     }

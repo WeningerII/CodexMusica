@@ -6,6 +6,7 @@ import { assertToolTask, instructionsForTask, taskDomain } from './task_contract
 import { TOOL_BUDGET_MS, TOOL_DELIVERY_MARGIN_MS } from './budget.js';
 import {
   creationRefusal,
+  neverStarted,
   expectedPlanMeta,
   GROUPS_META,
   planChangedResult,
@@ -16,6 +17,7 @@ import {
   withSweepNext,
   withSessionOutcome,
 } from './lyric_workflow.js';
+import { requestContext } from './execution_context.js';
 import { CONNECTOR_CONTRACT_VERSION } from './contract_version.js';
 import {
   expectedSurface,
@@ -121,9 +123,12 @@ export async function connectConnector({
           continuation,
         }),
       async call(name, args = {}, options = {}) {
+        let submitted;
         try {
           if (inFlight)
             throw new Error('A connector session must execute its workflow calls sequentially.');
+          if (name.startsWith('lyric_'))
+            submitted = structuredClone(requestContext().originalLyricArgs ?? args);
           args = structuredClone(args);
           assertToolTask(selected, name, args);
           if (!tools.some((t) => t.name === name)) throw new Error('Unknown task tool: ' + name);
@@ -207,6 +212,8 @@ export async function connectConnector({
             delete result._meta[GROUPS_META];
             if (!Object.keys(result._meta).length) delete result._meta;
           }
+          if (neverStarted(verdict))
+            return withSessionOutcome(workflowTask, name, result, continuation, args, submitted);
           recordCreation(workflowTask, name, args, verdict, result.isError, proof);
           if (!result.isError && name === 'lyric_plan') continuation = null;
           if (!result.isError && name === 'lyric_revise' && verdict && !args.recover_only) {

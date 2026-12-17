@@ -2088,3 +2088,77 @@ test('automatic sweep journals one start before dispatch and resumes the origina
     assert.match(refused.content[0].text, /seed/);
   }
 });
+
+test('a later accounting failure revokes the pre-execution retry', async (t) => {
+  const { childExecutionContext, withExecutionContext } = await import('./execution_context.js');
+  const { verdictOf } = await import('./workflow_sessions.js');
+  const sessions = new WorkflowSessions({
+    store: storeFor(t).store,
+    createBudget: () => {
+      const budget = createOperationBudget();
+      return {
+        ...budget,
+        close() {
+          budget.close();
+          throw new Error(t.name);
+        },
+      };
+    },
+    execute: async (...input) => {
+      const result = await withExecutionContext(
+        childExecutionContext({ deadlineAt: performance.now() }),
+        () => executeNative(...input)
+      );
+      const v = verdictOf(result.result);
+      assert.equal(v.retained.stage, 'not_started');
+      assert.equal(v.outcome.kind, 'next_call');
+      return result;
+    },
+  });
+  const client = await connect(t, 'lyrics', sessions);
+  const { session_id } = data(await call(client, 'begin_lyrics', { phase: 'edit' }));
+  const { operation_id } = data(await call(client, 'lyric_recover', { session_id, lines: PASTED }));
+  await sessions.wait(operation_id);
+  const receipt = data(await call(client, 'get_operation', { operation_id }));
+  assert.equal(receipt.status, 'completed');
+  assert.equal(receipt.uncertain_proposal, true);
+  const v = verdictOf(receipt.tool_result);
+  assert.equal(v.exit_code, -1);
+  assert.notEqual(v.retained.stage, 'not_started');
+  assert.equal(v.proposer_usage_unknown, true);
+  assert.deepEqual(v.outcome, {
+    kind: 'unknown',
+    by: 'writer',
+    call: { tool: 'lyric_revise', args: { recover_only: true } },
+  });
+});
+
+test('a hosted retry omits private continuation data and yields to an uncertain proposal', async () => {
+  const { withSessionOutcome } = await import('./lyric_workflow.js');
+  const { verdictOf } = await import('./workflow_sessions.js');
+  const { childExecutionContext, withExecutionContext } = await import('./execution_context.js');
+  const session = new WorkflowSessions({ store: new JobStore() }).fresh('lyrics', {
+    phase: 'edit',
+  });
+  const args = { draft_text: PASTED.join('\n'), groups: PASTED.map((_, i) => i + 1).join(',') };
+  const tool = 'lyric_revise';
+  const { result } = await withExecutionContext(
+    childExecutionContext({ deadlineAt: performance.now() }),
+    () => executeNative(session, tool, args)
+  );
+  const secrets = {
+    state: randomBytes(32).toString('hex'),
+    checkpoint: JSON.stringify({ accepted_lines: PASTED }),
+    run_id: randomBytes(32).toString('hex'),
+  };
+  const host = (carried) =>
+    verdictOf(withSessionOutcome(session.task, tool, result, carried, { ...args, ...secrets }));
+  assert.deepEqual(host(null).outcome, { kind: 'next_call', by: 'writer', call: { tool, args } });
+  const held = host({ uncertain_proposal: true });
+  assert.notEqual(held.retained.stage, 'not_started');
+  assert.deepEqual(held.outcome, {
+    kind: 'unknown',
+    by: 'writer',
+    call: { tool, args: { recover_only: true } },
+  });
+});

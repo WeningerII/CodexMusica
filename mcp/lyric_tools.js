@@ -383,11 +383,22 @@ const lookupBridge = createPythonBridge({
   maxAdmitted: LOOKUP_MAX_ADMITTED,
 });
 const admissionScope = new AsyncLocalStorage();
-const runVerb = (args, options = {}) =>
-  bridge.runVerb(args, {
+// Stop the whole tool, including a revision that would otherwise fall
+// through from a preliminary plan or a numbering comparison to another verb.
+export class BridgeStop extends Error {
+  constructor(result) {
+    super(result.stderr);
+    this.verdict = verdictOf(result);
+  }
+}
+const runVerb = async (args, options = {}) => {
+  const result = await bridge.runVerb(args, {
     ...options,
     admission: options.admission || admissionScope.getStore(),
   });
+  if (result.stage === 'not_started') throw new BridgeStop(result);
+  return result;
+};
 export const lyricCapacity = () => bridge.capacity();
 // M-187(a): whether the warm worker exists and whether it is warm in the sense
 // that matters — it has answered at least one request in this process, so its
@@ -1700,10 +1711,15 @@ function checkLines(lines) {
 }
 
 async function withTempDir(fn) {
-  const token = bridge.admit({
-    bytes: requestContext().inputBytes || 0,
-    context: requestContext(),
-  });
+  let token;
+  try {
+    token = bridge.admit({
+      bytes: requestContext().inputBytes || 0,
+      context: requestContext(),
+    });
+  } catch (error) {
+    throw new BridgeStop(bridge.admissionFailure(error));
+  }
   let dir;
   try {
     dir = await mkdtemp(path.join(tmpdir(), 'lyric-'));
@@ -5069,6 +5085,7 @@ export function registerLyricTools(server, tool) {
         a.word_b,
         `--position=${a.position || 'end'}`,
       ]);
+      if (r.stage === 'not_started') throw new BridgeStop(r);
       const v = verdictOf(r);
       // A lookup grades nothing, so it never says "no flag stands": a typed
       // pair is a classification, an indeterminate one is undecided, and an

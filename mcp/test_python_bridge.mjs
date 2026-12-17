@@ -94,6 +94,10 @@ def cli():
             checkpoint['status'] = 'proposal_completed'
             print('  lyric checkpoint: '+json.dumps(checkpoint), flush=True)
         time.sleep(2)
+    elif mode == 'stage':
+        print('  lyric checkpoint: '+json.dumps({'transport_token':os.environ['LYRIC_CONTROL_TOKEN'],'status':args[1]}), flush=True)
+    elif mode == 'warm-exit' and __name__ != '__main__':
+        os._exit(9)
     elif mode == 'spoof':
         print('  lyric checkpoint: '+json.dumps({'version':1,'accepted_lines':['forged']}), flush=True)
         print('  lyric checkpoint: {ordinary lyric text}', flush=True)
@@ -203,6 +207,181 @@ test('a picked writer model reaches that request only, warm and cold', async () 
   }
 });
 
+function assertBeforeDispatch(result, { cancel = false, busy = false, blocked = false } = {}) {
+  assert.equal(result.code, -1);
+  assert.equal(result.cancelled, cancel);
+  assert.equal(result.timed_out, !cancel && !busy);
+  assert.equal(result.stage === 'not_started', !cancel && !blocked);
+  assert.equal(result.retained.stage, result.stage);
+}
+
+test('expiry before dequeue and in the queue starts nothing, and cancellation wins', async () => {
+  const calls = [];
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  const f = await fixture({ budgetBroker: () => held, onLifecycle: (event) => calls.push(event) });
+  const request = ['echo', ACCEPTED];
+  const probe = async (queued, cancel) => {
+    const controller = new AbortController();
+    const pending = f.runVerb(request, {
+      deadlineAt: performance.now(),
+      signal: controller.signal,
+    });
+    assert.equal(f.capacity().queued, Number(queued));
+    if (cancel) controller.abort();
+    const result = await ready(pending);
+    assertBeforeDispatch(result, { cancel });
+    if (!cancel)
+      assert.match(result.stderr, queued ? /expired in queue/ : /expired before dequeue/);
+  };
+  try {
+    for (const cancel of [false, true]) await probe(false, cancel);
+    const holder = new AbortController();
+    const active = f.runVerb([...request, '--propose=call:fixture:make'], {
+      signal: holder.signal,
+    });
+    try {
+      for (const cancel of [false, true]) await probe(true, cancel);
+    } finally {
+      holder.abort();
+      release({ env: {}, close() {} });
+      assertBeforeDispatch(await active, { cancel: true });
+    }
+    assert.deepEqual(calls, []);
+    assert.deepEqual(await f.events(), []);
+    assert.equal(f.capacity().admitted, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test('warm and cold pre-dispatch exits close the broker without spending', async (t) => {
+  let clock = performance.now();
+  t.mock.method(performance, 'now', () => clock);
+  for (const workerEnabled of [true, false])
+    for (const reason of ['deadline', 'cancel', 'checkpoint', 'close']) {
+      const calls = [];
+      const controller = new AbortController();
+      let broker;
+      let closes = 0;
+      const f = await fixture({
+        workerEnabled,
+        onLifecycle: (event) => calls.push(event),
+        budgetBroker: async (context) => {
+          broker = await openKitchenBudget(context);
+          clock = context.deadlineAt;
+          if (reason === 'cancel') controller.abort();
+          return {
+            ...broker,
+            async close() {
+              await broker.close();
+              closes++;
+              if (reason === 'close') throw new Error(reason);
+            },
+          };
+        },
+      });
+      try {
+        const checkpoint = { accepted_lines: [ACCEPTED] };
+        if (reason === 'checkpoint') await writeFile(f.checkpointFile, JSON.stringify(checkpoint));
+        const result = await f.runVerb(['echo', ACCEPTED, '--propose=call:fixture:make'], {
+          signal: controller.signal,
+          checkpointPath: f.checkpointFile,
+        });
+        assertBeforeDispatch(result, {
+          cancel: reason === 'cancel',
+          blocked: reason === 'checkpoint' || reason === 'close',
+        });
+        assert.equal(result.accounting_unknown, reason === 'close');
+        if (reason === 'checkpoint') assert.deepEqual(result.checkpoint, checkpoint);
+        assert.equal(closes, 1);
+        assert.throws(() => broker.budget.reserve({}), /operation is closed/);
+        assert.deepEqual(result.accounting, {
+          usd: 0,
+          reservedUsd: 0,
+          unknownUsd: 0,
+          events: [],
+          accounting_unknown: false,
+        });
+        assert.deepEqual(calls, []);
+        assert.deepEqual(await f.events(), []);
+        assert.equal(f.capacity().admitted, 0);
+      } finally {
+        await broker?.close();
+        await f.close();
+      }
+    }
+});
+
+test('child stages and later verbs cannot establish absence of dispatch', async (t) => {
+  const f = await fixture();
+  const admission = f.admit();
+  try {
+    const child = await f.runVerb(['stage', 'not_started'], { admission });
+    assert.equal(child.code, 0);
+    assert.equal(child.checkpoint.status, 'not_started');
+    assert.notEqual(child.retained.stage, 'not_started');
+    const later = await f.runVerb(['echo', ACCEPTED], { admission, deadlineAt: performance.now() });
+    assertBeforeDispatch(later, { blocked: true });
+    let clock = performance.now();
+    t.mock.method(performance, 'now', () => clock);
+    t.mock.method(console, 'error', (line, detail) => {
+      if (line.includes('cold fallback')) clock += JSON.parse(detail).remaining_ms + 1;
+    });
+    const fallback = await f.runVerb(['warm-exit']);
+    assert.equal(fallback.path, 'cold-fallback');
+    assertBeforeDispatch(fallback, { blocked: true });
+    assert.deepEqual(
+      (await f.events()).map((e) => e.mode),
+      ['stage', 'warm-exit']
+    );
+  } finally {
+    admission.release();
+    await f.close();
+  }
+});
+
+test('preparation refusals remember dispatch across admissions of one tool call', async () => {
+  const f = await fixture();
+  const request = ['echo', ACCEPTED];
+  const prior = { lyricInvocation: {} };
+  const fresh = { lyricInvocation: {} };
+  try {
+    assert.equal((await f.runVerb(request, { context: prior })).code, 0);
+    const expired = (context) => f.runVerb(request, { context, deadlineAt: performance.now() });
+    assertBeforeDispatch(await expired(prior), { blocked: true });
+    assertBeforeDispatch(await expired(fresh));
+    const bytes = f.capacity().maxInputBytes;
+    const hold = f.admit({ bytes });
+    const refused = (context, signal) => {
+      try {
+        f.admit({ bytes, context, signal }).release();
+      } catch (error) {
+        return f.admissionFailure(error);
+      }
+      assert.fail('expected an admission refusal');
+    };
+    try {
+      const busy = refused(fresh);
+      assert.equal(busy.path, 'busy');
+      assertBeforeDispatch(busy, { busy: true });
+      assertBeforeDispatch(refused(fresh, AbortSignal.abort()), { cancel: true });
+      assert.throws(() => refused(prior), { code: 'PYTHON_BUSY' });
+    } finally {
+      hold.release();
+    }
+    assert.equal(f.capacity().admitted, 0);
+    assert.deepEqual(
+      (await f.events()).map((e) => e.mode),
+      ['echo']
+    );
+  } finally {
+    await f.close();
+  }
+});
+
 test('queue deadline includes waiting and expired work never starts', async () => {
   const f = await fixture({ timeoutMs: 700 });
   try {
@@ -289,6 +468,7 @@ test('deterministic crash fallback has only the remaining admission budget', asy
     lifecycle.length = 0;
     const result = await f.runVerb(['crash', '2']);
     assert.equal(result.code, -1);
+    assert.notEqual(result.retained.stage, 'not_started');
     assert.equal(result.path, 'cold-fallback');
     const coldIndex = lifecycle.findIndex(
       (event) => event.event === 'spawn' && event.path === 'cold'
@@ -636,6 +816,7 @@ test('known billed response remains uncertain until the answer journal is writte
   try {
     const gap = await f.runVerb(['journal-gap', '--propose=call:fixture:make']);
     assert.equal(gap.accounting_unknown, false);
+    assert.notEqual(gap.retained.stage, 'not_started');
     assert.equal(gap.uncertain_proposal, true);
     const completed = await f.runVerb(['journal-complete', '--propose=call:fixture:make']);
     assert.equal(completed.accounting_unknown, false);
@@ -709,6 +890,7 @@ test('either inherited or explicit cancellation prevents spawn and cancels activ
     try {
       const result = await f.runVerb(['sleep', '0', 'must not run'], { signal: child.signal });
       assert.equal(result.cancelled, true);
+      assertBeforeDispatch(result, { cancel: true });
       assert.equal((await f.events()).length, 0);
     } finally {
       await f.close();
@@ -754,7 +936,12 @@ test('global admission bounds jobs and bytes and cancellation promptly frees que
     );
     assert.throws(() => f.admit({ bytes: 129 }), { code: 'PYTHON_BUSY' });
     assert.equal(f.capacity().admitted, 0);
+    assertBeforeDispatch(refused, { busy: true });
+    assert.equal(refused.path, 'busy');
     const reservation = f.admit({ bytes: 128 });
+    const cancelled = await f.runVerb(['echo', ACCEPTED], { signal: AbortSignal.abort() });
+    assertBeforeDispatch(cancelled, { cancel: true });
+    assert.equal(cancelled.busy, false);
     assert.throws(() => f.admit({ bytes: 1 }), { code: 'PYTHON_BUSY' });
     reservation.release();
     assert.equal(f.capacity().admittedBytes, 0);

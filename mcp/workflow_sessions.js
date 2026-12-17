@@ -15,7 +15,11 @@ import { connectConnector } from './client.js';
 import { requestDigest } from './job_store.js';
 import { draftFromText, normalizeDraftLines, textRows } from './lyric_text.js';
 import { createOperationBudget } from './paid_budget.js';
-import { childExecutionContext, withExecutionContext } from './execution_context.js';
+import {
+  childExecutionContext,
+  requestContext,
+  withExecutionContext,
+} from './execution_context.js';
 import { CONNECTOR_CONTRACT_VERSION } from './contract_version.js';
 import {
   assertContinuationSemantics,
@@ -30,7 +34,9 @@ import {
   MAX_SWEEP_START,
   droppedOf,
   nextCreationCall,
+  neverStarted,
   outcomeOf,
+  sessionOutcome,
   planChanged,
   sameDeclaration,
 } from './lyric_workflow.js';
@@ -617,7 +623,11 @@ export async function executeNative(session, name, input) {
     });
     const drawnSweepCount = name === 'lyric_sweep' && session.given_sweep_count === undefined;
     const result = await withExecutionContext(
-      childExecutionContext({ hostDraft, drawnSweepCount }),
+      childExecutionContext({
+        hostDraft,
+        drawnSweepCount,
+        originalLyricArgs: requestContext().originalLyricArgs ?? input,
+      }),
       () => client.call(name, args)
     );
     // The client drops a stopped run's continuation itself: a stop's archived
@@ -628,6 +638,7 @@ export async function executeNative(session, name, input) {
       if (value.workspace) next.workspace = value.workspace;
     }
     const verdict = verdictOf(result);
+    if (neverStarted(verdict)) return { session, result };
     if (name === 'lyric_revise' && verdict && !result.isError) {
       // The last journal a revision returned. recover_only exports it on request.
       next.recovery = verdict.state || verdict.checkpoint || next.recovery || null;
@@ -931,10 +942,15 @@ export class WorkflowSessions {
       if (args.seed_from === undefined) session.drawn_sweep_start = effectiveSeed;
       if (args.count !== undefined) session.given_sweep_count = args.count;
       // Older interrupted sweeps had a required count in the original action.
-      effectiveCount = resumed
-        ? (parent.intent.effective_count ?? args.count)
-        : (session.given_sweep_count ??
-          this.drawSweepCount(effectiveSeed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count));
+      const retry =
+        parent.intent.action?.tool === tool &&
+        requestDigest(parent.intent.action.arguments) === requestDigest(action.arguments) &&
+        neverStarted(verdictOf(parent.response?.body?.result));
+      effectiveCount =
+        resumed || retry
+          ? (parent.intent.effective_count ?? args.count)
+          : (session.given_sweep_count ??
+            this.drawSweepCount(effectiveSeed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count));
       args = { ...args, seed_from: effectiveSeed, count: effectiveCount };
     }
     // A receipt written by an earlier release is copied here unchanged, so the
@@ -971,7 +987,7 @@ export class WorkflowSessions {
     }
     if (domain === 'lyrics') this.queued.add(id);
     const promise = new Promise((resolve) => setImmediate(resolve))
-      .then(() => this.run(id, session, tool, args))
+      .then(() => this.run(id, session, tool, args, action.arguments))
       .finally(() => {
         this.active.delete(id);
         this.queued.delete(id);
@@ -980,7 +996,7 @@ export class WorkflowSessions {
     return this.status(id, domain);
   }
 
-  async run(id, session, name, args) {
+  async run(id, session, name, args, submitted) {
     let budget;
     // Kept in scope for the catch: a result the store refuses as too large was
     // still executed, and the refusal says so.
@@ -994,6 +1010,7 @@ export class WorkflowSessions {
           signal: controller.signal,
           budget,
           jobId: id,
+          originalLyricArgs: submitted,
           onCheckpoint: (value) => this.store.checkpoint(id, value),
           onProposerUsage: (value) => this.store.proposerUsage(id, value),
         },
@@ -1004,7 +1021,16 @@ export class WorkflowSessions {
       // storage fault: the finished result is kept, the session is marked
       // uncertain so its run cannot be replayed, and the store stays healthy.
       const accountingError = closeBudget(budget);
-      if (accountingError || budget.snapshot().unknownUsd > 0) out.session.uncertain = true;
+      if (accountingError || budget.snapshot().unknownUsd > 0) {
+        out.session.uncertain = true;
+        const v = verdictOf(out.result);
+        if (neverStarted(v)) {
+          v.retained.stage = 'spawned';
+          v.proposer_usage_unknown = true;
+          v.outcome = sessionOutcome(session.task, name, v, { uncertain_proposal: true }, args);
+          out.result = { content: [{ type: 'text', text: JSON.stringify(v) }] };
+        }
+      }
       if (accountingError)
         this.store.proposerUsage(id, {
           ...this.store.get(id)?.proposer_usage,
