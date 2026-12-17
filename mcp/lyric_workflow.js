@@ -619,6 +619,27 @@ export const sweepRefusal = (args) =>
 export function statementRefusal(args) {
   return statementConflict(statementsOf(args).conflict);
 }
+export function sweepCorrection(args, refused, alternatives, gate = false) {
+  const { conflict } = statementsOf(args);
+  if (gate && args.form !== undefined) {
+    refused.push({ path: 'form', reason: CREATION_FORM });
+    if (args.catalog_form !== undefined)
+      refused.push({ path: 'catalog_form', reason: CREATION_FORM });
+  }
+  if (conflict.length) {
+    const reason = statementConflict(conflict, gate ? undefined : 'STATEMENT_CONFLICT');
+    for (const path of conflict) refused.push({ path, reason });
+    args.draw.forEach((field, index) => {
+      if (conflict.includes(field)) refused.push({ path: `draw[${index}]`, reason });
+    });
+  }
+  return {
+    tool: 'lyric_sweep',
+    outcome: { kind: 'decision', by: 'writer', ...(conflict.length ? { conflict } : {}) },
+    refused,
+    ...(alternatives && { alternatives }),
+  };
+}
 // What each thing is in a plan, read from the plan's own fields. A list a
 // song can lengthen is given each name once, in the order the plan first
 // holds it, with its count: the short view does not grow with the song.
@@ -1569,14 +1590,17 @@ export function formatNextCall(next) {
   if (!next) return null;
   const { tool, args } = next;
   if (tool === 'lyric_sweep') {
-    const plan = `the plan repeats the sweep's ${joined([...SWEEP_COORDINATES, '`want`'])}`;
-    const without = next.without?.length
-      ? `this call's other arguments and no ${joined(next.without.map((f) => `\`${f}\``))}`
-      : null;
-    if (next.conflict?.length)
-      return `NEXT: lyric_sweep with ${without ? `${without}, and ` : ''}${joined(next.conflict)} as a value or in \`draw\`, not both; ${plan}.`;
-    if (without) return `NEXT: lyric_sweep with ${without}; ${plan}.`;
-    return `NEXT: lyric_sweep with what the person gave and nothing else. The program draws the rest from the catalog by seed; ${plan}.`;
+    const plan = `plan repeats the sweep's ${joined([...SWEEP_COORDINATES, '`want`'])}`;
+    if (next.without?.length || next.conflict?.length) {
+      const start = next.without?.length
+        ? 'NEXT: lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none.'
+        : 'NEXT: lyric_sweep.';
+      const conflict = next.conflict?.length
+        ? ` For ${joined(next.conflict)}, keep the value the person gave, or keep the draw if the person gave none.`
+        : '';
+      return `${start}${conflict} Keep this call's other arguments unchanged. The ${plan}.`;
+    }
+    return `NEXT: lyric_sweep with what the person gave and nothing else. The program draws the rest from the catalog by seed; the ${plan}.`;
   }
   if (tool === 'lyric_plan') {
     const quiet = new Set(['melody', ...(next.kept || [])]);
@@ -1678,6 +1702,8 @@ export function outcomeOf(tool, v, args = {}) {
       Number.isInteger(from)
     )
       return takeOn(callOf('lyric_sweep', { seed_from: from }));
+    if (v.sweep_outcome === 'arguments refused' && v.refused?.length)
+      return { kind: 'decision', by: 'writer' };
     // A fully refused window with a recorded next start names the writer's next sweep.
     // That does not establish that a request-level refusal can be resolved by another seed.
     // One window cannot say more: with

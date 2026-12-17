@@ -861,6 +861,10 @@
           "group": "remaining"
         },
         {
+          "name": "malformed sweeps identify the refused arguments without dispatching a correction",
+          "group": "remaining"
+        },
+        {
           "name": "the first sweep covers source alternatives, supplied counts and unresolved occurrences",
           "group": "remaining"
         },

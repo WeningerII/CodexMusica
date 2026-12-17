@@ -252,7 +252,10 @@ row({
   code: 'CREATION_STATEMENT',
   where: 'lyric_workflow.js: a named form with a conflicting draw',
   shape: 'receipt',
-  phrases: ['NEXT: lyric_sweep with lines as a value', 'in `draw`'],
+  phrases: [
+    'NEXT: lyric_sweep. For lines, keep the value the person gave',
+    'or keep the draw if the person gave none.',
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
@@ -268,7 +271,10 @@ row({
   code: 'CREATION_FORM',
   where: 'lyric_workflow.js: a new-song sweep that sends the legacy form',
   shape: 'receipt',
-  phrases: ['catalog_form', "NEXT: lyric_sweep with this call's other arguments and no `form`"],
+  phrases: [
+    'catalog_form',
+    "NEXT: lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none. Keep this call's other arguments unchanged.",
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),
@@ -281,7 +287,10 @@ row({
   code: 'CREATION_STATEMENT',
   where: 'lyric_workflow.js: a new-song sweep that gives one field a value and a draw',
   shape: 'receipt',
-  phrases: ['send one of the two', 'NEXT: lyric_sweep with lines as a value or in `draw`'],
+  phrases: [
+    'send one of the two',
+    'NEXT: lyric_sweep. For lines, keep the value the person gave, or keep the draw if the person gave none.',
+  ],
   reach: async (r) =>
     r.call('lyric_sweep', {
       session_id: r.seed('lyrics'),

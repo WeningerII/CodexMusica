@@ -13963,8 +13963,18 @@ def main():
                            "names no seed (HI is exclusive)"),
                         machine={"sweep": {"version": 1, "outcome": "arguments refused"}})
             try:
-                wants = [PLN.parse_sweep_want(w)
-                         for w in str(want_raw or "").split(";") if w.strip()]
+                wants, refused_wants = [], []
+                for index, w in enumerate(str(want_raw or "").split(";")):
+                    if not w.strip():
+                        continue
+                    try:
+                        wants.append(PLN.parse_sweep_want(w))
+                    except PLN.PlanRefused as exc:
+                        refused_wants.append(dict(index=index, reason=str(exc)))
+                if refused_wants:
+                    _refuse(refused_wants[0]["reason"],
+                            machine={"sweep": {"version": 1, "outcome": "arguments refused",
+                                               "refused_wants": refused_wants}})
                 inline_check = None
                 if check_path is not None and not relation:
                     try:

@@ -1602,11 +1602,8 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
     await send(client, 'lyric_sweep', { session_id: continued.session_id, ...legacyArgs })
   );
   assert.equal(legacy.tool_error, true);
-  assert.deepEqual(legacy.outcome, {
-    kind: 'next_call',
-    by: 'writer',
-    call: { tool: 'lyric_sweep', args: {} },
-  });
+  assert.equal(legacy.tool, 'lyric_sweep');
+  assert.deepEqual(legacy.outcome, { kind: 'decision', by: 'writer' });
   assert.ok(legacy.tool_result.content[0].text.startsWith(CREATION_FORM), legacy.tool_result);
   const twice = await settled(
     await send(client, 'lyric_sweep', {
@@ -1616,23 +1613,32 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
     })
   );
   assert.equal(twice.tool_error, true);
+  assert.equal(twice.tool, 'lyric_sweep');
   assert.deepEqual(twice.outcome, {
     kind: 'decision',
     by: 'writer',
-    call: { tool: 'lyric_sweep', args: {} },
     conflict: ['lines'],
   });
   for (const kind of [twice.outcome.kind, left.outcome.kind, legacy.outcome.kind])
     assert.ok(OUTCOME_KINDS.includes(kind));
   // Followed with every listed row stated: the gate admits it (it queues).
-  const next = await follow(client, twice, stated({ seed_from: 0, count: 1 }));
+  const next = await client.callTool({
+    name: twice.tool,
+    arguments: {
+      session_id: twice.session_id,
+      ...stated({ seed_from: legacyArgs.seed_from, count: legacyArgs.count }),
+    },
+  });
   assert.notEqual(next.isError, true);
   assert.equal(receiptOf(next).status, 'pending');
   const swept = await settled(receiptOf(next));
   // And the legacy sweep, followed without its `form` from the latest
   // session: admitted too.
   const { form: _legacy, ...without } = legacyArgs;
-  const again = await follow(client, { ...legacy, session_id: swept.session_id }, without);
+  const again = await client.callTool({
+    name: legacy.tool,
+    arguments: { session_id: swept.session_id, ...without },
+  });
   assert.notEqual(again.isError, true);
   assert.equal(receiptOf(again).status, 'pending');
   await sessions.wait(receiptOf(again).operation_id);

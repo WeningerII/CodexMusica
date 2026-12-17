@@ -186,6 +186,24 @@ export function receiptOutcome(receipt, session, domain, args = null) {
       : act('decision', 'lyric_grade');
   }
   if (receipt.tool_error && session?.task?.domain === 'lyrics') {
+    if (receipt.tool === 'lyric_sweep') {
+      const block = receipt.tool_result?.content?.[1];
+      if (block?.type === 'text') {
+        try {
+          const { tool, outcome, refused } = JSON.parse(block.text);
+          if (
+            tool === receipt.tool &&
+            outcome?.kind === 'decision' &&
+            outcome.by === 'writer' &&
+            !outcome.call &&
+            refused?.length
+          )
+            return outcome;
+        } catch {
+          /* A plain text refusal has no structured evidence. */
+        }
+      }
+    }
     // On a copy: reading the creation receipts fills in an empty workflow.
     // After the brief gate's refusal the caller reaches for the grade of the
     // draft with its lines put back, whatever run the session carries.
@@ -196,7 +214,6 @@ export function receiptOutcome(receipt, session, domain, args = null) {
       brief ? 'lyric_grade' : receipt.tool,
       args
     );
-    // Only contradictory statements require the writer to correct a sweep.
     if (next?.conflict?.length)
       return {
         kind: 'decision',
@@ -1064,6 +1081,9 @@ export class WorkflowSessions {
                   type: 'text',
                   text: notKept ? resultNotKept(name, session.task, error, stale) : error.message,
                 },
+                ...(name === 'lyric_sweep' && error.beforeDispatch && error.correction
+                  ? [{ type: 'text', text: JSON.stringify(error.correction) }]
+                  : []),
               ],
             },
             accounting: budget?.snapshot() || null,

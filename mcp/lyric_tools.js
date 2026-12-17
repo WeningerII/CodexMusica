@@ -3,6 +3,7 @@ import { projectSongFormCreation } from '../src/song-form-creation.mjs';
 import { formMandate, printedPhraseSetting } from '../src/song-form-mandate.mjs';
 import {
   automaticFormCandidates,
+  catalogCorrection,
   catalogDigest,
   catalogPopulation,
   namedFormCandidates,
@@ -68,6 +69,7 @@ import {
   planStatements,
   STATEABLE,
   statementConflict,
+  sweepCorrection,
   sweepNeeds,
   statementsOf,
   gradeVerdictQualifies,
@@ -2001,6 +2003,17 @@ async function checkSweep(dir, original, effective, argv) {
     ...(checked.request ? { request: checked.request } : {}),
     ...(checked.limited ? { limited: true } : {}),
   });
+}
+
+function refusedSweep(a, reason, refused, alternatives) {
+  const correction = sweepCorrection(a, refused, alternatives);
+  return {
+    isError: true,
+    content: [
+      { type: 'text', text: `Error: ${reason}` },
+      { type: 'text', text: JSON.stringify(correction) },
+    ],
+  };
 }
 
 async function creationSetting(a, sweep = false) {
@@ -4716,19 +4729,28 @@ export function registerLyricTools(server, tool) {
     async (a) => {
       const original = requestContext().sweepCheck?.original ?? a;
       const automatic = isAutomaticForm(a);
-      if (automatic && (a.catalog_variant !== undefined || a.catalog_counts !== undefined))
-        throw refuse('catalog_variant and catalog_counts require catalog_form.');
+      if (automatic && (a.catalog_variant !== undefined || a.catalog_counts !== undefined)) {
+        const reason = 'catalog_variant and catalog_counts require catalog_form.';
+        const { refused, alternatives } = await catalogCorrection(a, reason);
+        return refusedSweep(original, reason, refused, alternatives);
+      }
       a = automaticSweepArgs(a);
       const from = a.seed_from;
       const n = a.count;
-      const wants = (a.want || []).map((w) => String(w).trim()).filter(Boolean);
-      for (const w of wants)
-        if (!WANT_RE.test(w))
-          throw refuse(
+      const predicates = (a.want || [])
+        .map((w, i) => ({ text: String(w).trim(), path: `want[${i}]` }))
+        .filter((w) => w.text);
+      const malformed = predicates
+        .filter((w) => !WANT_RE.test(w.text))
+        .map(({ text: w, path }) => ({
+          path,
+          reason:
             `'${w}' is not a predicate — write NAME<=N, NAME>=N or NAME=VALUE ` +
-              "(the names are listed in this tool's `want` description, and an " +
-              'undeclared one refuses by name with the whole table)'
-          );
+            "(the names are listed in this tool's `want` description, and an " +
+            'undeclared one refuses by name with the whole table)',
+        }));
+      if (malformed.length) return refusedSweep(original, malformed[0].reason, malformed);
+      const wants = predicates.map((w) => w.text);
       // HI IS EXCLUSIVE in the harness (`range(lo, hi)`), so composing the
       // range HERE from a count rather than asking the caller for an endpoint
       // removes the off-by-one from the caller entirely — and makes the
@@ -4742,16 +4764,24 @@ export function registerLyricTools(server, tool) {
       declarationArgs(args, a);
       // Raw engine: a value and a draw for one field refuse; nothing is
       // required when the form and seed can supply it.
+      let setting;
+      try {
+        setting = automatic ? {} : await creationSetting(a, true);
+      } catch (error) {
+        if (!error.isRefusal) throw error;
+        const reason = error.message;
+        const details =
+          a.form !== undefined && a.catalog_form !== undefined
+            ? { refused: ['form', 'catalog_form'].map((path) => ({ path, reason })) }
+            : await catalogCorrection(a, reason);
+        if (!details) throw error;
+        return refusedSweep(original, reason, details.refused, details.alternatives);
+      }
       const conflict = statementConflict(statementsOf(a).conflict, 'STATEMENT_CONFLICT');
-      const { r, contract, named } = await withTempDir(async (dir) => {
-        const paths = a.catalog_counts?.map((c) => c.path) ?? [];
-        const invalid =
-          conflict ||
-          (a.form !== undefined && a.catalog_form !== undefined) ||
-          new Set(paths).size !== paths.length;
-        const failure = invalid ? null : await checkSweep(dir, original, a, args);
-        const { contract, candidates: named } = automatic ? {} : await creationSetting(a, true);
-        if (conflict) throw refuse(conflict);
+      if (conflict) return refusedSweep(original, conflict, []);
+      const { contract, candidates: named } = setting;
+      const r = await withTempDir(async (dir) => {
+        const failure = await checkSweep(dir, original, a, args);
         if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
         if (automatic || named) {
           const candidates = named ?? (await automaticFormCandidates(a));
@@ -4761,7 +4791,7 @@ export function registerLyricTools(server, tool) {
           await writeFile(file, JSON.stringify(candidates), 'utf8');
           args.push(`--catalog-candidates=${file}`);
         }
-        return { r: failure ?? (await runVerb(args)), contract, named };
+        return failure ?? runVerb(args);
       });
       const v = verdictOf(r);
       const selected = r.lyric_result?.sweep?.catalog_selection;
@@ -4801,6 +4831,28 @@ export function registerLyricTools(server, tool) {
           )
         );
       const result = sweepVerdict(v, r, { from, n, declared: noneKeptDeclared(a) });
+      const rejected = r.lyric_result?.sweep?.refused_wants;
+      if (
+        result.exit_code === 2 &&
+        r.lyric_result?.status === 'refused' &&
+        r.lyric_result.exit === result.exit_code &&
+        result.sweep_outcome === 'arguments refused' &&
+        Array.isArray(rejected) &&
+        rejected.length &&
+        rejected.every(
+          (row) =>
+            Number.isInteger(row?.index) &&
+            predicates[row.index] &&
+            typeof row.reason === 'string' &&
+            row.reason
+        )
+      ) {
+        result.tool = 'lyric_sweep';
+        result.refused = rejected.map(({ index, reason }) => ({
+          path: predicates[index].path,
+          reason,
+        }));
+      }
       if (v.catalog_selection && result.accepted_shown?.length) {
         const { tool, args: next } = sweepNextCall(a, result.accepted_shown[0]);
         result.next_call = { tool, args: next };

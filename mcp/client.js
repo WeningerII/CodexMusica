@@ -7,6 +7,8 @@ import { requestContext } from './execution_context.js';
 import { TOOL_BUDGET_MS, TOOL_DELIVERY_MARGIN_MS } from './budget.js';
 import {
   creationRefusal,
+  sweepCorrection,
+  sweepRefusal,
   expectedPlanMeta,
   planChangedResult,
   sameDeclaration,
@@ -165,8 +167,12 @@ export async function connectConnector({
           }
           const refusal = creationRefusal(workflowTask, name, args, continuation);
           // The refusal names the next call the gate admits (P2 F1).
-          if (refusal)
-            throw new Error(withNextCall(refusal, workflowTask, continuation, name, args));
+          if (refusal) {
+            const error = new Error(withNextCall(refusal, workflowTask, continuation, name, args));
+            if (name === 'lyric_sweep' && refusal === sweepRefusal(args))
+              error.correction = sweepCorrection(args, [], undefined, true);
+            throw error;
+          }
         } catch (error) {
           // Durable hosts can distinguish a rejected request from an unknown
           // outcome after dispatch. This flag never comes from model arguments.

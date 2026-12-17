@@ -41,6 +41,7 @@ import {
 } from './lyric_workflow.js';
 import {
   LYRIC_TOOL_SCHEMAS,
+  readerPythonBridge,
   _argvInternals,
   _verdictInternals,
   lyricInstructions,
@@ -164,9 +165,12 @@ const catalogForm = (seed) => CATALOG_IDS[Math.abs(seed) % CATALOG_IDS.length];
 // The same sweep with its legacy `form` named as a catalog form instead.
 const catalogNamed = ({ form, ...args }, seed) =>
   form === undefined ? args : { ...args, catalog_form: catalogForm(seed) };
-const CREATION_FORM_NEXT =
-  " NEXT: lyric_sweep with this call's other arguments and no `form`; " +
-  "the plan repeats the sweep's form, lines, functions, melody and `want`.";
+const legacyInstruction =
+  'lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none.';
+const keepOthers = `Keep this call's other arguments unchanged. The plan repeats the sweep's ${SWEEP_COORDINATES.join(', ')} and \`want\`.`;
+const keepGiven = (field) =>
+  `For ${field}, keep the value the person gave, or keep the draw if the person gave none.`;
+const CREATION_FORM_NEXT = ` NEXT: ${legacyInstruction} ${keepOthers}`;
 // ── The gate, for every subset of the table ─────────────────────────────────
 test('a new-song sweep admits every subset of STATEABLE and fills only omitted draws', () => {
   const subsets = 2 ** STATEABLE.length;
@@ -279,13 +283,8 @@ test('a value and a draw for one field are refused on the sweep and the plan, an
     assert.equal(refusal, statementConflict([field]));
     noSuggestedValue(refusal);
     const text = withNextCall(refusal, task, null, 'lyric_sweep', args);
-    assert.ok(
-      text.endsWith(
-        `NEXT: lyric_sweep with ${field} as a value or in \`draw\`, not both; ` +
-          "the plan repeats the sweep's form, lines, functions, melody and `want`."
-      ),
-      text
-    );
+    assert.ok(text.endsWith(`NEXT: lyric_sweep. ${keepGiven(field)} ${keepOthers}`), text);
+    noSuggestedValue(text);
     // Followed: the draw dropped for that field.
     const followed = { ...args, draw: args.draw.filter((f) => f !== field) };
     assert.equal(creationRefusal(fresh(), 'lyric_sweep', followed), null);
@@ -1468,7 +1467,7 @@ test(
           assert.equal(e.beforeDispatch, true);
           assert.match(
             e.message,
-            /^CREATION_STATEMENT: .* NEXT: lyric_sweep with lines as a value/s
+            /^CREATION_STATEMENT: .* NEXT: lyric_sweep\. For lines, keep the value the person gave/s
           );
           return true;
         }
@@ -1838,6 +1837,195 @@ const SESSION_SURFACES = [
   ['/mcp/chatgpt', (sessions) => buildWorkflowServer({ domain: 'lyrics', sessions })],
 ];
 
+test('malformed sweeps identify the refused arguments without dispatching a correction', async (t) => {
+  const tool = 'lyric_sweep';
+  const fields = LYRIC_TOOL_SCHEMAS[tool];
+  const window = { seed_from: drawSeed, count: fields.count.minValue };
+  const random = rng(drawSeed);
+  const form = pick(random, FORM_ROWS).form;
+  const candidates = await sweepSettings();
+  const chosen = pick(
+    random,
+    candidates.filter((c) => Object.keys(c.counts).some((p) => p.includes('.')))
+  );
+  const { catalog_form, catalog_variant, catalog_counts } = catalogSelection({ song_form: chosen });
+  const named = { catalog_form, catalog_variant };
+  const { variants } = describeForm(catalog, catalog_form);
+  const paths = variants[catalog_variant].counts;
+  const entry = pick(
+    random,
+    catalog_counts.filter((c) => c.path.includes('.'))
+  );
+  const badPath = [entry.path, entry.path].join('.');
+  assert.ok(!paths.some((c) => c.path === badPath));
+  const occurrence = entry.path.replace('.', '[].');
+  const outside = catalog_counts.reduce((n, c) => n + c.count, fields.count.maxValue);
+  const inactive = entry.path.replace('.', '[' + outside + '].');
+  const low = fields.catalog_counts.unwrap().element.shape.count.minValue;
+  const invalid = pick(
+    random,
+    candidates.flatMap((c) =>
+      describeForm(catalog, c.id)
+        .variants[c.variant].counts.filter((b) => b.min > low)
+        .map((b) => ({
+          catalog_form: c.id,
+          catalog_variant: c.variant,
+          catalog_counts: [{ path: b.path, count: low }],
+        }))
+    )
+  );
+  const unknown = pick(
+    random,
+    CATALOG_IDS.map((id) => [id, id].join('.')).filter(
+      (id) => !CATALOG_IDS.includes(id) && fields.catalog_form.safeParse(id).success
+    )
+  );
+  const field = DRAWABLE.find((f) => Number.isInteger(fields[f].unwrap()?.minValue));
+  const conflict = { [field]: fields[field].unwrap().minValue, draw: [field] };
+  const native = Object.keys(fields)
+    .filter((key) => key.includes('_'))
+    .map((key) => key + '=' + window.count);
+  const wants = [tool, tool];
+  const duplicate = [entry, entry];
+  const duplicates = duplicate.map((_, i) => `catalog_counts[${i}].path`);
+  const deferred = pick(
+    random,
+    catalog.filter((c) => !c.patterns.length)
+  ).id;
+  const selectorChoices = { catalog_form: CATALOG_IDS };
+  const variantChoices = { catalog_variant: variants.map((v) => v.index) };
+  const rows = [
+    ['legacy', { form }, ['form']],
+    ['legacy conflict', { form, ...conflict }, ['form', field, 'draw[0]']],
+    ['conflict', conflict, [field, 'draw[0]']],
+    [
+      'missing selector for variant',
+      { catalog_variant },
+      ['catalog_form', 'catalog_variant'],
+      selectorChoices,
+    ],
+    [
+      'missing selector for counts',
+      { catalog_counts: [entry] },
+      ['catalog_form', 'catalog_counts'],
+      selectorChoices,
+    ],
+    ['predicate', { want: wants }, wants.map((_, i) => `want[${i}]`)],
+    ['selectors', { form, catalog_form }, ['form', 'catalog_form']],
+
+    [
+      'duplicate',
+      { ...named, catalog_counts: duplicate },
+      duplicates,
+      { catalog_counts: [{ variant: catalog_variant, counts: paths }] },
+    ],
+    [
+      'duplicate with deferred selector',
+      { catalog_form: deferred, catalog_counts: duplicate },
+      duplicates,
+    ],
+    [
+      'duplicate with unknown selector',
+      { catalog_form: unknown, catalog_counts: duplicate },
+      [...duplicates, 'catalog_form'],
+      selectorChoices,
+    ],
+    [
+      'duplicate with unknown variant',
+      { catalog_form, catalog_variant: variants.length, catalog_counts: duplicate },
+      [...duplicates, 'catalog_variant'],
+      variantChoices,
+    ],
+    ['selector', { catalog_form: unknown }, ['catalog_form'], selectorChoices],
+    [
+      'variant',
+      { catalog_form, catalog_variant: variants.length },
+      ['catalog_variant'],
+      variantChoices,
+    ],
+    [
+      'count',
+      invalid,
+      ['catalog_counts[0].count'],
+      {
+        catalog_counts: [
+          {
+            variant: invalid.catalog_variant,
+            counts: describeForm(catalog, invalid.catalog_form).variants[invalid.catalog_variant]
+              .counts,
+          },
+        ],
+      },
+    ],
+    ...[badPath, occurrence, inactive].map((path, i) => {
+      const prior = path === inactive ? catalog_counts : [];
+      return [
+        'path ' + i,
+        { ...named, catalog_counts: [...prior, { ...entry, path }] },
+        [`catalog_counts[${prior.length}].path`],
+        { catalog_counts: [{ variant: catalog_variant, counts: paths }] },
+      ];
+    }),
+    [
+      'undeclared',
+      { ...named, catalog_counts, want: ['', ...native] },
+      native.map((_, i) => `want[${i + 1}]`),
+    ],
+  ];
+  const calls = [];
+  const { runVerb } = readerPythonBridge;
+  t.mock.method(readerPythonBridge, 'runVerb', (argv, options) => {
+    calls.push(argv.some((s) => s.startsWith('--catalog-check=')));
+    return runVerb(argv, options);
+  });
+  const { client, close } = await rawClient();
+  t.after(close);
+  for (const [surface, build] of [['raw'], ...SESSION_SURFACES]) {
+    const host = build && (await sessionSurface(t, build));
+    for (const [label, partial, expected, alternatives] of rows) {
+      if (!host && partial.form && !partial.catalog_form) continue;
+      await t.test(surface + ' ' + label, async () => {
+        const args = { ...window, ...partial };
+        calls.length = 0;
+        const receipt =
+          host &&
+          (await host.send(tool, {
+            session_id: (await host.send('begin_lyrics', {})).session_id,
+            ...args,
+          }));
+        const result = host
+          ? receipt.tool_result
+          : await client.callTool({ name: tool, arguments: args });
+        const fromHarness = partial.want?.includes(native[0]);
+        assert.deepEqual(calls, fromHarness ? [true] : []);
+        if (host)
+          assert.equal(
+            host.sessions.record(receipt.session_id, 'lyrics').session.sweep_check,
+            undefined
+          );
+        const data = fromHarness ? verdictOf(result) : JSON.parse(result.content.at(-1).text);
+        if (fromHarness) assert.equal(data.sweep_outcome, 'arguments refused');
+        else assert.equal(result.isError, true);
+        assert.equal(data.tool, tool);
+        assert.deepEqual(data.outcome, {
+          kind: 'decision',
+          by: 'writer',
+          ...(partial.draw ? { conflict: partial.draw } : {}),
+        });
+        if (host && !fromHarness) assert.deepEqual(receipt.outcome, data.outcome);
+        assert.equal(data.next_call, undefined);
+        assert.deepEqual(data.refused.map((r) => r.path).sort(), [...expected].sort());
+        for (const row of data.refused) assert.ok(row.reason);
+        if (fromHarness) assert.equal(data.refused[0].reason, data.refusal);
+        else assert.ok(result.content[0].text.includes(data.refused[0].reason));
+        if (partial.catalog_counts === duplicate && expected.length > duplicates.length)
+          assert.notEqual(data.refused.at(-1).reason, data.refused[0].reason);
+        if (alternatives) assert.deepEqual(data.alternatives, alternatives);
+      });
+    }
+  }
+});
+
 test('the first sweep covers source alternatives, supplied counts and unresolved occurrences', async () => {
   const { createHash } = await import('node:crypto');
   const digest = createHash('sha256').update(JSON.stringify(catalog)).digest('hex');
@@ -1993,9 +2181,8 @@ for (const [surfaceName, build] of SESSION_SURFACES)
         assert.equal(refused.tool_error, true);
         assert.equal(refused.tool_result.content[0].text, CREATION_FORM + CREATION_FORM_NEXT);
         assert.deepEqual(refused.outcome, {
-          kind: 'next_call',
+          kind: 'decision',
           by: 'writer',
-          call: { tool: 'lyric_sweep', args: {} },
         });
         assert.deepEqual(sent, [], 'nothing reached the engine');
         assert.deepEqual(taskOf(refused.session_id), before, 'nothing was recorded');
@@ -2031,13 +2218,13 @@ test('the SDK client refuses a new-song sweep that sends `form` before dispatch,
     [{ catalog_form: catalogForm(1) }, CREATION_FORM_NEXT],
     [
       { lines: DEFAULT_FORM_ROW.min_lines },
-      " NEXT: lyric_sweep with this call's other arguments and no `form`, and lines as a value or in `draw`, not both; " +
-        "the plan repeats the sweep's form, lines, functions, melody and `want`.",
+      ` NEXT: ${legacyInstruction} ${keepGiven('lines')} ${keepOthers}`,
     ],
   ])
     await assert.rejects(c.call('lyric_sweep', { ...args, ...extra }), (e) => {
       assert.equal(e.beforeDispatch, true);
       assert.equal(e.message, CREATION_FORM + next);
+      noSuggestedValue(e.message);
       return true;
     });
   assert.deepEqual(sent, [], 'nothing was dispatched');

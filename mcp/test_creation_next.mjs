@@ -377,7 +377,11 @@ function parseNext(text, ctx) {
   // A sweep is sent with no legacy `form` (#902): the refused call's other
   // arguments where the line names them, or else the shape's own sweep.
   const formless = ({ form: _legacy, ...rest }) => rest;
-  if (line.startsWith("lyric_sweep with this call's other arguments and no `form`"))
+  if (
+    line.startsWith(
+      'lyric_sweep with the form the person named in `catalog_form`, or with neither form field if the person named none.'
+    )
+  )
     return [['lyric_sweep', formless(clone(ctx.refused))]];
   if (line.startsWith('lyric_sweep')) return [['lyric_sweep', formless(clone(ctx.sweepArgs))]];
   if (line.startsWith('lyric_plan with ')) {

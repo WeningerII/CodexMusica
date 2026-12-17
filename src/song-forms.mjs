@@ -172,22 +172,24 @@ export function realizeForm(catalog, id, options = {}) {
   plan.variant = variant;
   const allowed = new Map(variants[variant].counts.map((c) => [c.path, c]));
   const overrides = new Set();
+  const refused = [];
   for (const [key, count] of Object.entries(counts)) {
     let path = key;
     if (key.includes('[')) {
-      requireValue(
-        /^(?:[1-9]\d*\[[1-9]\d*\]\.)+[1-9]\d*$/.test(key),
-        'Invalid occurrence count key: ' + key
-      );
+      if (!/^(?:[1-9]\d*\[[1-9]\d*\]\.)+[1-9]\d*$/.test(key)) {
+        refused.push({ key, field: 'path', reason: 'Invalid occurrence count key: ' + key });
+        continue;
+      }
       overrides.add(key);
       path = key.replace(/\[\d+\]/g, '');
     }
     const bound = allowed.get(path);
-    requireValue(
-      bound && integer(count) && count >= bound.min && (bound.max === null || count <= bound.max),
-      'Invalid count at ' + key
-    );
+    if (
+      !(bound && integer(count) && count >= bound.min && (bound.max === null || count <= bound.max))
+    )
+      refused.push({ key, field: bound ? 'count' : 'path', reason: 'Invalid count at ' + key });
   }
+  if (refused.length) throw new TypeError(refused[0].reason, { cause: { refused } });
 
   const root = form.patterns[variant];
   let hasLine = false,
@@ -288,10 +290,12 @@ export function realizeForm(catalog, id, options = {}) {
       sections: [],
       minimum: { lines: 0, sections: 0 },
     };
-  requireValue(
-    usedOverrides.size === overrides.size,
-    'Count override refers to an inactive occurrence'
-  );
+  if (usedOverrides.size !== overrides.size) {
+    const reason = 'Count override refers to an inactive occurrence';
+    for (const key of overrides)
+      if (!usedOverrides.has(key)) refused.push({ key, field: 'path', reason });
+    throw new TypeError(reason, { cause: { refused } });
+  }
   plan.coverage.lines = hasLine ? (lineGap ? 'partial' : 'complete') : 'none';
   plan.coverage.sections = hasSection ? (sectionGap ? 'partial' : 'complete') : 'none';
   return plan;
