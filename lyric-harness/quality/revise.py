@@ -7610,7 +7610,7 @@ class Reviser:
 
     def brief(self, lines, mandate=None, profile=None, blueprint=None,
               subdivision=None, assume=None, *, include_offers=True,
-              target_lines=None, _verify_fields_only=False):
+              target_lines=None, _verify_fields_only=False, _inspect=None):
         """-> [Brief], one per line that needs work. Lines with no findings are
         absent, because the loop revises FLAGGED LINES ONLY.
 
@@ -7677,7 +7677,7 @@ class Reviser:
         # Only an actual requested question needs candidate enumeration;
         # selecting a question never restricts the underlying inspection.
         targets = None if target_lines is None else frozenset(target_lines)
-        found = self.inspect(lines, mandate, profile=profile,
+        found = (_inspect or self.inspect)(lines, mandate, profile=profile,
                              blueprint=blueprint, subdivision=subdivision,
                              assume=assume)
         m = found["mandate"]

@@ -16286,9 +16286,34 @@ def main():
               THE EVIDENCE  everything not rolled up, in full, flagged lines
                             first — the paragraphs that used to be first.
             """
+            # Hand the selected inspection to this report only. The same
+            # Reviser owns the lexicon, declaration and floor throughout.
+            selected = []
+
+            def inspect_for_report(draft, mandate, *, profile, blueprint,
+                                   subdivision, assume):
+                from pathlib import Path
+                data = None
+                if isinstance(blueprint, (str, Path)):
+                    try:
+                        data = Path(blueprint).read_bytes()
+                    except OSError:
+                        return rv.inspect(draft, mandate, profile, blueprint,
+                                          subdivision, assume)
+                inputs = (draft, mandate, profile, blueprint, data, subdivision, assume,
+                          rv.decl, rv.rdecl, rv.writing, rv.lex.pronunciations,
+                          rv.lex.strip_parens, rv._pronunciation_origin)
+                if selected and selected[0] == inputs:
+                    return selected.pop()
+                snapshot = copy.deepcopy(inputs)
+                result = rv.inspect(draft, mandate, profile, blueprint, subdivision, assume)
+                selected[:] = snapshot, result
+                return result
+
             briefs = rv.brief(lines, scheme, blueprint=blueprint,
                               subdivision=subdivision, assume=assume,
-                              profile=rv_profile, include_offers=(cmd == "brief"))
+                              profile=rv_profile, include_offers=(cmd == "brief"),
+                              _inspect=inspect_for_report)
             if cmd != "brief":
                 print("  ASSESSMENT: all declared findings and coverage are measured; "
                       "repair candidate menus are generated when a writer question is requested.")
@@ -16331,14 +16356,9 @@ def main():
             # same grounds: the per-line half stays per-line, and the
             # thing that names no line is printed as what it is.
             #
-            # The second `inspect()` is what `Reviser.report()` already
-            # does for exactly this reason. It is not a second grading
-            # pass in any measurable sense: `_matrix`/`_field_cache` are
-            # warm from the `brief()` call above, measured at 0.02s
-            # against that call's 11.4s on the 16-line fixture.
-            found = rv.inspect(lines, scheme, profile=rv_profile,
-                               blueprint=blueprint,
-                               subdivision=subdivision, assume=assume)
+            found = inspect_for_report(lines, scheme, profile=rv_profile,
+                                       blueprint=blueprint, subdivision=subdivision,
+                                       assume=assume)
             whole = dedupe_findings(found["whole"])
             from dataclasses import asdict as _finding_dict
             _machine_findings = [_finding_dict(f)
