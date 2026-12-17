@@ -8,6 +8,97 @@ import lyric_harness as lh
 from quality.catalog_word_roles import measure_word_roles
 
 
+def _count_choices(lex, text, requirement):
+    """Whole occurrence choices, never independent sets of counts and stresses."""
+    target = requirement["syllables"]
+    words = lh._meter_words(lex, text)
+    tokens = lh._form_word_tokens(lex, text)
+    if not tokens or not words or len(words) > target:
+        return
+    scoped = lex.for_line(text)
+    stress = any(k in requirement for k in ("stress", "stresses", "stressEnding"))
+    layers = []
+    for row in words:
+        if row["source"] not in ("dictionary", "declared", "rule"):
+            return
+        token, word = row["token"], row["word"]
+        reader = scoped.for_token(token - 1)
+        variants = reader.pronunciation_variants(word)
+        weak = lh.weak_token(reader, word, phrase_final=token == len(tokens))
+        options = [("".join("." if weak or d == "0" else "/"
+                            for d in lh._stress_digits(phones)), phones)
+                   for phones in variants]
+        # A single stream needs no declaration. Leave derived pieces and
+        # same-length alternatives available to the ordinary reader.
+        if len({m if stress else len(m) for m, _ in options}) <= 1:
+            options = [("".join("." if d == "0" else "/" for d in row["stream"]), None)]
+        elif word != tokens[token - 1] or weak:
+            # A declaration binds a whole token and suppresses weak demotion.
+            return
+        else:
+            options = [(mask, phones) for mask, phones in options
+                       if lh._reading_provenance(reader, word, phones, False, alternative=True)[0]
+                       in ("dictionary", "rule")]
+        layers.append([(mask, () if phones is None else ((text, token, word, phones),))
+                       for mask, phones in options if mask])
+
+    # Only discard prefixes whose remaining words cannot complete the count.
+    remaining = [{0}]
+    for layer in reversed(layers):
+        remaining.append({len(mask) + size for mask, _ in layer for size in remaining[-1]
+                          if len(mask) + size <= target})
+    pending = [(0, "", ())]
+    while pending:
+        index, prefix, pins = pending.pop()
+        if index == len(layers):
+            if (pins and prefix.endswith(requirement.get("stressEnding", ""))
+                    and prefix.count("/") == requirement.get("stresses", prefix.count("/"))):
+                yield pins
+            continue
+        for mask, pin in reversed(layers[index]):
+            stream = prefix + mask
+            if (target - len(stream) in remaining[len(layers) - index - 1]
+                    and requirement.get("stress", stream).startswith(stream)):
+                pending.append((index + 1, stream, pins + pin))
+
+
+def _count_readers(lex, lines, blueprint):
+    """Scope a witness before native grading so rhyme and meter see it too."""
+    from quality.pronunciation import pin_readings
+
+    form = blueprint.get("song_form", {}) if isinstance(blueprint, dict) else {}
+    requirements = form.get("lineRequirements", getattr(lex, "catalog_line_requirements", ()))
+    choices = {}
+    for row in requirements:
+        n = row["line"]
+        if "syllables" in row and 1 <= n <= len(lines):
+            text = lines[n - 1]
+            if text not in choices:
+                if next(_count_choices(lex, text, row), None) is not None:
+                    choices[text] = row
+    if not choices:
+        return
+    # Traverse the product lazily. Restart a line only when an earlier
+    # line changes, without materializing every witness for any line.
+    rows = list(choices.items())
+    combination = [None] * len(rows)
+    stack = [_count_choices(lex, *rows[0])]
+    while stack:
+        pins = next(stack[-1], None)
+        if pins is None:
+            stack.pop()
+            continue
+        combination[len(stack) - 1] = pins
+        if len(stack) < len(rows):
+            stack.append(_count_choices(lex, *rows[len(stack)]))
+            continue
+        pinned = pin_readings(lex, (p for line in combination for p in line),
+                              "catalog exact count")
+        if pinned is not None and lh.accents_agree(
+                (lex, r["word"], r["phones"]) for r in pinned.pronunciations if r["line"] in lines):
+            yield pinned
+
+
 def _reading(lex, text, *, caesura=False, syllable_rimes=False, alliteration=False):
     words = lh._meter_words(lex, text) or []
     cut = lh.reader_line(text, lex.strip_parens, "v2")

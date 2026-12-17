@@ -5,6 +5,10 @@ const coordinates = new Set(['unit', 'path', 'address', 'span', 'children', 'lin
 
 const meterFields = new Set(['syllables', 'stress', 'stresses']);
 
+export function isMeterField(key) {
+  return meterFields.has(key);
+}
+
 export function projectLineRequirement(
   line,
   endsRhyme = false,
@@ -18,7 +22,7 @@ export function projectLineRequirement(
     Object.keys(line).some(
       (key) =>
         !coordinates.has(key) &&
-        !meterFields.has(key) &&
+        !isMeterField(key) &&
         !(
           key === 'role' &&
           (lexicalProfile ||

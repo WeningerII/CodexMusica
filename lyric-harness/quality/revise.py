@@ -1310,6 +1310,64 @@ def _ban_pairs(keys):
                      for text, codes in rows.values())
 
 
+def _catalog_refusal(lex, lines, check):
+    """Explain an unknown without changing its outcome or guessing from its id."""
+    import lyric_harness as lh
+    row = {k: check[k] for k in ("kind", "address", "addresses", "label", "lines", "section",
+                                 "sections", "role", "expected", "reason", "basis") if k in check}
+    if check.get("comparedLines"):
+        row["lines"] = sorted(set(row.get("lines", ())) | set(check["comparedLines"]))
+    kind = check["kind"]
+    if row.get("reason"):
+        return row
+    if kind == "declared-textual-function":
+        row["reason"] = "No valid attributed reading for this section and draft"
+        if check.get("draft_sha256") and check.get("criterion"):
+            row["declaration"] = "catalog_function_readings"
+        return row
+    row["reason"] = "The catalog check reported no specific cause"
+    field = check.get("readingField")
+    if not field:
+        return row
+    count = field == "syllables"
+    stress = field in ("stress", "stresses")
+    ending = field == "rhyme"
+    issues = []
+    for n in row.get("lines", ()):
+        if not 1 <= n <= len(lines):
+            continue
+        text = lines[n - 1]
+        tokens = lh.line_tokens(text, lex.strip_parens, "v2")
+        end = lh.end_token_index(lh.reader_line(text, lex.strip_parens, "v2")) if ending and tokens else None
+        for word in lh._meter_words(lex, text) or ():
+            token, piece = word["token"], word["word"]
+            if ending and token - 1 != end:
+                continue
+            issue = {"line": n, "token": token, "word": tokens[token - 1], "source": word["source"]}
+            if piece != issue["word"]:
+                issue["piece"] = piece
+            source = word["source"]
+            if source not in ("dictionary", "declared", "rule"):
+                issue["reason"] = f"No verified reading (source: {source})"
+            else:
+                if not (count or stress):
+                    continue
+                reader = lex.for_line(text).for_token(token - 1)
+                weak = lh.weak_token(reader, piece, phrase_final=token == len(tokens))
+                masks = {"".join("." if weak or d == "0" else "/" for d in lh._stress_digits(v))
+                         for v in reader.pronunciation_variants(piece)}
+                values = sorted({len(m) if count else m.count("/") if field == "stresses" else m
+                                 for m in masks})
+                if len(values) < 2:
+                    continue
+                issue["counts" if count else "stress"] = values
+                issue["reason"] = "Readings differ in syllable count" if count else "Unresolved word readings"
+            issues.append(issue)
+    if issues:
+        row.update(reason="Unresolved word readings", reading_issues=issues)
+    return row
+
+
 class Reviser:
     """Grades a draft, briefs a revision, and verifies the result."""
 
@@ -4597,6 +4655,24 @@ class Reviser:
         no scope — every mandate this repo builds from the CLI — neither is
         ever emitted and every finding here is bit-for-bit what it was.
         """
+        if (getattr(self.lex, "catalog_selection", None)
+                or isinstance(blueprint, dict) and blueprint.get("song_form")):
+            from quality.catalog_grading import _count_readers
+            best = None
+            for reader in _count_readers(self.lex, lines, blueprint):
+                # Never reuse scores cached under another pronunciation.
+                trial = Reviser(reader, self.decl, self.rdecl, self.floor, self.writing)
+                trial._pronunciation_origin = self._pronunciation_origin
+                result = trial.inspect(lines, mandate, profile, blueprint, subdivision, assume)
+                cost = (len(result["coverage"]["refused_obligations"])
+                        + sum(f.severity == "flag" for f in result["whole"])
+                        + sum(f.severity == "flag" for fs in result["per_line"].values() for f in fs))
+                if best is None or cost < best[0]:
+                    best = cost, result
+                if not cost:
+                    break
+            if best is not None:
+                return best[1]
         m = self.mandate(lines, mandate)
         per, whole = {}, []
         seen = {}
@@ -5522,8 +5598,14 @@ class Reviser:
             for index, check in enumerate(catalog["checks"]):
                 location = check.get("address") or check.get("label") or str(index)
                 obligation = f"catalog:{catalog['id']}:{check['kind']}:{location}"
-                _coverage_rows.append({"id": obligation, "layer": "catalog_form",
-                                       "status": "refused" if check["outcome"] == "unknown" else "answered"})
+                unknown = check["outcome"] == "unknown"
+                row = {"id": obligation, "layer": "catalog_form",
+                       "status": "refused" if unknown else "answered"}
+                if unknown:
+                    row.update(_catalog_refusal(self.lex, lines, check))
+                elif check.get("lines"):
+                    row["lines"] = check["lines"]
+                _coverage_rows.append(row)
                 if check["outcome"] == "fail":
                     affected = check.get("lines", [])
                     finding = Finding("CATALOG_FORM_MISMATCH", "flag",
