@@ -1360,6 +1360,7 @@ export function recordCreation(task, name, args, verdict, isError = false) {
     task.plan = {
       args: structuredClone(planRequest(p)),
       result: structuredClone(p),
+      ...(verdict.multiword_relations ? { multiword_relations: verdict.multiword_relations } : {}),
       sha256: verdict.plan_sha256,
     };
     // What the session's FIRST plan asked is kept for good; a later plan is
@@ -1984,9 +1985,14 @@ function withRefusedInARow(task, name, result, args = {}) {
 }
 export const withSessionOutcome = (task, name, result, carried, args = {}) =>
   task?.domain === 'lyrics'
-    ? withOutcome(name, withRefusedInARow(task, name, result, args), args, (tool, v, a) =>
-        sessionOutcome(task, tool, v, carried, a)
-      )
+    ? withOutcome(name, withRefusedInARow(task, name, result, args), args, (tool, v, a) => {
+        if (tool === 'lyric_screen' && Array.isArray(v?.pairs)) {
+          const plan = task.plan;
+          if (plan?.multiword_relations && plan.sha256 === workflowFor(task)?.plan?.sha256)
+            v.multiword_relations = plan.multiword_relations;
+        }
+        return sessionOutcome(task, tool, v, carried, a);
+      })
     : result;
 
 // A create session's successful lyric_sweep: the report's "NEXT: lyric_plan
