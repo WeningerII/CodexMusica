@@ -131,6 +131,7 @@ import {
 } from './run_store.js';
 import { createBriefLedger, alignLines, fold } from './brief_ledger.js';
 import { parkedChangeable, declaredGroups, declaredReturns } from './parked_lines.js';
+import { SONG_IDLE_MS } from './song_scope.js';
 
 const HARNESS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lyric-harness');
 const PYTHON = process.env.LYRIC_PYTHON || 'python3';
@@ -460,7 +461,10 @@ function wireKey(wire) {
     return wire;
   }
 }
-export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey });
+// The song the current call belongs to (song_scope.js): set by a lyric
+// session's operation, absent on a raw call.
+const songScope = () => requestContext().songScope ?? null;
+export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey, scope: songScope });
 
 // BRIEF PROVENANCE (Refs #665). Which lines a revise run flagged without
 // asking about them, and which lines its loop replaced, kept across calls and
@@ -468,7 +472,42 @@ export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey });
 // draft that hand-edits a flagged line or puts a replaced line back. One store
 // per process, shared by every surface, as RUNS is. Checked before a run
 // starts; written at every stop and checkpoint; a certified exit 0 forgets it.
-export const BRIEFS = createBriefLedger();
+export const BRIEFS = createBriefLedger(process.env, { scope: songScope });
+
+// A SONG'S END (song_scope.js). Deletes everything one song stored outside
+// its session receipts: its brief ledger entries, its run records and run
+// ledger entries, and its memos in the Python worker. Called when a lyric
+// session's final result, exit 0 and certified, is delivered.
+// When each song stored something last (song scope -> ms). A song idle for
+// SONG_IDLE_MS is deleted by sweepIdleSongs, which the server runs on a timer.
+const SONG_SEEN = new Map();
+export function forgetSong(scope) {
+  SONG_SEEN.delete(scope);
+  BRIEFS.forgetScope(scope);
+  RUNS.forgetScope(scope);
+  bridge.forgetScope(scope);
+  lookupBridge.forgetScope(scope);
+}
+// The song is active: what it keeps stays another hour from now.
+export function touchSong(scope, now = Date.now()) {
+  if (scope) {
+    SONG_SEEN.delete(scope);
+    SONG_SEEN.set(scope, now);
+  }
+  BRIEFS.touchSong(scope);
+  RUNS.touchSong(scope);
+}
+// Deletes everything stored for each song with no activity for an hour.
+// Returns how many songs were deleted.
+export function sweepIdleSongs(now = Date.now()) {
+  let n = 0;
+  for (const [scope, at] of [...SONG_SEEN]) {
+    if (now - at < SONG_IDLE_MS) break;
+    forgetSong(scope);
+    n++;
+  }
+  return n;
+}
 
 export const BRIEF_LEDGER_UNAVAILABLE =
   "BRIEF_LEDGER_UNAVAILABLE: the record of which lines the revise loop briefed cannot be read, so no lyric_revise run starts until it is repaired. Nothing was run. Call lyric_revise with `recover_only: true` and the run's state or checkpoint to read its accepted lyrics.";

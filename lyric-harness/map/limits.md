@@ -145,7 +145,10 @@ Connector:
 | MAX_WORKSPACE_CARDS | 512 | `../mcp/schemas.js` |
 | HEADER_LOG_LIMIT | 300 | `../mcp/server_http.js` |
 | LOGGED_TOKEN_CHARS | 64 | `../mcp/server_http.js` |
+| SONG_IDLE_MS | 3,600,000 | `../mcp/song_scope.js` |
 | WORKER_STATE_BYTES | 1,114,112 (1,088 KB) | `../mcp/state_codec.js` |
 | STATE_DECODED_BYTES | 1,179,648 (1,152 KB) | `../mcp/state_codec.js` |
 | CONNECTOR_DECLARATION_BYTES | 32,768 (32 KB) | `../mcp/state_codec.js` |
+| RESULT_KEPT_MS | 600,000 | `../mcp/workflow_sessions.js` |
+| FINISHED_CAP | 4,096 | `../mcp/workflow_sessions.js` |
 | PENDING_POLL_SECONDS | 5 | `../mcp/workflow_sessions.js` |

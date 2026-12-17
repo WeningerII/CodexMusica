@@ -327,7 +327,7 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
       annotations: readOnly,
     },
     ({ operation_id, detail, lines }) =>
-      response(sessions.status(operation_id, domain, { detail, lines }))
+      response(sessions.status(operation_id, domain, { detail, lines, deliver: true }))
   );
 
   register(

@@ -2759,7 +2759,13 @@ for (const [id, variant, parts, counts] of melodySettings) {
         blueprint: JSON.stringify(bp),
       });
       const printed = bp.lines.map((line) => line.text);
-      const check = () => run('lyric_check', { ...editArgs(), lines: printed });
+      // A check that passes (exit 0, certified) finishes its song, and the
+      // song's session is deleted when that result is read; each check is
+      // its own pasted song, so each opens its own edit session.
+      const check = async () => {
+        await host.begin('edit');
+        return run('lyric_check', { ...editArgs(), lines: printed });
+      };
       verify(await check(), 'pass');
       if (id === 'ternary') {
         // Move the last section before its predecessor with its line attached.
