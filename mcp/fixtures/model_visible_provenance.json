@@ -31,7 +31,7 @@
       "category": "field-or-value",
       "at": ["lyric_revise description", "lyric_check description", "systemInstruction"],
       "contexts": [
-        "complete. In a session read `blocking`, `certified` and `not_checked`. Use get_operation with",
+        "flag stands. In a session read `blocking`, `certified` and `not_checked`. Use get_operation with",
         "coverage was not certified (`coverage` and `certified` say which pairs went unjudged); when its",
         "`flags` and `whole_flags` for what stands, `certified` and `coverage` for whether every declared"
       ],
@@ -42,6 +42,22 @@
         }
       ],
       "reason": "A field of the tool's own verdict or result (`certified`), named so the model reads it."
+    },
+    {
+      "literal": "outcome",
+      "category": "field-or-value",
+      "at": ["instructions", "lyric_check description", "systemInstruction"],
+      "contexts": [
+        "proceed without asking. Follow the check's `outcome`: finished when clean, the named call when",
+        "which are measurements. Follow the check's `outcome`: finished when clean, the named call when"
+      ],
+      "declared_in": [
+        {
+          "file": "mcp/workflow_tools.js",
+          "as": "key"
+        }
+      ],
+      "reason": "The check verdict carries the outcome field for the next call or completion."
     },
     {
       "literal": "flags",
@@ -244,7 +260,7 @@
       "category": "field-or-value",
       "at": ["instructions", "lyric_check description", "get_operation description"],
       "contexts": [
-        "requested check is complete. In a session read `blocking`, `certified` and `not_checked`. Use get_operation",
+        "call when a flag stands. In a session read `blocking`, `certified` and `not_checked`. Use get_operation",
         "meaning, certified, status and stop fields, `blocking` (what stands, one line each, and each line",
         "and a SHORT verdict: its status fields, `blocking` (one line per flag or banned pair standing,"
       ],
