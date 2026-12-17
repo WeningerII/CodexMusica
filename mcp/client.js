@@ -3,6 +3,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { assertToolTask, instructionsForTask, taskDomain } from './task_contract.js';
+import { requestContext } from './execution_context.js';
 import { TOOL_BUDGET_MS, TOOL_DELIVERY_MARGIN_MS } from './budget.js';
 import {
   creationRefusal,
@@ -226,6 +227,9 @@ export async function connectConnector({
           // what that plan is not asked that the first was (#676).
           // Last, who acts next as data: the verdict's kind and actor, with
           // the call this session's receipts admit (writer plan, stage 2).
+          // The measured window keeps its size. Never copy a program draw into
+          // a next call where it would look like a count the person supplied.
+          if (name === 'lyric_sweep' && requestContext().drawnSweepCount) delete args.count;
           return withSessionOutcome(
             workflowTask,
             name,

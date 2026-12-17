@@ -553,6 +553,9 @@ export function statementsOf(args, wantKey = 'want') {
 // person chose something about it, and a cap is that choice.
 export const isAutomaticForm = (args) => args.form === undefined && args.catalog_form === undefined;
 
+export const MAX_SWEEP_START = 2147483000;
+export const nextSweepStart = (next) => next % (MAX_SWEEP_START + 1);
+
 export function automaticSweepArgs(args) {
   if (!isAutomaticForm(args)) return args;
   const { missing } = statementsOf(args);
@@ -1698,11 +1701,33 @@ function declarationOnly(v) {
   const { reading, declarations, other } = refusedByRemedy(v);
   return declarations.length > 0 && !reading && !other.length;
 }
+export const failedScreenNote = (verdict) => screenAttemptNote(attemptOf(verdict));
+
+export function retainedDraftCall(task, accepted) {
+  const w = task?.workflow;
+  if (
+    !w?.plan?.sha256 ||
+    task.plan?.sha256 !== w.plan.sha256 ||
+    w.screen?.plan_sha256 !== w.plan.sha256
+  )
+    return null;
+  const seed = w.plan.request?.seed;
+  if (!Number.isInteger(seed)) return null;
+  const tool = accepted ? 'lyric_grade' : 'lyric_revise';
+  const args = accepted ? { seed, draft: accepted } : { seed };
+  const restored = structuredClone(args);
+  if (creationRefusal(structuredClone(task), tool, restored)) return null;
+  if (!Array.isArray(restored.draft) || restored.draft.length !== w.plan.lines) return null;
+  if (!accepted && hash(restored.draft) !== w.grade?.draft_sha256) return null;
+  return callOf(tool, args);
+}
+
 export function outcomeOf(tool, v, args = {}) {
   if (!v || typeof v !== 'object' || !Number.isInteger(v.exit_code)) return null;
   const code = v.exit_code;
   // The harness died: nothing says what it did, and the same call dies the
   // same way. There is no record to read on the raw engine.
+  if (code === 1 && tool === 'lyric_screen') return takeOn(callOf(tool));
   if (code === 1) return { kind: 'unknown', by: 'writer', call: null };
   const named =
     v.next_call && typeof v.next_call === 'object' && typeof v.next_call.tool === 'string'
@@ -1723,10 +1748,11 @@ export function outcomeOf(tool, v, args = {}) {
     // (sessionOutcome).
     if (
       v.sweep_outcome === 'planner refused every seed' &&
-      reasons.some((g) => g?.scope === 'seed') &&
-      Number.isInteger(from)
+      (!reasons.length || reasons.some((g) => g?.scope !== 'request')) &&
+      Number.isInteger(from) &&
+      from >= 0
     )
-      return takeOn(callOf('lyric_sweep', { seed_from: from }));
+      return takeOn(callOf('lyric_sweep', { seed_from: nextSweepStart(from) }));
     return choose(
       v.sweep_outcome === 'arguments refused' ? 'writer' : 'person',
       callOf('lyric_sweep')
@@ -1843,6 +1869,10 @@ export function withOutcome(tool, result, args = {}, derive = outcomeOf) {
 // `carried` is the run the host holds AFTER this result.
 export function sessionOutcome(task, name, v, carried, args = {}) {
   const base = outcomeOf(name, v, args);
+  if (name === 'lyric_screen' && v?.exit_code === 1) {
+    const next = !carried && retainedDraftCall(task);
+    return next ? takeOn(next) : base;
+  }
   if (!base || base.kind === 'finished' || base.kind === 'unknown' || !base.call) return base;
   // An unknown-outcome proposal is held: nothing is repeated, whatever tool
   // answered. The journal export reads what was kept.
