@@ -4962,7 +4962,7 @@ export function registerLyricTools(server, tool) {
         'not the paste. ' +
         'A declaration is REQUIRED: nothing declared means ' +
         'nothing mandated, and "nothing flagged" about that would be a vacuous pass. FLAGS are defects with line ' +
-        'numbers; everything else is reported as notes, which are measurements. A clean requested check is complete. ' +
+        "numbers; everything else is reported as notes, which are measurements. Follow the check's `outcome`: finished when clean, the named call when a flag stands. " +
         'In a session read `blocking`, `certified` and `not_checked`. Use get_operation with the same `operation_id` ' +
         'and `detail` "findings", "coverage" or "pronunciations" for specifics. For all fields below use `detail` "full". ' +
         'The exit code is the verdict, as on ' +
@@ -5171,7 +5171,7 @@ export function lyricInstructions({ kitchen = false } = {}) {
     'it hands back the sung `lines`, the `mandate` (groups/returns) numbered over them, and the ' +
     'coordinates it REFUSED with their reasons. A text cannot supply meter. Call lyric_check ' +
     'with those lines and that mandate. Carry a supplied blueprint + subdivision throughout, otherwise leave meter unjudged and proceed without asking. ' +
-    'A clean requested check is complete. For revision call lyric_revise WITHOUT a seed, with the same lines and mandate. A ' +
+    "Follow the check's `outcome`: finished when clean, the named call when a flag stands, with the same lines and mandate. A " +
     'bare lyric_check on a paste is the rhyme and floor layers only, and its verdict says so. lyric_verify ' +
     'judges a CHANGE to one, which is the other half of a revision round: read its `accepted`, not its exit ' +
     'code, and remember it is a DIFF that cannot report a defect surviving untouched. FLAGS are defects; ' +
