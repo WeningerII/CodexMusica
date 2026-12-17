@@ -4923,7 +4923,7 @@ export function registerLyricTools(server, tool) {
           v.meaning =
             r.code === 0
               ? 'recovered — every coordinate obtained; none refused. Hand `lines` with `mandate` to lyric_check.'
-              : 'recovered with REFUSALS — see `refusals` for reasons. Carry a supplied meter grid as blueprint and subdivision. Otherwise leave meter unjudged and proceed without asking. Hand `lines` with `mandate` to lyric_check.';
+              : 'recovered with REFUSALS — each coordinate under `refusals` carries its reason, and none of them counts as checked. Carry a supplied meter grid as blueprint and subdivision. Otherwise leave meter unjudged and proceed without asking. Hand `lines` with `mandate` to lyric_check.';
           v.lines = rec.lines;
           if (rec.paragraph_starts?.length === rec.lines.length) {
             v.paragraph_text = rec.lines
