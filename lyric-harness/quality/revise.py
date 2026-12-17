@@ -1325,6 +1325,7 @@ class Reviser:
         # entry points opt into mandatory pair bans, without candidate menus.
         self.writing = writing
         self.writing_policy = WRITING_POLICY if writing else None
+        self._count_work = None
         self._engine = None
         self._matrix_cache = {}
         self._line_read_cache = collections.OrderedDict()
@@ -1652,7 +1653,7 @@ class Reviser:
         # lexicon is constant, as for its existing matrix/field caches). Custom
         # readers and fallback readers may carry state, so they never enter it.
         cacheable = type(self.lex) is Lexicon and self.lex.g2p_fallback is None
-        work = getattr(self, "_count_work", None)
+        work = self._count_work
         if work is not None:
             import json
             pins = collections.defaultdict(list)
@@ -4632,6 +4633,8 @@ class Reviser:
                 trial = Reviser(reader, self.decl, self.rdecl, self.floor, self.writing)
                 trial._pronunciation_origin = self._pronunciation_origin
                 from quality.lexicon_supplement import SupplementedLexicon
+                # Both built-in readers leave their dictionary and supplement
+                # unchanged on lookup. A fallback or subclass may carry state.
                 if type(reader) in (Lexicon, SupplementedLexicon) and reader.g2p_fallback is None:
                     trial._count_work = shared
                 result = trial.inspect(lines, mandate, profile, blueprint, subdivision, assume)
@@ -4675,7 +4678,7 @@ class Reviser:
                 "those anchors; no line-end predictability, suffix or stock-pair "
                 "finding stands in for that measurement. Lexical and other "
                 "whole-draft checks still run on the complete draft.", []))
-        work = getattr(self, "_count_work", None)
+        work = self._count_work
         if work is None or type(fl) is not SlopFloor:
             findings = fl.check(lines, pseudo)
         else:

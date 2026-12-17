@@ -12327,6 +12327,36 @@ def _request_scoped_memos(fn):
     return wrapper
 
 
+def _report_inspector(rv):
+    # Hand the selected inspection to this report only. The same
+    # Reviser owns the lexicon, declaration and floor throughout.
+    selected = None
+
+    def inspect_for_report(draft, mandate, *, profile, blueprint,
+                           subdivision, assume):
+        from pathlib import Path
+        nonlocal selected
+        previous, selected = selected, None
+        data = None
+        if isinstance(blueprint, (str, Path)):
+            try:
+                data = Path(blueprint).read_bytes()
+            except OSError:
+                return rv.inspect(draft, mandate, profile, blueprint,
+                                  subdivision, assume)
+        inputs = (draft, mandate, profile, blueprint, data, subdivision, assume,
+                  rv.decl, rv.rdecl, rv.writing, rv.lex.pronunciations,
+                  rv.lex.strip_parens, rv._pronunciation_origin)
+        if previous is not None and previous[0] == inputs:
+            return previous[1]
+        snapshot = copy.deepcopy(inputs)
+        result = rv.inspect(draft, mandate, profile, blueprint, subdivision, assume)
+        selected = snapshot, result
+        return result
+
+    return inspect_for_report
+
+
 @_request_scoped_memos
 @_request_scoped_reader_scheme
 def main():
@@ -16286,30 +16316,7 @@ def main():
               THE EVIDENCE  everything not rolled up, in full, flagged lines
                             first — the paragraphs that used to be first.
             """
-            # Hand the selected inspection to this report only. The same
-            # Reviser owns the lexicon, declaration and floor throughout.
-            selected = []
-
-            def inspect_for_report(draft, mandate, *, profile, blueprint,
-                                   subdivision, assume):
-                from pathlib import Path
-                data = None
-                if isinstance(blueprint, (str, Path)):
-                    try:
-                        data = Path(blueprint).read_bytes()
-                    except OSError:
-                        return rv.inspect(draft, mandate, profile, blueprint,
-                                          subdivision, assume)
-                inputs = (draft, mandate, profile, blueprint, data, subdivision, assume,
-                          rv.decl, rv.rdecl, rv.writing, rv.lex.pronunciations,
-                          rv.lex.strip_parens, rv._pronunciation_origin)
-                if selected and selected[0] == inputs:
-                    return selected.pop()
-                snapshot = copy.deepcopy(inputs)
-                result = rv.inspect(draft, mandate, profile, blueprint, subdivision, assume)
-                selected[:] = snapshot, result
-                return result
-
+            inspect_for_report = _report_inspector(rv)
             briefs = rv.brief(lines, scheme, blueprint=blueprint,
                               subdivision=subdivision, assume=assume,
                               profile=rv_profile, include_offers=(cmd == "brief"),
