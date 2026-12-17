@@ -1979,6 +1979,22 @@ test('a rejected diff can be corrected in either lyrics phase without committing
   }
 });
 
+test('every registered lyric tool has an outcome when refused in an edit session', async (t) => {
+  const sessions = new WorkflowSessions({ store: storeFor(t).store });
+  const client = await connect(t, 'lyrics', sessions);
+  const tools = (await client.listTools()).tools.filter(({ name }) => name.startsWith('lyric_'));
+  assert.ok(tools.length);
+  for (const { name } of tools) {
+    const { session_id } = data(await call(client, 'begin_lyrics', { phase: 'edit' }));
+    const { operation_id } = sessions.submit(session_id, 'lyrics', name, { [name]: true });
+    await sessions.wait(operation_id);
+    const receipt = data(await call(client, 'get_operation', { operation_id }));
+    assert.equal(receipt.tool, name);
+    assert.equal(receipt.tool_error, true, name);
+    assert.ok(receipt.outcome?.call?.tool, name);
+  }
+});
+
 test('edit refusals name the next edit or a safe read without replay', () => {
   const task = { domain: 'lyrics', phase: 'edit' };
   const operation_id = randomBytes(32).toString('hex');
