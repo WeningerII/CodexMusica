@@ -1,9 +1,12 @@
 // Exercise the same queued MCP session and native Python processes a creation
 // client uses. Only waiting for the operation is in-process.
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gradeObservations } from '../src/song-form-grade.mjs';
+import { CREATION_LIMITS, projectSongFormCreation } from '../src/song-form-creation.mjs';
+import { realizeForm } from '../src/song-forms.mjs';
 import nativeTest from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -13,7 +16,9 @@ import { buildWorkflowServer } from './workflow_tools.js';
 import { legacySession, legacySweep } from './statement_fixture.mjs';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
 import { formWords } from './form_words_fixture.mjs';
-import { anyReadingShares, dictionaryReadings } from './corpus_lines.mjs';
+import { automaticFormCandidates } from './lyric_form.js';
+import { catalogSelection, DRAWABLE } from './lyric_workflow.js';
+import { anyReadingShares, dictionaryReadings, drawBatch, drawLines } from './corpus_lines.mjs';
 import { execFileSync } from 'node:child_process';
 
 // CI runs this file as four processes, one per group named for it in
@@ -3336,6 +3341,183 @@ for (const [variant, draft] of [
 }
 
 test(
+  'catalog coverage locates unresolved readings in the draft and line-filtered detail',
+  { timeout: 300_000 },
+  async (t) => {
+    const host = await sessionHost(t);
+    const { tools } = await host.tools();
+    const fields = (name) => tools.find((tool) => tool.name === name).inputSchema.properties;
+    const catalog = JSON.parse(await readFile(new URL('../data/song-forms.json', import.meta.url)));
+    const fixed = catalog.flatMap(({ id, patterns }) =>
+      patterns
+        .map(
+          (_, variant) => projectSongFormCreation(realizeForm(catalog, id, { variant })).contract
+        )
+        .filter(Boolean)
+    );
+    const candidates = await automaticFormCandidates({ seed_from: WORDS.seed });
+    const available = new Set(candidates);
+    const n = fields('lyric_screen').words.minItems;
+    const drawOptions = (seed) => ({
+      tag: 'catalog-refusal',
+      seed,
+      n,
+      nonwords: n,
+      wordList: true,
+      letters: true,
+      readable: true,
+    });
+    const population = [];
+    const probe = drawLines(drawOptions(WORDS.seed)).nonwords.join('-');
+    for (const form of [...fixed, ...candidates]) {
+      const length = form.sections.reduce(
+        (sum, s) => sum + (s.lines ?? CREATION_LIMITS.minLines),
+        0
+      );
+      const lines = Array.from({ length }, () => ({ text: probe }));
+      const { checks } = gradeObservations(catalog, form.id, { ...form, lines });
+      for (const check of checks) {
+        if (check.outcome === 'unknown' && check.readingField) population.push({ form, check });
+      }
+    }
+    const groups = Map.groupBy(population, ({ check }) =>
+      JSON.stringify([check.kind, check.readingField])
+    );
+    assert.ok(groups.size);
+    const targets = population.filter(
+      ({ form, check }) =>
+        available.has(form) && check.kind === check.readingField && check.lines?.length === 1
+    );
+    const measures = Map.groupBy(targets, ({ check }) => check.kind);
+    assert.ok(measures.size);
+    const draws = Object.values(
+      drawBatch(
+        Object.fromEntries(
+          [...measures.keys()].map((kind, i) => [kind, drawOptions(WORDS.seed + i)])
+        )
+      )
+    );
+    const samples = [];
+    for (const draw of draws) {
+      for (const group of groups.values()) {
+        const { form, check } = group[draw.seed % group.length];
+        const lines = check.lines ?? form.rhymeGroups.flat().sort((a, b) => a - b);
+        assert.ok(lines.length, JSON.stringify(check));
+        samples.push({ check: { ...check, lines }, pieces: draw.nonwords });
+      }
+    }
+    execFileSync(
+      process.env.LYRIC_PYTHON || 'python3',
+      [
+        '-B',
+        '-c',
+        `
+import json, sys
+from quality.revise import Lexicon, _catalog_refusal
+lex = Lexicon()
+for sample in json.load(sys.stdin):
+    check, pieces = sample["check"], sample["pieces"]
+    locations = sorted(set(check["lines"] + check.get("comparedLines", [])))
+    word = "-".join(pieces)
+    row = _catalog_refusal(lex, [word] * max(locations), check)
+    issues = row["reading_issues"]
+    assert [(i["line"], i["piece"]) for i in issues] == [(n, p) for n in locations for p in pieces], row
+    assert all(i["word"] == word and i["reason"] for i in issues), row
+`,
+      ],
+      { cwd: new URL('../lyric-harness/', import.meta.url), input: JSON.stringify(samples) }
+    );
+    console.log('Catalog reading samples', samples.length, [...groups.keys()]);
+    for (const [index, group] of [...measures.values()].entries()) {
+      const draw = draws[index];
+      await host.begin();
+      let from = draw.seed;
+      let target, sweep;
+      do {
+        target = group[from % group.length];
+        sweep = measured(
+          await host.run('lyric_sweep', {
+            ...catalogSelection({ song_form: target.form }),
+            draw: DRAWABLE,
+            seed_from: from,
+            count: fields('lyric_sweep').count.minimum,
+          })
+        );
+        if (!sweep.accepted_shown.length) {
+          assert.ok(
+            sweep.planner_refusals?.some((r) => r.scope === 'seed'),
+            sweep.report
+          );
+          assert.ok(sweep.window.next_seed_from > from);
+          from = sweep.window.next_seed_from;
+        }
+      } while (!sweep.accepted_shown.length);
+      const seed = sweep.accepted_shown[from % sweep.accepted_shown.length];
+      const {
+        kind,
+        lines: [line],
+      } = target.check;
+      const tag = draw.tag;
+      const planned = await host.run('lyric_plan', { seed });
+      const { plan } = measured(await host.read(planned.operation_id, 'full'));
+      const words = draw.words.map(({ word }) => word);
+      measured(await host.run('lyric_screen', { words }));
+      const source = drawLines({
+        tag: `${tag}/draft`,
+        seed,
+        n: plan.total_lines,
+        nonwords: words.length,
+        readable: true,
+        plain: true,
+        letters: true,
+      });
+      const draft = source.lines.map(({ line }) => line);
+      const word = source.nonwords.join('-');
+      draft[line - 1] = [...words, word].join(' ');
+      const token = draft[line - 1].split(' ').indexOf(word) + 1;
+      const op = await host.run('lyric_grade', { seed, draft });
+      const summary = measured(op);
+      assert.equal(summary.exit_code, 2);
+      assert.equal(summary.certified, false);
+      assert.match(summary.next, /`blocking`/);
+      const { coverage } = measured(
+        await host.call('get_operation', {
+          operation_id: op.operation_id,
+          detail: 'coverage',
+          lines: [line],
+        })
+      );
+      const rows = coverage.obligations.filter((o) => o.layer === 'catalog_form');
+      assert.ok(rows.every((row) => row.lines.includes(line)));
+      const [row, ...duplicates] = rows.filter((o) => o.kind === kind);
+      assert.ok(row && !duplicates.length, JSON.stringify(rows));
+      assert.equal(row.status, 'refused');
+      assert.deepEqual(row.lines, [line]);
+      assert.ok(summary.blocking.some((s) => s.includes(row.id)));
+      assert.deepEqual(
+        row.reading_issues.map((issue) => issue.piece),
+        source.nonwords
+      );
+      for (const issue of row.reading_issues) {
+        assert.equal(issue.token, token);
+        assert.equal(issue.word, word);
+        assert.equal(issue.line, line);
+        assert.equal(issue.source, 'unknown');
+        assert.ok(issue.reason);
+        for (const text of [summary.next, ...summary.blocking.filter((s) => s.includes(row.id))]) {
+          assert.ok(
+            text.includes(row.id) &&
+              text.includes(`L${line} token ${token} “${word}”`) &&
+              text.includes(issue.reason),
+            text
+          );
+        }
+      }
+    }
+  }
+);
+
+test(
   'editorial function readings bind the submitted text through grade, reconnect and revision',
   { timeout: 300_000 },
   async (t) => {
@@ -3370,6 +3552,30 @@ test(
       assert.notEqual(summary.measurement_status, 'refused', JSON.stringify(summary));
       const full = measured(await host.read(op.operation_id, 'full'));
       assert.ok(full.coverage?.catalog_form, full.stderr || full.report);
+      if (tool === 'lyric_grade' && full.coverage.catalog_form.verdict === 'unknown') {
+        const rows = full.coverage.obligations.filter(
+          (o) => o.kind === 'declared-textual-function'
+        );
+        const blocked = summary.blocking.filter((s) => s.includes('declared-textual-function'));
+        assert.equal(blocked.length, plan.sections.length);
+        assert.doesNotMatch(blocked.join(' '), /pronunciations/);
+        assert.equal(rows.length, plan.sections.length);
+        for (const [index, section] of plan.sections.entries()) {
+          const { role } = section.divisionPath.at(-1);
+          assert.ok(
+            blocked.some(
+              (s) =>
+                s.includes(`section ${index + 1} (${role})`) &&
+                s.includes('catalog_function_readings')
+            )
+          );
+          assert.ok(
+            rows.some(
+              (row) => row.section === index + 1 && row.role === role && row.status === 'refused'
+            )
+          );
+        }
+      }
       return full.coverage.catalog_form;
     };
     const first = await grade('lyric_grade', { draft });

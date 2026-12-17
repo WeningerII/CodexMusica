@@ -22,7 +22,12 @@
 import { createHash } from 'node:crypto';
 import { isStanding, screenLimit } from './lyric_tools.js';
 import { catalogSelection } from './lyric_workflow.js';
-import { findingForRow, obligationLines, unjudgedWords } from './coverage_advice.js';
+import {
+  catalogDiagnostic,
+  findingForRow,
+  obligationLines,
+  unjudgedWords,
+} from './coverage_advice.js';
 
 export const SHORT_VIEW_TOOLS = new Set([
   'lyric_grade',
@@ -206,6 +211,11 @@ export function blockingOf(verdict) {
   const perLine = new Map();
   const unplaced = [];
   const refused = verdict.coverage?.refused_obligations || [];
+  const catalog = new Map(
+    (verdict.coverage?.obligations || [])
+      .filter((o) => o.layer === 'catalog_form' && o.status === 'refused' && o.reason)
+      .map((o) => [o.id, o])
+  );
   const functionDetails = refused.filter(
     (id) => id.startsWith('function:') && id !== 'function:draft'
   );
@@ -214,6 +224,10 @@ export function blockingOf(verdict) {
     // already render its cause. Keep unlocated function failures visible.
     if (id === 'function:draft' && functionDetails.length && functionDetails.every(obligationLines))
       continue;
+    if (catalog.has(id)) {
+      out.push(`not judged — ${catalogDiagnostic(catalog.get(id))}`);
+      continue;
+    }
     const lines = obligationLines(id);
     if (!lines) {
       unplaced.push(id);
@@ -707,7 +721,7 @@ export function detailOf(verdict, part, lines) {
         ? {
             ...cov,
             obligations: (cov.obligations || []).filter((o) =>
-              touches(Number.isInteger(o.line) ? [o.line] : obligationLines(o.id))
+              touches(Number.isInteger(o.line) ? [o.line] : (o.lines ?? obligationLines(o.id)))
             ),
           }
         : (cov ?? null);

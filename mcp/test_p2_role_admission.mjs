@@ -19,12 +19,13 @@ import { drawLines } from './corpus_lines.mjs';
 // The one sung line, and the line a changed blueprint carries instead,
 // drawn by seed from the song collection (the owner's rule, 1 Dec 2026: no
 // typed writing in tests).
-const [LINE, CHANGED] = drawLines({
+const drawn = drawLines({
   n: 2,
   tag: 'p2-role-admission/line',
   words: '3-8',
   plain: true,
-}).lines.map((d) => d.line);
+});
+const [LINE, CHANGED] = drawn.lines.map((d) => d.line);
 assert.notEqual(LINE, CHANGED);
 
 const base = {
@@ -145,7 +146,9 @@ test('real MCP admission and synthetic continuation rejection', async (t) => {
       return originalAdmit(...args);
     };
     // Only the external worker boundary is intercepted; never fake a passing result.
-    bridge.runVerb = async () => {
+    let lastArgs;
+    bridge.runVerb = async (args) => {
+      lastArgs = args;
       operations++;
       throw new Error('P2_EXTERNAL_WORKER_BOUNDARY');
     };
@@ -219,6 +222,19 @@ test('real MCP admission and synthetic continuation rejection', async (t) => {
     }
     assert.equal(admissions, 17);
     assert.equal(operations, 4);
+    await t.test('seeded titles survive admission and NUL is refused before dispatch', async () => {
+      for (const { line: title } of drawn.lines) {
+        const forbidden = title + '\u0000';
+        for (const [tool, schema] of Object.entries(LYRIC_TOOL_SCHEMAS)) {
+          if (!schema.title) continue;
+          assert.ok(schema.title.parse(title) === title);
+          assert.ok(!schema.title.safeParse(forbidden).success);
+          await call(tool, { seed: drawn.seed, title: forbidden }, /title/i, 0, 0);
+        }
+        await call('lyric_plan', { seed: drawn.seed, title }, boundary, 1, 1);
+        assert.ok(lastArgs.includes(`--title=${title}`));
+      }
+    });
   } finally {
     bridge.admit = originalAdmit;
     bridge.runVerb = originalRun;

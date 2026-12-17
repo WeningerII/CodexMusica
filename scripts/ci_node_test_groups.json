@@ -631,6 +631,10 @@
           "group": "a"
         },
         {
+          "name": "catalog coverage locates unresolved readings in the draft and line-filtered detail",
+          "group": "d"
+        },
+        {
           "name": "editorial function readings bind the submitted text through grade, reconnect and revision",
           "group": "d"
         },
