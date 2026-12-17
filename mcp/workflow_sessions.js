@@ -1679,8 +1679,8 @@ export class WorkflowSessions {
 
   // The verdict of a lyric song's final result, or null: a completed
   // lyric_revise that finished clean (exit 0, certified), or a completed
-  // lyric_check of supplied lyrics, exit 0, measured and certified, which
-  // names no further call.
+  // lyric_check of supplied lyrics, exit 0, measured and certified, whose
+  // outcome is finished.
   finalVerdict(record, session, result) {
     if (session?.task?.domain !== 'lyrics' || record.state !== 'completed' || result?.isError)
       return null;
@@ -1691,8 +1691,7 @@ export class WorkflowSessions {
       return null;
     const outcome = outcomeOf(tool, v, record.intent.action?.arguments || {});
     if (tool === 'lyric_revise' && outcome?.kind === 'finished') return { tool, v };
-    if (tool === 'lyric_check' && outcome?.kind === 'decision' && outcome.call == null)
-      return { tool, v };
+    if (tool === 'lyric_check' && outcome?.kind === 'finished') return { tool, v };
     return null;
   }
 
