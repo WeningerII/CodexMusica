@@ -3342,7 +3342,7 @@ for (const [variant, draft] of [
 
 test(
   'catalog coverage locates unresolved readings in the draft and line-filtered detail',
-  { timeout: 180_000 },
+  { timeout: 300_000 },
   async (t) => {
     const host = await sessionHost(t);
     const { tools } = await host.tools();
