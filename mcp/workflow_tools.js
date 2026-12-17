@@ -207,6 +207,13 @@ const RAW_RESTART =
 const SESSION_RESTART =
   '`new_run: true` with no draft and the latest session_id starts from the song as the last lyric_revise left it';
 function sessionDescription(name, text, compatibility) {
+  if (name === 'lyric_sweep')
+    return text.replace(
+      'The window size can affect which catalog setting and seed are accepted.',
+      compatibility
+        ? 'In a session, follow the call named in the outcome.'
+        : 'Follow the call named in the outcome.'
+    );
   if (name !== 'lyric_revise' || !text.includes(RAW_RESTART)) return text;
   return text.replace(
     RAW_RESTART,
@@ -477,6 +484,16 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
       if (privateInput.has(key)) {
         if (compatibility)
           shape[key] = schema.optional().describe(CALLER_MANAGED + (schema.description ?? ''));
+      } else if (tool.name === 'lyric_sweep' && key === 'seed_from') {
+        shape[key] = schema.optional().describe(schema.description);
+      } else if (tool.name === 'lyric_sweep' && key === 'count') {
+        shape[key] = schema
+          .optional()
+          .describe(
+            compatibility
+              ? 'How many consecutive seeds to plan. In a session, send the count only when the person gave it or a next call names it. Otherwise the program draws it by seed from the allowed window sizes. A call without a session requires a count.'
+              : 'How many consecutive seeds to plan. Send the count only when the person gave it or a next call names it. Otherwise the program draws it by seed from the allowed window sizes.'
+          );
       } else if (SESSION_PARAMETERS[key]) {
         shape[key] = schema.describe(
           SESSION_PARAMETERS[key] +

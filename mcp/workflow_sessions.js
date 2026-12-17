@@ -1,11 +1,13 @@
 // Clients own short capabilities; the service owns exact workspaces and receipts.
 // JobStore's single-successor admission makes a retried submission observe the
 // same operation. A process restart never silently redispatches paid work.
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
+import { sweepCount } from './lyric_form.js';
 import {
   BRIEF_WIRE_SONG,
+  LYRIC_TOOL_SCHEMAS,
   admitLyricCall,
   forgetSong as forgetSongData,
   touchSong as touchSongData,
@@ -29,6 +31,7 @@ import { HTTP_REQUEST_BYTES, jsonBytes } from './payload_limits.js';
 import { sessionView, verdictShape, DETAIL_FOR, LINE_PARTS, LINE_TOOLS } from './verdict_view.js';
 import {
   PLAN_FIELDS,
+  MAX_SWEEP_START,
   droppedOf,
   nextCreationCall,
   outcomeOf,
@@ -636,8 +639,10 @@ export async function executeNative(session, name, input) {
       session: next.native,
       verifySurface: false,
     });
-    const result = await withExecutionContext(childExecutionContext({ hostDraft }), () =>
-      client.call(name, args)
+    const drawnSweepCount = name === 'lyric_sweep' && session.given_sweep_count === undefined;
+    const result = await withExecutionContext(
+      childExecutionContext({ hostDraft, drawnSweepCount }),
+      () => client.call(name, args)
     );
     // The client drops a stopped run's continuation itself: a stop's archived
     // journal is provenance, not another pending question.
@@ -670,6 +675,8 @@ export class WorkflowSessions {
     execute = executeNative,
     createBudget = createOperationBudget,
     maxActive = 16,
+    drawSweepStart = () => randomInt(MAX_SWEEP_START + 1),
+    drawSweepCount = sweepCount,
     // Deletes what a song stored outside its receipts (lyric_tools.js).
     forgetSong = forgetSongData,
     touchSong = touchSongData,
@@ -692,6 +699,8 @@ export class WorkflowSessions {
     this.execute = execute;
     this.createBudget = createBudget;
     this.maxActive = maxActive;
+    this.drawSweepStart = drawSweepStart;
+    this.drawSweepCount = drawSweepCount;
     this.active = new Map();
     // Only lyric work is queued in the background; recipe calls are awaited
     // by their own request and do not count against the lyric queue.
@@ -960,6 +969,25 @@ export class WorkflowSessions {
         tool === 'lyric_revise' && !args.new_run ? session.native?.continuation?.args : null;
       admitLyricCall(tool, carried ? { ...carried, ...definedArgs(args) } : args);
     }
+    // Keep the caller's action intact for duplicate matching. Journal the draw
+    // alongside it so even a crash before the first worker turn is recoverable.
+    let effectiveSeed;
+    let effectiveCount;
+    if (tool === 'lyric_sweep') {
+      effectiveSeed =
+        args.seed_from ??
+        (resumed
+          ? parent.intent.effective_seed_from
+          : (session.drawn_sweep_start ?? this.drawSweepStart()));
+      if (args.seed_from === undefined) session.drawn_sweep_start = effectiveSeed;
+      if (args.count !== undefined) session.given_sweep_count = args.count;
+      // Older interrupted sweeps had a required count in the original action.
+      effectiveCount = resumed
+        ? (parent.intent.effective_count ?? args.count)
+        : (session.given_sweep_count ??
+          this.drawSweepCount(effectiveSeed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count));
+      args = { ...args, seed_from: effectiveSeed, count: effectiveCount };
+    }
     // A receipt written by an earlier release is copied here unchanged, so the
     // single-successor rule holds for it in the store that admits the
     // successor; the store adopts it in the same admission as the new record.
@@ -973,6 +1001,9 @@ export class WorkflowSessions {
           ...(parent ? { continuation_id: sessionId } : {}),
           integration: INTEGRATION,
           action,
+          ...(tool === 'lyric_sweep'
+            ? { effective_seed_from: effectiveSeed, effective_count: effectiveCount }
+            : {}),
         },
         this.build,
         {
