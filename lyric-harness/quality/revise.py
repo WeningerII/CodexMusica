@@ -1383,6 +1383,7 @@ class Reviser:
         # entry points opt into mandatory pair bans, without candidate menus.
         self.writing = writing
         self.writing_policy = WRITING_POLICY if writing else None
+        self._count_work = None
         self._engine = None
         self._matrix_cache = {}
         self._line_read_cache = collections.OrderedDict()
@@ -1710,19 +1711,33 @@ class Reviser:
         # lexicon is constant, as for its existing matrix/field caches). Custom
         # readers and fallback readers may carry state, so they never enter it.
         cacheable = type(self.lex) is Lexicon and self.lex.g2p_fallback is None
+        work = self._count_work
+        if work is not None:
+            import json
+            pins = collections.defaultdict(list)
+            for row in self.lex.pronunciations:
+                pins[row["line"]].append(json.dumps(row, sort_keys=True))
+            keys = []
         for i, line in enumerate(lines):
             read_key = (line, id(self.lex), id(self.lex.entries),
                         self.lex.strip_parens, self._promote())
-            hit = self._line_read_cache.get(read_key) if cacheable else None
+            if work is not None:
+                read_key = (line, tuple(pins[line]), self.lex.strip_parens, self._promote())
+                keys.append(read_key)
+                hit = work.get(read_key)
+            else:
+                hit = self._line_read_cache.get(read_key) if cacheable else None
             if hit is None:
                 ancs, last, _ = line_anchors(self.lex, line, promote=self._promote())
                 rec = line_readability(self.lex, line, ancs)
                 hit = (ancs, last, rec)
-                if cacheable:
+                if work is not None:
+                    work[read_key] = hit
+                elif cacheable:
                     self._line_read_cache[read_key] = hit
                     while len(self._line_read_cache) > 256:
                         self._line_read_cache.popitem(last=False)
-            elif cacheable:
+            elif cacheable and work is None:
                 self._line_read_cache.move_to_end(read_key)
             ancs, last, rec = hit
             # Position belongs to this draft, never to the cached line. Copy
@@ -1746,6 +1761,14 @@ class Reviser:
         mk = self._score_memo_key(profile) if _score_memo_enabled() else None
         for i in range(n):
             for j in range(i + 1, n):
+                if work is not None:
+                    # Keep the last score per position. Declaration and
+                    # lexicon settings are fixed throughout this inspection.
+                    inputs = (keys[i], keys[j], profile)
+                    previous = work.get((i, j))
+                    if previous is not None and previous[0] == inputs:
+                        matrix[i][j] = matrix[j][i] = previous[1]
+                        continue
                 s = None
                 if mk is not None:
                     pk = (lines[i], lines[j]) + mk
@@ -1762,6 +1785,8 @@ class Reviser:
                         while len(_SCORE_MEMO) > SCORE_MEMO_CAP:
                             _SCORE_MEMO.popitem(last=False)
                             _SCORE_MEMO_TALLY["evicted"] += 1
+                if work is not None:
+                    work[i, j] = inputs, s
                 matrix[i][j] = matrix[j][i] = s
         out = (anchors, endwords, records, matrix)
         if len(self._matrix_cache) > 8:
@@ -4659,10 +4684,17 @@ class Reviser:
                 or isinstance(blueprint, dict) and blueprint.get("song_form")):
             from quality.catalog_grading import _count_readers
             best = None
+            # One inspection owns the shared work. Pinned readers differ only
+            # in their occurrence declarations. Keep every verdict separate.
+            shared = {}
             for reader in _count_readers(self.lex, lines, blueprint):
-                # Never reuse scores cached under another pronunciation.
                 trial = Reviser(reader, self.decl, self.rdecl, self.floor, self.writing)
                 trial._pronunciation_origin = self._pronunciation_origin
+                from quality.lexicon_supplement import SupplementedLexicon
+                # Both built-in readers leave their dictionary and supplement
+                # unchanged on lookup. A fallback or subclass may carry state.
+                if type(reader) in (Lexicon, SupplementedLexicon) and reader.g2p_fallback is None:
+                    trial._count_work = shared
                 result = trial.inspect(lines, mandate, profile, blueprint, subdivision, assume)
                 cost = (len(result["coverage"]["refused_obligations"])
                         + sum(f.severity == "flag" for f in result["whole"])
@@ -4704,7 +4736,17 @@ class Reviser:
                 "those anchors; no line-end predictability, suffix or stock-pair "
                 "finding stands in for that measurement. Lexical and other "
                 "whole-draft checks still run on the complete draft.", []))
-        for f in fl.check(lines, pseudo):
+        work = self._count_work
+        if work is None or type(fl) is not SlopFloor:
+            findings = fl.check(lines, pseudo)
+        else:
+            # The floor has its own fixed lexicon. _floor_for supplies the
+            # projected pair list and pseudo-scheme, never the trial reader.
+            key = (tuple(lines), pseudo, tuple(fl._pairs(lines, pseudo)))
+            if key not in work:
+                work[key] = fl.check(lines, pseudo)
+            findings = copy.deepcopy(work[key])
+        for f in findings:
             if f.locations:
                 for ln in dict.fromkeys(f.locations):
                     add(ln, f)
@@ -7635,7 +7677,7 @@ class Reviser:
 
     def brief(self, lines, mandate=None, profile=None, blueprint=None,
               subdivision=None, assume=None, *, include_offers=True,
-              target_lines=None, _verify_fields_only=False):
+              target_lines=None, _verify_fields_only=False, _inspect=None):
         """-> [Brief], one per line that needs work. Lines with no findings are
         absent, because the loop revises FLAGGED LINES ONLY.
 
@@ -7702,7 +7744,7 @@ class Reviser:
         # Only an actual requested question needs candidate enumeration;
         # selecting a question never restricts the underlying inspection.
         targets = None if target_lines is None else frozenset(target_lines)
-        found = self.inspect(lines, mandate, profile=profile,
+        found = (_inspect or self.inspect)(lines, mandate, profile=profile,
                              blueprint=blueprint, subdivision=subdivision,
                              assume=assume)
         m = found["mandate"]

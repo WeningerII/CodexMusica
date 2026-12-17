@@ -6,6 +6,8 @@ from pathlib import Path
 import random
 import subprocess
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import lyric_harness as lh
 from quality import corpus_lines as corpus, g2p
@@ -192,6 +194,112 @@ class CatalogCountReadings(unittest.TestCase):
         actual = {tuple(tuple(_size(r["phones"]) for r in reader.pronunciations
                               if r["line"] == line) for line in lines) for reader in readers}
         self.assertEqual(actual, set(product(*expected)))
+
+    def test_inspection_work_is_local_and_verdict_neutral(self):
+        from quality.revise import Reviser
+        from quality.schemes import Mandate
+
+        # Reversing the readings of a repeated word preserves the count.
+        pairs = {w: sum(map(_size, rows)) for w, rows in self.variable.items()
+                 if len(rows) == len({min(map(_size, rows)), max(map(_size, rows))})
+                 and not lh._rules_bearing(self.lex, w)}
+        # A partial draft leaves unfilled positions standing. Include fixed
+        # lines so both changed and unchanged pairs are measured.
+        sizes = {_size(p) for rows in self.variable.values() for p in rows}
+        choices = [(form, r) for form in self.settings for r in form["lineRequirements"]
+                   if r["line"] <= len(sizes) and r.get("syllables") in pairs.values()
+                   and any(other["line"] != r["line"] and other["line"] <= len(sizes)
+                           and other["syllables"] != min(sizes) for other in form["lineRequirements"])
+                   and not {"stress", "stresses", "stressEnding"}.intersection(r)]
+        form, row = self.rng.choice(choices)
+        requirements = form["lineRequirements"]
+        word = self.rng.choice([w for w, n in pairs.items() if n == row["syllables"]])
+        fixed = [w for w, rows in self.lex.entries.items() if w.isascii() and w.isalpha()
+                 and len(rows) == 1 and _size(rows[0]) == min(sizes)
+                 and len(self.lex.pronunciation_variants(w)) == 1]
+        lines = self.rng.sample(fixed, len(sizes))
+        lines[row["line"] - 1] = " ".join([word] * len(self.variable[word]))
+        lex = copy.copy(self.lex)
+        lex.catalog_selection = lh._contract_selector(form)
+        lex.catalog_line_requirements = requirements
+        rv = Reviser(lex=lex, writing=True)
+        mandate = Mandate(n_lines=len(lines))
+        original = Reviser.inspect
+
+        def run(enabled):
+            stores, trials = [], []
+
+            def inspect(reader, *args, **kwargs):
+                if reader is rv:
+                    self.assertIsNone(reader._count_work)
+                    return original(reader, *args, **kwargs)
+                stores.append(reader._count_work)
+                if not enabled:
+                    reader._count_work = None
+                result = original(reader, *args, **kwargs)
+                trials.append((reader.lex.pronunciations, result))
+                return result
+
+            with patch.object(Reviser, "inspect", inspect):
+                result = rv.inspect(lines, mandate)
+            self.assertGreater(len(trials), 1)
+            self.assertTrue(all(store is stores[0] for store in stores))
+            self.assertIsNone(rv._count_work)
+            return stores[0], (trials, result)
+
+        first, expected = run(True)
+        second, actual = run(True)
+        self.assertTrue(first and second)
+        self.assertIsNot(first, second)
+        self.assertEqual(expected, actual)
+        self.assertEqual(expected, run(False)[1])
+
+    def test_report_handoff_is_single_use_and_checks_every_input(self):
+        from quality.revise import Reviser
+        from quality.schemes import Mandate
+
+        word = self.rng.choice(sorted(self.variable))
+        lines = self.rng.sample(sorted(self.variable), len(self.variable[word]))
+        rv = Reviser(lex=copy.copy(self.lex))
+        mandate = Mandate(n_lines=len(lines))
+        args = dict(draft=lines, mandate=mandate, profile=None, blueprint=None,
+                    subdivision=None, assume=None)
+        handoff = lh._report_inspector(rv)
+        with patch.object(rv, "inspect", wraps=rv.inspect) as inspect:
+            first = handoff(**args)
+            self.assertIs(first, handoff(**args))
+            inspect.assert_called_once()
+            fresh = handoff(**args)
+            self.assertIsNot(first, fresh)
+            self.assertEqual(first, fresh)
+            self.assertEqual(inspect.call_count, 2)
+
+        # Probe the comparison independently of validation of the changed input.
+        def check(change, **options):
+            inputs = {**args, **options}
+            handoff = lh._report_inspector(rv)
+            with patch.object(rv, "inspect", side_effect=[first, fresh]) as inspect:
+                self.assertIs(first, handoff(**inputs))
+                change(inputs)
+                self.assertIs(fresh, handoff(**inputs))
+                self.assertEqual(inspect.call_count, 2)
+                inspect.assert_called_with(inputs["draft"], inputs["mandate"], inputs["profile"],
+                                           inputs["blueprint"], inputs["subdivision"], inputs["assume"])
+
+        for key in args:
+            with self.subTest(argument=key):
+                check(lambda inputs: inputs.update({key: object()}))
+        for owner, fields in ((rv, ("decl", "rdecl", "writing", "_pronunciation_origin")),
+                              (rv.lex, ("pronunciations", "strip_parens"))):
+            for key in fields:
+                with self.subTest(attribute=key), patch.object(owner, key, getattr(owner, key)):
+                    check(lambda _: setattr(owner, key, object()))
+        check(lambda inputs: inputs["draft"].append(word), draft=lines.copy())
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "blueprint"
+            path.write_text(json.dumps(self.rng.choice(self.settings)))
+            check(lambda _: path.write_text(path.read_text() + " "), blueprint=path)
+            check(lambda _: path.unlink(), blueprint=path)
 
     def test_no_guesses_or_override_of_the_writers_reading(self):
         for word in self.rng.sample(sorted(self.variable), len(self.settings)):
