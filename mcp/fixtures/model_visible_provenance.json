@@ -46,8 +46,16 @@
     {
       "literal": "outcome",
       "category": "field-or-value",
-      "at": ["instructions", "lyric_check description", "systemInstruction"],
+      "at": [
+        "instructions",
+        "lyric_check description",
+        "get_operation description",
+        "systemInstruction"
+      ],
       "contexts": [
+        "song. After each result, send the call its `outcome` names, with the draft or answer that call",
+        "a new song, send the call the verdict's `outcome` names (the receipt's `outcome` on a refusal)",
+        "verdict's `outcome` names (the receipt's `outcome` on a refusal) with the latest session_id",
         "proceed without asking. Follow the check's `outcome`: finished when clean, the named call when",
         "which are measurements. Follow the check's `outcome`: finished when clean, the named call when"
       ],
