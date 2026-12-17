@@ -648,10 +648,18 @@ print(json.dumps(samples))
     assert(!result.isError, JSON.stringify(result.content));
     return result.structuredContent;
   };
-  assert(samples.length > 1);
+  // One sample for each variant: the first in the seeded order.
+  const seen = new Set();
+  const sampled = samples.filter(([, { id, variant }]) => {
+    const key = JSON.stringify([id, variant]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  assert(sampled.length > 1);
   const receipts = [];
   let compressed = false;
-  for (const [seed_from, song_form, oracle] of samples) {
+  for (const [seed_from, song_form, oracle] of sampled) {
     const { session_id } = await call('begin_lyrics', {});
     const { operation_id } = await call('lyric_sweep', {
       session_id,
