@@ -15,7 +15,11 @@ import { connectConnector } from './client.js';
 import { requestDigest } from './job_store.js';
 import { draftFromText, normalizeDraftLines, textRows } from './lyric_text.js';
 import { createOperationBudget } from './paid_budget.js';
-import { childExecutionContext, withExecutionContext } from './execution_context.js';
+import {
+  childExecutionContext,
+  requestContext,
+  withExecutionContext,
+} from './execution_context.js';
 import { CONNECTOR_CONTRACT_VERSION } from './contract_version.js';
 import {
   assertContinuationSemantics,
@@ -607,8 +611,26 @@ export async function executeNative(session, name, input) {
       verifySurface: false,
     });
     const drawnSweepCount = name === 'lyric_sweep' && session.given_sweep_count === undefined;
+    let sweepCheck;
+    if (name === 'lyric_sweep') {
+      const { originalSweep, onCheckpoint } = requestContext();
+      const { checksum, ...previous } = next.sweep_check ?? {};
+      delete next.sweep_check;
+      sweepCheck = {
+        original: originalSweep ?? input,
+        previous: checksum === requestDigest(previous) ? previous : null,
+        reuse: () => {
+          next.sweep_check = session.sweep_check;
+        },
+        save: (value) => {
+          const receipt = { ...value, checksum: requestDigest(value) };
+          onCheckpoint?.({ sweep_check: receipt });
+          next.sweep_check = receipt;
+        },
+      };
+    }
     const result = await withExecutionContext(
-      childExecutionContext({ hostDraft, drawnSweepCount }),
+      childExecutionContext({ hostDraft, drawnSweepCount, sweepCheck }),
       () => client.call(name, args)
     );
     // The client drops a stopped run's continuation itself: a stop's archived
@@ -962,7 +984,7 @@ export class WorkflowSessions {
     }
     if (domain === 'lyrics') this.queued.add(id);
     const promise = new Promise((resolve) => setImmediate(resolve))
-      .then(() => this.run(id, session, tool, args))
+      .then(() => this.run(id, session, tool, args, action.arguments))
       .finally(() => {
         this.active.delete(id);
         this.queued.delete(id);
@@ -971,7 +993,7 @@ export class WorkflowSessions {
     return this.status(id, domain);
   }
 
-  async run(id, session, name, args) {
+  async run(id, session, name, args, original) {
     let budget;
     // Kept in scope for the catch: a result the store refuses as too large was
     // still executed, and the refusal says so.
@@ -985,6 +1007,7 @@ export class WorkflowSessions {
           signal: controller.signal,
           budget,
           jobId: id,
+          originalSweep: name === 'lyric_sweep' ? original : undefined,
           onCheckpoint: (value) => this.store.checkpoint(id, value),
           onProposerUsage: (value) => this.store.proposerUsage(id, value),
         },
@@ -1069,6 +1092,8 @@ export class WorkflowSessions {
   resumeSnapshot(record, original, { vouch = false } = {}) {
     const session = clone(original);
     this.assertSemantics(session);
+    if (record.intent.action.tool === 'lyric_sweep' && record.progress?.sweep_check)
+      session.sweep_check = clone(record.progress.sweep_check);
     if (record.intent.action.tool !== 'lyric_revise') return session;
     if (session.writer === 'kitchen') throw retiredWriter();
     const progress = record.progress;

@@ -3,6 +3,8 @@ import { projectSongFormCreation } from '../src/song-form-creation.mjs';
 import { formMandate, printedPhraseSetting } from '../src/song-form-mandate.mjs';
 import {
   automaticFormCandidates,
+  catalogDigest,
+  catalogPopulation,
   namedFormCandidates,
   catalogReadingFlag,
   prepareFormReview,
@@ -1927,6 +1929,66 @@ async function pastedFormMandate(a, lines) {
     };
   }
   return catalogCheck;
+}
+
+// A window changes which seeds are tried, never which settings the request rules out.
+function sweepDeclarations({ seed_from: _start, count: _count, ...declarations }) {
+  return declarations;
+}
+
+async function checkSweep(dir, original, effective, argv) {
+  const sink = requestContext().sweepCheck;
+  const previous = sink?.previous;
+  if (
+    previous?.version === 1 &&
+    previous.digest === (await catalogDigest()) &&
+    isDeepStrictEqual(sweepDeclarations(previous.original), sweepDeclarations(original))
+  ) {
+    sink.reuse();
+    return;
+  }
+  const { digest, settings } = await catalogPopulation(original);
+  if (!settings.length && original.form === undefined) return;
+  const { seed_from, count, draw } = effective;
+  const input = { version: 1, original, window: { seed_from, count, draw }, digest };
+  const file = path.join(dir, 'catalog-check.json');
+  await writeFile(file, JSON.stringify({ ...input, settings }), 'utf8');
+  const check = `--catalog-check=${file}`;
+  // Only raw calls can use a native form. They have no settings to project
+  // or checkpoint and can run both phases in the same invocation.
+  if (!sink && original.form !== undefined) {
+    argv.push(check);
+    return;
+  }
+  const result = await runVerb([...argv, check]);
+  if (result.code !== 0) return result;
+  const checked = result.lyric_result?.sweep_check;
+  if (
+    checked?.version !== input.version ||
+    checked.digest !== digest ||
+    checked.size !== settings.length ||
+    !checked.excluded
+  )
+    return;
+  const coverage = settings.map(({ contract: _contract, ...entry }, index) => {
+    const reason = checked.excluded[index];
+    return reason === undefined ? entry : { ...entry, reason };
+  });
+  const incompatible =
+    !checked.limited &&
+    coverage.some((s) => s.status === 'fixed') &&
+    coverage.every(
+      (s) =>
+        ['unsupported', 'ineligible', 'deferred'].includes(s.status) ||
+        (s.status === 'fixed' && (s.reason || checked.request))
+    );
+  sink?.save({
+    ...input,
+    coverage,
+    incompatible,
+    ...(checked.request ? { request: checked.request } : {}),
+    ...(checked.limited ? { limited: true } : {}),
+  });
 }
 
 async function creationSetting(a, sweep = false) {
@@ -4640,6 +4702,7 @@ export function registerLyricTools(server, tool) {
       inputSchema: LYRIC_TOOL_SCHEMAS.lyric_sweep,
     },
     async (a) => {
+      const original = requestContext().sweepCheck?.original ?? a;
       const automatic = isAutomaticForm(a);
       if (automatic && (a.catalog_variant !== undefined || a.catalog_counts !== undefined))
         throw refuse('catalog_variant and catalog_counts require catalog_form.');
@@ -4661,27 +4724,33 @@ export function registerLyricTools(server, tool) {
       // by construction rather than by validation.
       const args = ['plan', `--sweep=${from}-${from + n}`];
       if (wants.length) args.push(`--want=${wants.join(';')}`);
-      const { contract, candidates: named } = automatic ? {} : await creationSetting(a, true);
       if (a.catalog_form === undefined && a.form) args.push(`--form=${a.form}`);
-      if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
       if (a.lines != null) args.push(`--lines=${a.lines}`);
       if (a.relation) args.push(`--relation=${a.relation}`);
       declarationArgs(args, a);
       // Raw engine: a value and a draw for one field refuse; nothing is
       // required when the form and seed can supply it.
       const conflict = statementConflict(statementsOf(a).conflict, 'STATEMENT_CONFLICT');
-      if (conflict) throw refuse(conflict);
-      const r =
-        automatic || named
-          ? await withTempDir(async (dir) => {
-              const candidates = named ?? (await automaticFormCandidates(a));
-              if (!candidates.length)
-                throw refuse('No setting in the automatic catalog draw fits the supplied length.');
-              const file = path.join(dir, 'form-candidates.json');
-              await writeFile(file, JSON.stringify(candidates), 'utf8');
-              return runVerb([...args, `--catalog-candidates=${file}`]);
-            })
-          : await runVerb(args);
+      const { r, contract, named } = await withTempDir(async (dir) => {
+        const paths = a.catalog_counts?.map((c) => c.path) ?? [];
+        const invalid =
+          conflict ||
+          (a.form !== undefined && a.catalog_form !== undefined) ||
+          new Set(paths).size !== paths.length;
+        const failure = invalid ? null : await checkSweep(dir, original, a, args);
+        const { contract, candidates: named } = automatic ? {} : await creationSetting(a, true);
+        if (conflict) throw refuse(conflict);
+        if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
+        if (automatic || named) {
+          const candidates = named ?? (await automaticFormCandidates(a));
+          if (!candidates.length)
+            throw refuse('No setting in the automatic catalog draw fits the supplied length.');
+          const file = path.join(dir, 'form-candidates.json');
+          await writeFile(file, JSON.stringify(candidates), 'utf8');
+          args.push(`--catalog-candidates=${file}`);
+        }
+        return { r: failure ?? (await runVerb(args)), contract, named };
+      });
       const v = verdictOf(r);
       const selected = r.lyric_result?.sweep?.catalog_selection;
       if ((automatic || named) && selected && v.exit_code === 0) {

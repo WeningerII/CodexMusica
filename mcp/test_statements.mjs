@@ -62,7 +62,7 @@ import {
 } from './statement_fixture.mjs';
 import { describeForm, realizeForm } from '../src/song-forms.mjs';
 import { projectSongFormCreation } from '../src/song-form-creation.mjs';
-import { automaticFormCandidates } from './lyric_form.js';
+import { automaticFormCandidates, catalogPopulation } from './lyric_form.js';
 
 const groupedTests = groupRegistry.createRegistrar(nativeTest, 'mcp/test_statements.mjs');
 const test = groupedTests.test;
@@ -1838,6 +1838,146 @@ const SESSION_SURFACES = [
   ['/mcp/chatgpt', (sessions) => buildWorkflowServer({ domain: 'lyrics', sessions })],
 ];
 
+test('the first sweep covers source alternatives, supplied counts and unresolved occurrences', async () => {
+  const { createHash } = await import('node:crypto');
+  const digest = createHash('sha256').update(JSON.stringify(catalog)).digest('hex');
+  const positions = catalog.flatMap(({ patterns }, row) =>
+    (patterns.length ? [...patterns.keys()] : [null]).map((variant) => [row, variant])
+  );
+  const inspect = async (id, counts = {}, variant) => {
+    const args =
+      id === undefined
+        ? {}
+        : {
+            catalog_form: id,
+            catalog_variant: variant,
+            catalog_counts: Object.entries(counts).map(([path, count]) => ({ path, count })),
+          };
+    const result = await catalogPopulation(args);
+    assert.equal(result.digest, digest);
+    const expected = positions.filter(
+      ([r, v]) =>
+        (id === undefined || catalog[r].id === id) && (variant === undefined || variant === v)
+    );
+    assert.deepEqual(
+      result.settings.map((s) => [s.row, s.variant]),
+      expected
+    );
+    for (const entry of result.settings) {
+      const realize = () =>
+        realizeForm(catalog, catalog[entry.row].id, { variant: entry.variant, counts });
+      if (entry.status === 'invalid') {
+        assert.throws(realize, { name: 'TypeError', message: entry.reason });
+        continue;
+      }
+      const p = projectSongFormCreation(realize(), counts);
+      if (p.status === 'needs-input') {
+        assert.equal(entry.status, 'unresolved');
+        assert.deepEqual(entry.needs, p.needs);
+      } else if (p.status !== 'ready') {
+        assert.equal(entry.status, p.status);
+        if (p.status === 'unsupported') assert.deepEqual(entry.reasons, p.reasons);
+      } else if (id === undefined && p.contract.sections.some((s) => s.textualFunction))
+        assert.equal(entry.status, 'ineligible');
+      else {
+        assert.equal(entry.status, 'fixed');
+        assert.deepEqual(entry.contract, p.contract);
+      }
+    }
+    return result.settings;
+  };
+  await inspect();
+  const nodes = (tree) => tree.flatMap((n) => [n, ...nodes(n.children)]);
+  const mixed = new Set();
+  let fixedOccurrence = false;
+  let waitingParent = false;
+  for (const { id } of catalog) {
+    await inspect(id);
+    const { variants } = describeForm(catalog, id);
+    for (const { index, counts: bounds } of variants) {
+      if (!bounds.length) continue;
+      if (variants.length > 1)
+        for (const { path, min } of bounds) {
+          const siblings = await inspect(id, { [path]: min });
+          if (siblings.some((s) => s.status === 'invalid'))
+            for (const s of siblings) mixed.add(s.status);
+        }
+      const counts = Object.fromEntries(bounds.map((b) => [b.path, b.min]));
+      const { tree } = realizeForm(catalog, id, { variant: index, counts });
+      for (const { path, address } of nodes(tree)) {
+        const bound = bounds.find((b) => b.path === path);
+        if (!bound || !address.includes('].')) continue;
+        delete counts[path];
+        counts[address.replace(/\[\d+\]$/, '')] = bound.min;
+      }
+      const [entry] = await inspect(id, counts, index);
+      for (const key of Object.keys(counts).filter((k) => k.includes('['))) {
+        if (entry.status === 'fixed') fixedOccurrence = true;
+        const [part] = await inspect(id, { [key]: counts[key] }, index);
+        if (part.needs?.some((n) => key.startsWith(n.occurrencePath + '['))) waitingParent = true;
+      }
+    }
+  }
+  assert.ok(mixed.has('fixed') && mixed.has('unresolved'));
+  assert.ok(fixedOccurrence && waitingParent);
+  for (const form of P.forms) {
+    assert.equal(creationRefusal(fresh(), 'lyric_sweep', { form }), CREATION_FORM);
+    assert.deepEqual((await catalogPopulation({ form })).settings, []);
+  }
+});
+
+test('a fixed clash is private and the refused sweep keeps its real window', async (t) => {
+  const { fixed } = await sampledSweeps();
+  const { lines, count } = LYRIC_TOOL_SCHEMAS.lyric_sweep;
+  const other = [lines.unwrap().minValue, lines.unwrap().maxValue].find(
+    (n) => Number.isInteger(n) && n !== fixed.total
+  );
+  assert.ok(Number.isInteger(other));
+  const args = { ...fixed.args, lines: other, count: count.minValue };
+  for (const [, build] of SESSION_SURFACES) {
+    const { send, sessions } = await sessionSurface(t, build);
+    const { session_id } = await send('begin_lyrics', {});
+    const operation = await send('lyric_sweep', { session_id, ...args });
+    const result = verdictOf(operation.tool_result);
+    assert.equal(result.sweep_outcome, 'planner refused every seed');
+    assert.equal(result.window.seed_from, args.seed_from);
+    assert.deepEqual(result.accepted_shown, []);
+    assert.doesNotMatch(JSON.stringify(operation), /sweep_check/);
+    const saved = sessions.record(operation.session_id, 'lyrics').session.sweep_check;
+    assert.deepEqual(saved.original, args);
+    assert.equal(saved.incompatible, true);
+    assert.ok(saved.coverage.length);
+    assert.ok(saved.coverage.every((s) => s.status === 'fixed' && s.reason));
+  }
+});
+
+test('the raw and session sweep schemas refuse a song relation before dispatch', async (t) => {
+  const probe = async (client, session) => {
+    const { inputSchema } = (await client.listTools()).tools.find(
+      (tool) => tool.name === 'lyric_sweep'
+    );
+    assert.equal(Object.hasOwn(inputSchema.properties, 'relation'), false);
+    const args = { ...session, seed_from: drawSeed, count: inputSchema.properties.count.minimum };
+    assert.ok(Number.isInteger(args.count));
+    assert.equal(creationRefusal(fresh(), 'lyric_sweep', args), null);
+    const relation = VALUE.relation(rng(drawSeed));
+    const refused = await client.callTool({
+      name: 'lyric_sweep',
+      arguments: { ...args, relation },
+    });
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0].text, /Unknown argument\(s\) for lyric_sweep: relation\./);
+  };
+  const { client, close } = await rawClient();
+  t.after(close);
+  await probe(client, {});
+  for (const [, build] of SESSION_SURFACES) {
+    const { client, send } = await sessionSurface(t, build);
+    const { session_id } = await send('begin_lyrics', {});
+    await probe(client, { session_id });
+  }
+});
+
 for (const [surfaceName, build] of SESSION_SURFACES)
   test(
     `${surfaceName}: a new-song sweep that sends \`form\` is refused and nothing runs; the same sweep without it is admitted and runs`,
@@ -2026,6 +2166,7 @@ test(
       });
       assert.notEqual(r.isError, true, JSON.stringify(r).slice(0, 600));
       assert.ok(!r.content[0].text.includes('CREATION_FORM'));
+      assert.doesNotMatch(JSON.stringify(r), /sweep_check/);
       const v = JSON.parse(r.content[0].text);
       assert.equal(v.exit_code, 0, v.report);
       const plan = await planOf(client, {
