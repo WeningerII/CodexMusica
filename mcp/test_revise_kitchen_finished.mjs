@@ -11,15 +11,18 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import express from 'express';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createChatRouter, CHAT_LIMITS } from './chat.js';
 import { LIMITS, runTurn, completedRevises, reviseRepeatKey } from './gemini_agent.js';
 import { buildServer } from './tools.js';
-import { _workerInternals } from './lyric_tools.js';
+import { _workerInternals, LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
 import { JobStore } from './job_store.js';
-import { WorkflowSessions, verdictOf } from './workflow_sessions.js';
+import { WorkflowSessions, executeNative, verdictOf } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { chooseKitchenRepair } from './kitchen_fixture.mjs';
 
@@ -484,4 +487,52 @@ test('new-song receipts keep the draft and distinguish a stop from a certified f
     }
   }
   assert.deepEqual(seen, new Set([false, true]));
+});
+
+test('delivering a certified revision deletes the records holding the sweep check', async (t) => {
+  const finished = revisions.filter((result) => verdictOf(result).status === 'finished_clean');
+  assert.ok(finished.length);
+  for (const result of finished) {
+    const directory = mkdtempSync(join(tmpdir(), 'sweep-deletion-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const store = new JobStore(directory);
+    const sessions = new WorkflowSessions({
+      store,
+      // Run the sweep here and deliver the real engine verdict collected by chooseKitchenRepair.
+      execute: async (session, name, args) =>
+        name === 'lyric_revise' ? { session, result } : executeNative(session, name, args),
+    });
+    const workflow = await buildWorkflowServer({ sessions, domain: 'lyrics' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: t.name, version: process.version }, { capabilities: {} });
+    await Promise.all([workflow.connect(a), client.connect(b)]);
+    t.after(async () => {
+      await client.close();
+      await workflow.close();
+    });
+    const call = async (name, args) =>
+      (await client.callTool({ name, arguments: args })).structuredContent;
+    const start = await call('begin_lyrics', {});
+    const sweep = await call('lyric_sweep', {
+      session_id: start.session_id,
+      count: LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue,
+    });
+    await sessions.wait(sweep.operation_id);
+    const swept = await call('get_operation', { operation_id: sweep.operation_id });
+    const proof = store.get(sweep.operation_id).response.body.session.sweep_check;
+    assert.ok(proof.checksum && proof.coverage.length);
+    const { operation_id } = await call('lyric_revise', { session_id: swept.session_id });
+    await sessions.wait(operation_id);
+    const saved = new JobStore(directory).get(operation_id);
+    assert.deepEqual(saved.response.body.session.sweep_check, proof);
+    const delivered = await call('get_operation', { operation_id });
+    const verdict = verdictOf(delivered.tool_result);
+    assert.equal(verdict.exit_code, 0);
+    assert.equal(verdict.certified, true);
+    assert.equal(verdict.outcome.kind, 'finished');
+    assert.doesNotMatch(JSON.stringify(delivered), /sweep_check/);
+    for (const id of [start.session_id, sweep.operation_id, operation_id])
+      assert.equal(store.get(id), null);
+    assert.deepEqual(readdirSync(directory), []);
+  }
 });
