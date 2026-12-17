@@ -869,6 +869,18 @@
           "group": "remaining"
         },
         {
+          "name": "the first sweep covers source alternatives, supplied counts and unresolved occurrences",
+          "group": "remaining"
+        },
+        {
+          "name": "a fixed clash is private and the refused sweep keeps its real window",
+          "group": "remaining"
+        },
+        {
+          "name": "the raw and session sweep schemas refuse a song relation before dispatch",
+          "group": "remaining"
+        },
+        {
           "name": "/mcp: a new-song sweep that sends `form` is refused and nothing runs; the same sweep without it is admitted and runs",
           "group": "remaining"
         },

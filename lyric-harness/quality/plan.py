@@ -5510,7 +5510,7 @@ def _check_catalog_score(song_form, melody):
             raise PlanRefused("a repeated line melody conflicts with the selected multi-voice score")
 
 
-def catalog_exclusions(contracts, *, wants=(), lines=None, functions=None,
+def catalog_exclusions(contracts, *, form=None, wants=(), lines=None, functions=None,
                        group_types=None, narrative=None, melody=None):
     """Check fixed catalog alternatives before drawing a plan.
 
@@ -5524,7 +5524,8 @@ def catalog_exclusions(contracts, *, wants=(), lines=None, functions=None,
               for w in wants]
     relations = group_types_to_relations(group_types)
     relations, roster, recurrence, totals, minimum = _plan_declarations(
-        DEFAULT_FORM, lines, functions, relations, parsed, None, generated=False)
+        form if form is not None else DEFAULT_FORM, lines, functions, relations,
+        parsed, None, generated=form is not None)
     max_sections, max_group = _mandate_limits(parsed)
     if melody is not None:
         melody = _checked_melody(melody)
@@ -5545,7 +5546,7 @@ def catalog_exclusions(contracts, *, wants=(), lines=None, functions=None,
                 _terminal_bindings([g for g in groups if len(g) > 1], relations, None)
             _check_catalog_score(contract, melody)
         except (SeedRefused, CountSearchPastBound, NoBuiltPattern):
-            raise
+            continue
         except PlanRefused as exc:
             excluded[index] = str(exc)
             continue

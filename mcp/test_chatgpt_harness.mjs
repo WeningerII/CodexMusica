@@ -130,3 +130,143 @@ test('real edit revision restores a question across reconnect and rejects change
   assert(!answered.isError, JSON.stringify(answered));
   assert(verdictOf(answered).folded, JSON.stringify(answered));
 });
+
+test('a sweep check survives restart and stays with just its song and declarations', async (t) => {
+  const { copyFileSync } = await import('node:fs');
+  const { STATE_WIRE_BYTES, jsonBytes } = await import('./payload_limits.js');
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+  const { buildWorkflowServer } = await import('./workflow_tools.js');
+  const { LYRIC_TOOL_SCHEMAS } = await import('./lyric_tools.js');
+  const connect = async (sessions, options) => {
+    const server = await buildWorkflowServer({ sessions, ...options });
+    const client = new Client({ name: 'sweep-check', version: '1' }, { capabilities: {} });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(a), client.connect(b)]);
+    t.after(async () => {
+      await client.close();
+      await server.close();
+    });
+    return client;
+  };
+  const { directory } = storeFor(t);
+  const restart = storeFor(t).directory;
+  const writes = [];
+  let oversized = false;
+  class Measured extends JobStore {
+    checkpoint(id, payload) {
+      if (!payload.sweep_check) return super.checkpoint(id, payload);
+      if (oversized) {
+        oversized = false;
+        return super.checkpoint(id, { ...payload, padding: ' '.repeat(STATE_WIRE_BYTES) });
+      }
+      const saved = super.checkpoint(id, payload);
+      const record = this.get(id);
+      assert.deepEqual(record.progress, payload);
+      assert.equal(this.sizeOf(id), jsonBytes(record));
+      t.diagnostic(
+        `check progress ${jsonBytes(record.progress)}, pending record ${this.sizeOf(id)}`
+      );
+      if (!writes.length) copyFileSync(join(directory, id + '.json'), join(restart, id + '.json'));
+      writes.push(record.progress.sweep_check);
+      return saved;
+    }
+  }
+  const { seed_from, count } = LYRIC_TOOL_SCHEMAS.lyric_sweep;
+  const drawSweepStart = () => DRAWN.short.seed % (seed_from.maxValue + 1);
+  const open = (dir) => new WorkflowSessions({ store: new Measured(dir), drawSweepStart });
+  let sessions = open(directory);
+  let client = await connect(sessions, { domain: 'lyrics' });
+  const fields = Object.fromEntries(
+    (await client.listTools()).tools.map((tool) => [tool.name, tool.inputSchema.properties])
+  );
+  const send = async (name, args) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert.ok(result.structuredContent, JSON.stringify(result).slice(0, 400));
+    return result.structuredContent;
+  };
+  const first = { lines: SHORT.length, count: count.minValue };
+  const start = { session_id: (await send('begin_lyrics', {})).session_id, ...first };
+  const { operation_id } = await send('lyric_sweep', start);
+  const finish = async (id) => {
+    await sessions.wait(id);
+    const r = await send('get_operation', { operation_id: id });
+    assert.equal(r.status, 'completed');
+    assert.equal(r.tool_error, undefined, JSON.stringify(r).slice(0, 400));
+    assert.doesNotMatch(JSON.stringify(r), /sweep_check/);
+    const saved = sessions.store.get(id);
+    const { body } = saved.response;
+    assert.equal(sessions.store.sizeOf(id), jsonBytes(saved));
+    assert.deepEqual(body.session.sweep_check, writes.at(-1));
+    t.diagnostic(
+      `${r.tool} body ${jsonBytes(body)}, record ${jsonBytes(saved)}, check ${jsonBytes(body.session.sweep_check)}`
+    );
+    return verdictOf(r.tool_result);
+  };
+  const initial = await finish(operation_id);
+  assert.equal(writes.length, 1);
+  assert.equal((await send('lyric_sweep', start)).operation_id, operation_id);
+  const [proof] = writes;
+  assert.ok(proof.coverage.some((s) => s.status === 'unresolved'));
+  assert.ok(proof.coverage.some((s) => s.status === 'fixed' && s.reason));
+  assert.equal(proof.incompatible, false);
+  assert.ok(proof.digest);
+  assert.deepEqual(proof.original, first);
+  assert.equal(proof.window.seed_from, initial.window.seed_from);
+  assert.equal(proof.window.count, initial.window.count);
+  sessions = open(restart);
+  client = await connect(sessions, { compatibility: true });
+  const resume = await send('resume_operation', { operation_id });
+  let session_id = resume.operation_id;
+  const withoutClock = ({ ms: _ms, tool_deadline: _deadline, ...result }) => result;
+  assert.deepEqual(withoutClock(await finish(session_id)), withoutClock(initial));
+  const next = async (name, args) => {
+    session_id = (await send(name, { ...args, session_id })).operation_id;
+    const pending = sessions.store.get(session_id).checkpoint;
+    assert.deepEqual(pending.session.sweep_check, proof);
+    t.diagnostic(`${name} inherited ${jsonBytes(pending)}`);
+    return finish(session_id);
+  };
+  const swept = await next('lyric_sweep', { ...first, seed_from: initial.window.next_seed_from });
+  assert.equal(writes.length, 1);
+  const { tool, args } = swept.outcome.call;
+  assert.equal(tool, 'lyric_plan');
+  assert.equal((await next(tool, args)).plan_lines, SHORT.length);
+  const words = DRAWN.short.lines
+    .slice(0, fields.lyric_screen.words.minItems)
+    .map((d) => d.last_word);
+  await next('lyric_screen', { words });
+  const { seed } = args;
+  await next('lyric_grade', { seed, draft: SHORT });
+  const { attempts, max_rounds, backtrack } = fields.lyric_revise;
+  const revised = await next('lyric_revise', {
+    seed,
+    attempts: attempts.minimum,
+    max_rounds: max_rounds.minimum,
+    backtrack: backtrack.minimum,
+  });
+  assert.ok(Number.isInteger(revised.exit_code));
+  const last = sessions.record(session_id, 'lyrics').session;
+  assert.deepEqual(last.native.task.workflow.grade.draft, SHORT);
+  const changed = { ...first, lines: LONG.length };
+  oversized = true;
+  const refused = (await send('lyric_sweep', { session_id, ...changed })).operation_id;
+  await sessions.wait(refused);
+  const error = await send('get_operation', { operation_id: refused });
+  assert.equal(oversized, false);
+  assert.equal(error.tool_error, true);
+  assert.match(error.tool_result.content[0].text, /Checkpoint exceeds the durable wire-byte limit/);
+  const kept = sessions.record(refused, 'lyrics').session;
+  assert.deepEqual(kept.native.task.workflow.grade.draft, SHORT);
+  assert.equal(kept.sweep_check, undefined);
+  assert.equal(writes.length, 1);
+  await finish(
+    (await send('lyric_sweep', { session_id: error.session_id, ...changed })).operation_id
+  );
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes.at(-1).original, changed);
+  const fresh = (await send('begin_lyrics', {})).session_id;
+  assert.equal(sessions.record(fresh, 'lyrics').session.sweep_check, undefined);
+  await finish((await send('lyric_sweep', { session_id: fresh, ...first })).operation_id);
+  assert.equal(writes.length, 3);
+});
