@@ -82,6 +82,8 @@ import {
   SWEEP_NEXT,
   sweepNextLine,
   sweepNextCall,
+  MAX_SWEEP_START,
+  nextSweepStart,
   isAutomaticForm,
   automaticSweepArgs,
   noneKeptMeaning,
@@ -131,6 +133,7 @@ import {
 } from './run_store.js';
 import { createBriefLedger, alignLines, fold } from './brief_ledger.js';
 import { parkedChangeable, declaredGroups, declaredReturns } from './parked_lines.js';
+import { SONG_IDLE_MS } from './song_scope.js';
 
 const HARNESS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lyric-harness');
 const PYTHON = process.env.LYRIC_PYTHON || 'python3';
@@ -460,7 +463,10 @@ function wireKey(wire) {
     return wire;
   }
 }
-export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey });
+// The song the current call belongs to (song_scope.js): set by a lyric
+// session's operation, absent on a raw call.
+const songScope = () => requestContext().songScope ?? null;
+export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey, scope: songScope });
 
 // BRIEF PROVENANCE (Refs #665). Which lines a revise run flagged without
 // asking about them, and which lines its loop replaced, kept across calls and
@@ -468,7 +474,42 @@ export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey });
 // draft that hand-edits a flagged line or puts a replaced line back. One store
 // per process, shared by every surface, as RUNS is. Checked before a run
 // starts; written at every stop and checkpoint; a certified exit 0 forgets it.
-export const BRIEFS = createBriefLedger();
+export const BRIEFS = createBriefLedger(process.env, { scope: songScope });
+
+// A SONG'S END (song_scope.js). Deletes everything one song stored outside
+// its session receipts: its brief ledger entries, its run records and run
+// ledger entries, and its memos in the Python worker. Called when a lyric
+// session's final result, exit 0 and certified, is delivered.
+// When each song stored something last (song scope -> ms). A song idle for
+// SONG_IDLE_MS is deleted by sweepIdleSongs, which the server runs on a timer.
+const SONG_SEEN = new Map();
+export function forgetSong(scope) {
+  SONG_SEEN.delete(scope);
+  BRIEFS.forgetScope(scope);
+  RUNS.forgetScope(scope);
+  bridge.forgetScope(scope);
+  lookupBridge.forgetScope(scope);
+}
+// The song is active: what it keeps stays another hour from now.
+export function touchSong(scope, now = Date.now()) {
+  if (scope) {
+    SONG_SEEN.delete(scope);
+    SONG_SEEN.set(scope, now);
+  }
+  BRIEFS.touchSong(scope);
+  RUNS.touchSong(scope);
+}
+// Deletes everything stored for each song with no activity for an hour.
+// Returns how many songs were deleted.
+export function sweepIdleSongs(now = Date.now()) {
+  let n = 0;
+  for (const [scope, at] of [...SONG_SEEN]) {
+    if (now - at < SONG_IDLE_MS) break;
+    forgetSong(scope);
+    n++;
+  }
+  return n;
+}
 
 export const BRIEF_LEDGER_UNAVAILABLE =
   "BRIEF_LEDGER_UNAVAILABLE: the record of which lines the revise loop briefed cannot be read, so no lyric_revise run starts until it is repaired. Nothing was run. Call lyric_revise with `recover_only: true` and the run's state or checkpoint to read its accepted lyrics.";
@@ -1264,6 +1305,12 @@ const HARNESS_VERB_TOOL = {
   verify: 'lyric_verify',
   types: 'lyric_types',
 };
+export function screenLimit(placements) {
+  const names = Object.keys(placements ?? {});
+  if (!names.length) return undefined;
+  return `lyric_screen checks single words only. Screen every gradable pair. For ${names.join(', ')}, lyric_grade checks the full spans in the draft.`;
+}
+
 function publishedReport(text) {
   if (typeof text !== 'string') return text;
   return (
@@ -2046,7 +2093,7 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
   else if (legacy) Object.assign(v, legacy);
   if (recorded || legacy) {
     Object.assign(v, extractAcceptedList(stdout));
-    v.window = { seed_from: from, count: n, next_seed_from: from + n };
+    v.window = { seed_from: from, count: n, next_seed_from: nextSweepStart(from + n) };
     // What emptied the window, as the planner and the predicates said.
     const reasons = Array.isArray(sweep?.planner_refusals) ? sweep.planner_refusals : [];
     // What "no seed planned" says about the next seed: the harness records
@@ -2060,7 +2107,7 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
           (bound != null
             ? ` None of the ${v.swept} seed(s) planned, so at most ${(100 * bound).toFixed(1)}% of seeds plan under this request (95% bound).`
             : '')
-        : reasons.length
+        : reasons.some((g) => g?.scope === 'request')
           ? 'the planner refused every seed in this window for a reason about the request itself, so another window will refuse the same way until the request changes; the predicates never ran.'
           : 'the planner refused every seed in this window; the predicates never ran.';
     else if (r.code === 2) {
@@ -2074,7 +2121,9 @@ function sweepVerdict(v, r, { from, n, declared = {} }) {
   if (sweep) {
     if (Array.isArray(sweep.held_by)) v.held_by = sweep.held_by.slice(0, 24);
     if (Array.isArray(sweep.planner_refusals))
-      v.planner_refusals = sweep.planner_refusals.slice(0, 12);
+      v.planner_refusals = sweep.catalog
+        ? sweep.planner_refusals.slice(0, 12)
+        : sweep.planner_refusals;
   }
   // The outcome's meaning interpolates only recorded counts; an 'arguments
   // refused' record carries none and its meaning needs none. The meaning is
@@ -2800,7 +2849,7 @@ export const LYRIC_TOOL_SCHEMAS = {
       .number()
       .int()
       .min(0)
-      .max(2147483000)
+      .max(MAX_SWEEP_START)
       .describe(
         'First seed of the window, inclusive. Non-negative: a sweep range is spelled LO-HI and a negative LO cannot be spelled.'
       ),
@@ -2810,7 +2859,7 @@ export const LYRIC_TOOL_SCHEMAS = {
       .min(1)
       .max(MAX_SWEEP_SEEDS)
       .describe(
-        `How many consecutive seeds to plan (1-${MAX_SWEEP_SEEDS}); every seed in the window is planned, which is why the window is bounded. Sweeps COMPOSE exactly — under the same declarations each seed plans one fixed shape, so calling again with seed_from = next_seed_from continues the search and the counts add. This is pagination, not truncation.`
+        'How many consecutive seeds to plan. Every seed in the window is planned for the setting under consideration. The window size can change which catalog setting and seed are accepted.'
       ),
     want: z
       .array(z.string().max(MAX_WANT_CHARS))
@@ -3244,6 +3293,8 @@ export function registerLyricTools(server, tool) {
           const report = wrote >= 0 ? r.stdout.slice(0, wrote).trimEnd() + '\n' : r.stdout;
           const plan = JSON.parse(await readFile(path.join(dir, 'plan.json'), 'utf8'));
           verdict.plan = plan;
+          const spans = r.lyric_result?.multiword_relations;
+          if (spans && Object.keys(spans).length) verdict.multiword_relations = spans;
           verdict.plan_sha256 = planSha256Of(plan);
           verdict.plan_request = planRequest(plan);
           // How each thing a new song states was stated, and what the plan
@@ -4008,7 +4059,12 @@ export function registerLyricTools(server, tool) {
                   if (named && expected !== planSha256) throw refuse(planChangedRefusal(a.seed));
                 } else if (named) {
                   const stopped = verdictOf(built);
-                  if (!stopped.plan_refusal) return stopped;
+                  if (!stopped.plan_refusal) {
+                    if (built.code === 1)
+                      stopped.meaning +=
+                        ' The plan step failed before revision began. Once planning is available, retry lyric_revise with the same arguments and plan hash.';
+                    return stopped;
+                  }
                   const reason = String(stopped.refusal ?? '')
                     .split('\n')[0]
                     .trim();
@@ -4611,8 +4667,7 @@ export function registerLyricTools(server, tool) {
         'is NOT a predicate rejecting a shape, so with `planned 0` the predicates never ran; sweep_outcome names ' +
         'the case, planner_refusals gives each reason and whether it is about the request (another window ' +
         "refuses the same way) or that seed's own draw (another seed may plan), and held_by counts, per " +
-        `predicate, the planned seeds it held for on its own. The window is bounded at ${MAX_SWEEP_SEEDS} seeds per call and sweeps compose ` +
-        'exactly — continue from next_seed_from and add the counts. Selective wants may require more windows. ' +
+        'predicate, the planned seeds it held for on its own. Each window is bounded. The window size can affect which catalog setting and seed are accepted. ' +
         EXECUTION_CONTRACT,
       inputSchema: LYRIC_TOOL_SCHEMAS.lyric_sweep,
     },

@@ -11,7 +11,7 @@ Everything tracked under `lyric-harness/`, sized in tokens (bytes ÷ 3.6, rounde
 | notes and records (.md) | 115 | 1,500k |
 | Python: song program (ran) | 59 | 1,400k |
 | Python: research and record tools (never loaded) | 142 | 890k |
-| Python: loadable by the song program, not loaded | 17 | 120k |
+| Python: loadable by the song program, not loaded | 18 | 130k |
 | Python: imported by the song program, unused | 5 | 18k |
 
 ## Data the song program opened (74 files, 0 under corpus/)
@@ -28,9 +28,9 @@ Fetched or staged, not in the repo: `cmudict.dict`, `data/concreteness.txt`, `da
 
 `quality/redteam_band.py` 9.5k, `quality/senses.py` 3.4k, `library/registry.py` 2.5k, `quality/melody.py` 2.2k, `quality/__init__.py` <1k
 
-## Python — loadable, not loaded (17)
+## Python — loadable, not loaded (18)
 
-`quality/declared_inputs.py` 18k, `quality/capacity.py` 16k, `quality/corpus_lines.py` 16k, `library/form.py` 15k, `quality/phrase_commonplace.py` 15k, `quality/cross_song.py` 8.9k, `quality/type_canon.py` 5.4k, `quality/build_song_frequency.py` 4.8k, `quality/narrative_bands.py` 4k, `quality/relation_index.py` 3.9k, `quality/metric_complexity.py` 3.8k, `quality/check_data_rows.py` 3.1k, `quality/meter_strict.py` 2.9k, `quality/fixtures/seeded_lines.py` 2.8k, `quality/fixtures/phonological_twin.py` 2.5k, `quality/corpus.py` 1k, `quality/catalog_rondo.py` <1k
+`quality/declared_inputs.py` 18k, `quality/capacity.py` 16k, `quality/corpus_lines.py` 16k, `library/form.py` 15k, `quality/phrase_commonplace.py` 15k, `quality/cross_song.py` 8.9k, `quality/type_canon.py` 5.4k, `quality/build_song_frequency.py` 4.8k, `quality/narrative_bands.py` 4k, `quality/relation_index.py` 3.9k, `quality/metric_complexity.py` 3.8k, `quality/check_data_rows.py` 3.1k, `quality/meter_strict.py` 2.9k, `quality/fixtures/seeded_lines.py` 2.8k, `quality/fixtures/phonological_twin.py` 2.5k, `quality/memo_scope.py` 1.3k, `quality/corpus.py` 1k, `quality/catalog_rondo.py` <1k
 
 ## Python — never loaded by a song (142)
 

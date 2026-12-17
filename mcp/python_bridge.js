@@ -6,6 +6,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { performance } from 'node:perf_hooks';
 import { randomBytes } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
+import { SONG_SCOPE } from './song_scope.js';
 
 const CHECKPOINT = '  lyric checkpoint: ';
 const USAGE = '  proposer event: ';
@@ -226,6 +227,20 @@ export function createPythonBridge({
   let protocol = '';
   let nextId = 1;
   let waiter = null;
+  // Songs whose memos the warm worker is to delete (forgetScope). Sent only
+  // between requests: during one, the worker may be reading its own replies
+  // on stdin (a reader's acknowledgements).
+  const forgets = new Set();
+  const flushForgets = () => {
+    if (!worker || waiter || !forgets.size) return;
+    try {
+      for (const scope of forgets)
+        worker.stdin.write(JSON.stringify({ family: 'forget', scope }) + '\n');
+    } catch {
+      /* a worker that cannot be written to is killed, and its memos with it */
+    }
+    forgets.clear();
+  };
   let reaping = Promise.resolve();
   let reapingChild = null;
   const children = new WeakMap();
@@ -245,6 +260,7 @@ export function createPythonBridge({
     const pending = waiter;
     worker = null;
     waiter = null;
+    forgets.clear();
     served = 0;
     protocol = '';
     const lifecycle = old && children.get(old);
@@ -356,6 +372,7 @@ export function createPythonBridge({
             waiter.capture.finish();
             const current = waiter;
             waiter = null;
+            flushForgets();
             // Counted on the ANSWER, never on the dispatch: a request the
             // worker was handed and died on populated nothing.
             served++;
@@ -544,6 +561,17 @@ export function createPythonBridge({
     ...(options.context.kitchenBudgetUsd != null
       ? { LYRIC_PROPOSER_BUDGET_USD: String(options.context.kitchenBudgetUsd) }
       : {}),
+    // ONE SONG'S MEMOS ARE ITS OWN (song_scope.js). A lyric session's call
+    // runs in the worker under its song's own memo namespace
+    // (quality/memo_scope.py), and with the persistent field store off, so
+    // nothing an earlier song computed, nor its counts, reaches this one. A
+    // call outside a session keeps the worker's shared namespace and the
+    // operator's field store setting.
+    ...(SONG_SCOPE(options.context.songScope)
+      ? { LYRIC_MEMO_SCOPE: options.context.songScope, LYRIC_FIELD_STORE: '0' }
+      : harnessEnv().LYRIC_FIELD_STORE != null
+        ? { LYRIC_FIELD_STORE: String(harnessEnv().LYRIC_FIELD_STORE) }
+        : {}),
   });
   const warm = (args, options = limits({})) =>
     new Promise((resolve, reject) => {
@@ -885,6 +913,17 @@ export function createPythonBridge({
   };
   return {
     runVerb,
+    // Deletes one song's memos in the warm worker (quality/memo_scope.py).
+    // Nothing answers: it is sent at once when the worker is idle, else as
+    // soon as the request it is running answers.
+    // With no worker there is nothing to delete (a cold call's process ends
+    // with its call).
+    forgetScope: (scope) => {
+      if (!worker || !SONG_SCOPE(scope)) return false;
+      forgets.add(scope);
+      flushForgets();
+      return true;
+    },
     runReaderLease: (payload, supplied = {}) => {
       if (!payload || typeof payload !== 'object' || !supplied.onReaderCheckpoint)
         return Promise.reject(

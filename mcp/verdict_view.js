@@ -20,7 +20,7 @@
 // endpoints all read it whole, and the session stores it whole, so a detail
 // read re-projects the stored result with nothing recomputed.
 import { createHash } from 'node:crypto';
-import { isStanding } from './lyric_tools.js';
+import { isStanding, screenLimit } from './lyric_tools.js';
 import { catalogSelection } from './lyric_workflow.js';
 import { findingForRow, obligationLines, unjudgedWords } from './coverage_advice.js';
 
@@ -376,7 +376,13 @@ function screenAt(content) {
   }
 }
 
-const SCREEN_KEPT = ['exit_code', 'meaning', 'measurement_status', 'refusal'];
+const SCREEN_KEPT = [
+  'multiword_relations',
+  'exit_code',
+  'meaning',
+  'measurement_status',
+  'refusal',
+];
 const SCREEN_DETAIL_NOTE =
   'The rest of this screen is kept with the operation: get_operation with this operation_id and ' +
   'detail "pairs" (every pair in full: its schemas, the schemas undecided at the pair and the ' +
@@ -434,6 +440,7 @@ function screenView(content, detail) {
   }
   const short = {};
   for (const key of SCREEN_KEPT) if (v[key] !== undefined) short[key] = v[key];
+  short.screen_limit = screenLimit(short.multiword_relations);
   short.pairs = v.pairs.map(pairLine);
   // The report's own counts, never recomputed here: the harness partitions
   // banned / refused / standing / none, and a second partition could differ.
@@ -459,6 +466,7 @@ function screenView(content, detail) {
 // session view is the brief, exactly as stored, and the verdict's own fields
 // without that copy; `detail` "plan" returns it.
 const PLAN_KEPT = [
+  'multiword_relations',
   'exit_code',
   'meaning',
   'measurement_status',
@@ -512,6 +520,7 @@ function planView(content, detail) {
     ];
   const short = {};
   for (const key of PLAN_KEPT) if (v[key] !== undefined) short[key] = v[key];
+  short.screen_limit = screenLimit(short.multiword_relations);
   if (short.plan_request) short.plan_request = shortRequest(short.plan_request);
   short.detail = PLAN_DETAIL_NOTE;
   if (v.outcome && typeof v.outcome === 'object') short.outcome = v.outcome;
@@ -521,6 +530,42 @@ function planView(content, detail) {
   return [...content.slice(0, at), { type: 'text', text: JSON.stringify(short) }];
 }
 
+// Group only the planner's addressed catalog conflicts. Keep seed-to-line
+// attribution and fall back to the whole first line for any other grammar.
+function sweepReasons(reasons) {
+  const groups = new Map();
+  for (const { text: _text, ...g } of reasons) {
+    if (!Array.isArray(g.seeds) || g.more_seeds) {
+      groups.set(g, g);
+      continue;
+    }
+    const prefix = 'catalog line requirements conflict with the drawn plan: ';
+    const parts = g.reason.startsWith(prefix)
+      ? g.reason
+          .slice(prefix.length)
+          .split(/; (?=L\d+ CATALOG_)/)
+          .map((s) => /^(L\d+) (CATALOG_\w+: .+)$/.exec(s))
+      : [];
+    const rows = parts.length && parts.every(Boolean) ? parts : [[null, null, g.reason]];
+    for (const [, line, reason] of rows) {
+      const key = JSON.stringify([g.scope, reason, !!line]);
+      if (!groups.has(key))
+        groups.set(key, { ...g, reason, seeds: [], ...(line ? { lines_by_seed: {} } : {}) });
+      const group = groups.get(key);
+      for (const seed of g.seeds) {
+        if (!group.seeds.includes(seed)) group.seeds.push(seed);
+        if (line) (group.lines_by_seed[seed] ??= []).push(line);
+      }
+    }
+  }
+  const rows = [...groups.values()];
+  if (rows.every((g) => Array.isArray(g.seeds) && g.seeds.length)) {
+    for (const g of rows) g.seeds = [...g.seeds].sort((a, b) => a - b);
+    rows.sort((a, b) => a.seeds[0] - b.seeds[0]);
+  }
+  return rows;
+}
+
 // THE SWEEP (writer plan, stage 2). A sweep's verdict is one small block, and
 // the session publishes it whole but for one thing: each planner reason's
 // complete text. The reason itself is the refusal's first line; the lines
@@ -528,9 +573,7 @@ function planView(content, detail) {
 // operation, and `detail` "refusals" returns every reason with them. Before
 // this a sweep had no detail at all, and its reason arrived cut off mid-word.
 const SWEEP_DETAIL_NOTE =
-  'Each planner reason above is the first line of that refusal. get_operation with this ' +
-  'operation_id and detail "refusals" returns every reason with its complete text; "report" ' +
-  'returns the engine report and "full" the whole verdict.';
+  'Use get_operation with this operation_id and detail "refusals" for complete reasons, "report" for the original report or "full" for the whole verdict.';
 function sweepAt(content) {
   if (content.length !== 1) return -1;
   try {
@@ -550,7 +593,27 @@ function sweepView(content, detail) {
     else out.report = v.report ?? null;
     return [{ type: 'text', text: JSON.stringify(out) }];
   }
-  if (!reasons.some((g) => g && typeof g.text === 'string')) return content;
+  if (!reasons.some((g) => g && typeof g.text === 'string')) {
+    if (!reasons.length && !v.report?.includes('NEXT:')) return content;
+    const { next, next_call, report, outcome, ...rest } = v;
+    const short = { next, next_call };
+    if (typeof report === 'string') {
+      const lines = report.split('\n');
+      const action = lines.findIndex((line) => line.trimStart().startsWith('NEXT:'));
+      if (action >= 0) lines.unshift(lines.splice(action, 1)[0].trimStart());
+      short.report = lines.join('\n');
+      if (reasons.length)
+        short.report = short.report.replace(
+          /^ +THE PLANNER'S REASONS .*\n(?: +(?:seed|request) — seed\(s\) .*\n| +… and .*reason\(s\)\n)+/m,
+          ''
+        );
+    }
+    if (reasons.length) {
+      rest.planner_refusals = sweepReasons(reasons);
+      rest.detail = SWEEP_DETAIL_NOTE;
+    }
+    return [{ type: 'text', text: JSON.stringify({ ...short, ...rest, outcome }) }];
+  }
   const { outcome, next_call, next, ...rest } = v;
   return [
     {
