@@ -1990,6 +1990,22 @@ test(
         /^Legacy native form, for raw, low-level callers and songs planned before\. A new-song session refuses it on lyric_sweep \(CREATION_FORM\)/
       );
       assert.ok(sweep.description.includes('A new-song session refuses `form` (CREATION_FORM)'));
+      assert.ok(
+        sweep.description.includes(
+          'Name a form with catalog_form, or omit catalog_form and form to select an executable setting from the catalog automatically. In either case the sweep keeps what the person gave, derives fixed choices and draws the rest by seed, including variants and repeat counts.'
+        )
+      );
+      for (const name of ['lyric_sweep', 'lyric_plan', 'lyric_grade', 'lyric_revise']) {
+        const fields = tools.find((tool) => tool.name === name).inputSchema.properties;
+        assert.equal(
+          fields.catalog_variant.description,
+          "Zero-based alternative. Send it only when the person gave it. Otherwise the sweep uses the form's fixed choice or draws one from the catalog by seed. A session keeps what the sweep selected. On a raw call, send any selection the sweep returns on the calls that follow, except lyric_revise with recover_only: true, which takes no selection."
+        );
+        assert.equal(
+          fields.catalog_counts.description,
+          "Repeat counts by template path or parent occurrence. Send them only when the person gave them. Otherwise the sweep uses the form's fixed counts and draws the rest by seed. A session keeps what the sweep selected. On a raw call, send any selection the sweep returns on the calls that follow, except lyric_revise with recover_only: true, which takes no selection."
+        );
+      }
       assert.ok(instructions.includes('A new-song session refuses `form` on lyric_sweep'));
     };
     for (const [surfaceName, build] of SESSION_SURFACES) {

@@ -3087,10 +3087,10 @@ for (const name of ['lyric_sweep', 'lyric_plan', 'lyric_grade', 'lyric_revise'])
       'Song Forms catalog ID. For a new song, select a supported named section sequence instead of form. The planner keeps its role order and declared lengths. Other writing constraints must be supported by the operation. For an edit this selects the catalog pattern of the supplied draft.'
     ),
     catalog_variant: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_variant.describe(
-      'Zero-based alternative. The sweep selects a compatible alternative when omitted. Carry its selection forward.'
+      "Zero-based alternative. Send it only when the person gave it. Otherwise the sweep uses the form's fixed choice or draws one from the catalog by seed. A session keeps what the sweep selected. On a raw call, send any selection the sweep returns on the calls that follow, except lyric_revise with recover_only: true, which takes no selection."
     ),
     catalog_counts: LYRIC_TOOL_SCHEMAS.lyric_recover.catalog_counts.describe(
-      'Repeat counts by template path or parent occurrence. The sweep draws omitted counts. Carry the selected counts forward.'
+      "Repeat counts by template path or parent occurrence. Send them only when the person gave them. Otherwise the sweep uses the form's fixed counts and draws the rest by seed. A session keeps what the sweep selected. On a raw call, send any selection the sweep returns on the calls that follow, except lyric_revise with recover_only: true, which takes no selection."
     ),
   });
 }
@@ -4628,7 +4628,7 @@ export function registerLyricTools(server, tool) {
         'already passed, and an argmax over a swept parameter is biased toward whichever end has more freedom. Plan ' +
         `any seed in \`accepted_shown\` with the same ${joinedNames(SWEEP_COORDINATES)}; ` +
         "a creation session requires them and this `want` list as lyric_plan's `wants`. " +
-        'Name a form with catalog_form, or omit catalog_form and form to select an executable setting from the catalog automatically. In either case the sweep keeps supplied options, derives fixed choices and draws compatible omissions, including variants and repeat counts. ' +
+        'Name a form with catalog_form, or omit catalog_form and form to select an executable setting from the catalog automatically. In either case the sweep keeps what the person gave, derives fixed choices and draws the rest by seed, including variants and repeat counts. ' +
         'A new-song session refuses `form` (CREATION_FORM); it remains for raw, low-level callers and songs planned before. FOUR COUNTS, NEVER ' +
         'SUMMED: swept, planned, planner_refused and accepted_count (accepted_shown lists the accepted seeds) — ' +
         'planner_refused is the planner turning a request down (an unbuildable roster, an unattainable length) and ' +
