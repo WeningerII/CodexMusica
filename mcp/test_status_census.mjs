@@ -2061,7 +2061,7 @@ async function checkStartOrigin(t, { given, continuation, manual, legacy }) {
         ? {
             exit_code: 2,
             sweep_outcome: 'planner refused every seed',
-            swept: args.count,
+            ...emptyTally(args.count),
             window: { ...args, next_seed_from: nextSweepStart(args.seed_from + args.count) },
           }
         : _verdictInternals.verdictOf({ code: 1, stdout: '', stderr: '' });
