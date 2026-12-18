@@ -27,6 +27,7 @@
   ],
   "estimator": "Per-command maximum of four hosted observations where complete; Library24-part inherited per-ID estimates are retained conservatively with actual fourth-run walls; new grouped files use actual cold-process local walls and completed per-case maxima plus5s; censored file timeouts are excluded as complete costs",
   "notes": [
+    "REWEIGHTED 2026-12-18: test_verdict_view.mjs takes 86.5, 94.7, 81.4 and 52.3 seconds on completed hosted jobs 154725236814, 154742207887, 154786846551 and 155041564769, respectively, using the same command and test file. All four observations passed 38 of 38 cases. The longest cases took 67.799, 73.265, 63.858 and 38.577 seconds, respectively, under the unchanged 120-second per-case limit. Its weight is the maximum complete wall, 94.7 seconds, replacing 2.7.",
     "test_connector_contracts.mjs uses the maximum complete hosted wall from jobs 154556023098 (66.3s), 154605211737 (80.4s) and 154606186396 (109.8s). Job 154611649191 (120.2s) timed out and is excluded as censored evidence.",
     "test_chatgpt_recheck.mjs uses the local cold process wall for the full search. A temporary probe continued in draw order through the last candidate, ran recovery and check for each and kept the first clean result for the remaining session steps. The file limit rounds twice that wall up to a whole minute.",
     "All220 mandatory leaf commands are retained. Unchanged commands use the largest complete measured wall duration across four hosted verify matrices. The third session-repairs and fourth native-pronunciation file timeouts remain censored evidence; they are never complete timings.",
@@ -129,7 +130,7 @@
     "node --test --test-concurrency=1 --test-timeout=300000 mcp/test_connector_http.mjs": 169.9,
     "TEST_STATUS_CENSUS_GROUP=plan-brief node --test --test-concurrency=1 --test-timeout=300000 mcp/test_status_census.mjs": 88.314,
     "TEST_STATUS_CENSUS_GROUP=remaining node --test --test-concurrency=1 --test-timeout=300000 mcp/test_status_census.mjs": 45.5,
-    "node --test --test-concurrency=1 --test-timeout=120000 mcp/test_verdict_view.mjs": 2.7,
+    "node --test --test-concurrency=1 --test-timeout=120000 mcp/test_verdict_view.mjs": 94.7,
     "node --test --test-concurrency=1 mcp/test_battery_archive.mjs": 1.0,
     "node --test --test-concurrency=1 mcp/test_battery_lifecycle.mjs": 20.3,
     "node --test --test-concurrency=1 mcp/test_battery_storage.mjs": 14.0,
