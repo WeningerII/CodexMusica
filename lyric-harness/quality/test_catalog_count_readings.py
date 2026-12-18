@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import lyric_harness as lh
 from quality import corpus_lines as corpus, g2p
-from quality.catalog_grading import _count_readers, _reading
+from quality.catalog_grading import _count_choices, _count_readers, _reading
 from quality.pronunciation import pin_readings
 from quality.test_meter_rules import digits, mask
 
@@ -20,7 +20,250 @@ def _size(phones):
     return len(digits(phones))
 
 
+def _reference_count_readers(lex, lines, blueprint):
+    """The exhaustive main walk, retained only to check ordered parity."""
+    from quality.pronunciation import pin_readings
+
+    form = blueprint.get("song_form", {}) if isinstance(blueprint, dict) else {}
+    requirements = form.get("lineRequirements", getattr(lex, "catalog_line_requirements", ()))
+    choices = {}
+    for row in requirements:
+        n = row["line"]
+        if "syllables" in row and 1 <= n <= len(lines):
+            text = lines[n - 1]
+            if text not in choices:
+                if next(_count_choices(lex, text, row), None) is not None:
+                    choices[text] = row
+    if not choices:
+        return
+    # Traverse the product lazily. Restart a line only when an earlier
+    # line changes, without materializing every witness for any line.
+    rows = list(choices.items())
+    combination = [None] * len(rows)
+    stack = [_count_choices(lex, *rows[0])]
+    while stack:
+        pins = next(stack[-1], None)
+        if pins is None:
+            stack.pop()
+            continue
+        combination[len(stack) - 1] = pins
+        if len(stack) < len(rows):
+            stack.append(_count_choices(lex, *rows[len(stack)]))
+            continue
+        pinned = pin_readings(lex, (p for line in combination for p in line),
+                              "catalog exact count")
+        if pinned is not None and lh.accents_agree(
+                (lex, r["word"], r["phones"]) for r in pinned.pronunciations if r["line"] in lines):
+            yield pinned
+
+
 class CatalogCountReadings(unittest.TestCase):
+    def test_prefix_walk_preserves_order_in_drawn_catalog_drafts(self):
+        from quality import catalog_draw
+        from quality.catalog_order import forms
+
+        seed = corpus.seed()
+        frame = catalog_draw.draw(len(forms()), self.id(), seed_value=seed)
+        self.assertEqual(len(frame), len(forms()))
+        # Account for named-only and refused projections through the same
+        # public selectors used by the planner, not by inventing contracts.
+        root = Path(__file__).resolve().parents[2]
+        raw = json.loads((root / "data/song-forms.json").read_text())
+        auto = {f["id"] for f in frame}
+        named_seed = self.rng.randrange(2 ** 31)
+        named, refused = json.loads(subprocess.check_output([
+            "node", "--input-type=module", "-e",
+            """import {namedFormCandidates} from './mcp/lyric_form.js';
+            import {readFileSync} from 'node:fs';
+            const raw = JSON.parse(readFileSync('data/song-forms.json', 'utf8'));
+            const auto = new Set(JSON.parse(process.argv[1]));
+            const seed_from = Number(process.argv[2]);
+            const named = [], refused = [];
+            for (const {id} of raw) {
+              if (auto.has(id)) continue;
+              try {
+                const choices = await namedFormCandidates({catalog_form:id, seed_from}, {});
+                if (choices.length) named.push(choices[0]);
+                else throw new Error('Named selection did not return a contract or refusal.');
+              } catch (error) {
+                if (!(error instanceof RangeError) || !error.message) throw error;
+                refused.push([id, error.message]);
+              }
+            }
+            console.log(JSON.stringify([named, refused]));""",
+            json.dumps(sorted(auto)), str(named_seed),
+        ], cwd=root, timeout=90))
+        frame.extend(named)
+        self.assertCountEqual([row["id"] for row in frame] + [name for name, _ in refused],
+                              [row["id"] for row in raw])
+        self.rng.shuffle(frame)
+        attempts = max(r["syllables"] for c in self.settings for r in c["lineRequirements"]
+                       if "syllables" in r)
+        bases_to_cover = {"clean", "declared"}
+        stable = sorted(w for w, rows in self.lex.entries.items()
+                        if w.isascii() and w.isalpha() and len(rows) == 1
+                        and _size(rows[0]) == 1)
+        variable = sorted(self.variable)
+        nonempty = set()
+        for form in frame:
+            rows = form.get("lineRequirements", ())
+            total = max(sum(s.get("lines") or 0 for s in form["sections"]),
+                        max((r["line"] for r in rows), default=1))
+            lines = self.rng.sample(stable, total)
+            # Make a seeded subset hit real alternative readings. Use native
+            # row acceptance; a nonempty product is not assumed from a count.
+            eligible_rows = [r for r in rows if "syllables" in r]
+            chosen_rows = self.rng.sample(eligible_rows, min(len(eligible_rows), len(bases_to_cover)))
+            usable = self.rng.sample(variable, min(len(variable), attempts))
+            declarations = []
+            for row in chosen_rows:
+                n = row["syllables"]
+                for word in usable:
+                    lengths = sorted({_size(p) for p in self.variable[word] if _size(p) <= n})
+                    if not lengths:
+                        continue
+                    size = self.rng.choice(lengths)
+                    text = " ".join([*self.rng.sample(stable, n - size), word])
+                    options = list(_count_choices(self.lex, text, row))
+                    if options:
+                        lines[row["line"] - 1] = text
+                        declarations.append(self.rng.choice(options))
+                        break
+                if len(declarations) == len(bases_to_cover):
+                    break
+            # Draw the declaration basis and position, including a native
+            # pinned occurrence on the searched line when one is available.
+            marked = None
+            self.rng.shuffle(declarations)
+            for occurrence in declarations:
+                marked = pin_readings(self.lex, occurrence, self.id())
+                if marked is not None:
+                    break
+            if marked is None:
+                for line in self.rng.sample(lines, len(lines)):
+                    words = lh._meter_words(self.lex, line) or ()
+                    for word in self.rng.sample(list(words), len(words)):
+                        phones = self.lex.pronunciation_variants(word["word"])
+                        if phones:
+                            marked = pin_readings(self.lex, [(line, word["token"], word["word"],
+                                                              self.rng.choice(phones))], self.id())
+                        if marked is not None:
+                            break
+                    if marked is not None:
+                        break
+            self.assertIsNotNone(marked, (seed, form["id"]))
+            bases = [("clean", self.lex), ("declared", marked)]
+            self.rng.shuffle(bases)
+            for basis, lex in bases:
+                with self.subTest(seed=seed, form=form["id"], basis=basis):
+                    blueprint = {"song_form": form}
+                    expected = [r.pronunciations
+                                for r in _reference_count_readers(lex, lines, blueprint)]
+                    got = [r.pronunciations for r in _count_readers(lex, lines, blueprint)]
+                    self.assertEqual(got, expected)
+                    if got:
+                        nonempty.add(basis)
+        self.assertEqual(nonempty, bases_to_cover)
+
+    def test_prefix_conflict_prunes_the_seeded_suffix_product(self):
+        from math import prod
+        from quality import pronunciation
+
+        # A size out of every admitted bound is a deterministic negative; the
+        # word, reading endpoints, and large suffix all come from the draw.
+        eligible = sorted(w for w, phones in self.variable.items()
+                          if len(phones) == 2 and len(set(map(_size, phones))) == 2
+                          and not lh._rules_bearing(self.lex, w))
+        width = max(r["syllables"] for c in self.settings for r in c["lineRequirements"]
+                    if "syllables" in r)
+        suffix_lines, suffix_rows = [], []
+        for word in self.rng.sample(eligible, len(eligible)):
+            readings = self.variable[word]
+            line = " ".join([word] * len(readings))
+            row = {"syllables": sum(map(_size, readings))}
+            if len(list(_count_choices(self.lex, line, row))) > 1:
+                suffix_lines.append(line)
+                suffix_rows.append(row)
+            if len(suffix_lines) == width:
+                break
+        self.assertEqual(len(suffix_lines), width)
+        # A single valid-prefix occurrence past the admission cap must cut off
+        # all subsequent choices. Observe the underlying pin validation calls.
+        word = self.rng.choice(suffix_lines).split()[0]
+        n = pronunciation.MAX_CHOICES + 1
+        first = " ".join([word] * n)
+        first_row = {"syllables": n * max(map(_size, self.variable[word]))}
+        first_choice, = list(_count_choices(self.lex, first, first_row))
+        self.assertGreater(len(first_choice), pronunciation.MAX_CHOICES)
+        lines = [first, *suffix_lines]
+        rows = [first_row, *suffix_rows]
+        form = {"lineRequirements": [{**r, "line": i} for i, r in enumerate(rows, 1)]}
+        counts = [sum(1 for _ in _count_choices(self.lex, line, r))
+                  for line, r in zip(lines, rows)]
+        self.assertGreater(prod(counts), len(lines) ** 2)
+        with patch.object(pronunciation, "pin_readings", wraps=pin_readings) as native:
+            self.assertEqual(list(_count_readers(self.lex, lines, {"song_form": form})), [])
+            clean_prefix_prunes = native.call_count
+            self.assertEqual(clean_prefix_prunes, counts[0])
+
+        # Draw genuine declaration rows with incompatible accents without
+        # assuming that the two accents differ in their syllable counts.
+        records = sorted((w, phones) for w in self.lex.entries
+                         if w.isascii() and w.isalpha() and lh._rules_bearing(self.lex, w)
+                         for phones in self.lex.pronunciation_variants(w))
+        self.rng.shuffle(records)
+        conflict = None
+        for (a, ap), (b, bp) in combinations(records, 2):
+            if a != b and not lh.accents_agree(((self.lex, a, ap), (self.lex, b, bp))):
+                marked = pin_readings(self.lex, [(a, 1, a, ap), (b, 1, b, bp)], self.id())
+                if marked is not None:
+                    conflict = (a, b, marked)
+                    break
+        self.assertIsNotNone(conflict, corpus.seed())
+        a, b, marked = conflict
+        suffix_form = {"lineRequirements": [{**r, "line": i + len((a, b))}
+                                             for i, r in enumerate(suffix_rows, 1)]}
+        with patch.object(pronunciation, "pin_readings", wraps=pin_readings) as native:
+            self.assertEqual(list(_count_readers(marked, [a, b, *suffix_lines],
+                                                 {"song_form": suffix_form})), [])
+            declared_prefix_prunes = native.call_count
+            self.assertEqual(declared_prefix_prunes,
+                             sum(1 for _ in _count_choices(marked, suffix_lines[0], suffix_rows[0])))
+        self.assertGreater(clean_prefix_prunes, 0)
+        self.assertGreater(declared_prefix_prunes, 0)
+        print(f"prefix pruning: clean={clean_prefix_prunes}, declared={declared_prefix_prunes}",
+              flush=True)
+        small = {"song_form": {"lineRequirements": [{**suffix_rows[0], "line": 2}]}}
+        lines = [b, suffix_lines[0]]
+        expected = list(_reference_count_readers(marked, lines, small))
+        self.assertTrue(expected)
+        self.assertEqual([r.pronunciations for r in _count_readers(marked, lines, small)],
+                         [r.pronunciations for r in expected])
+
+        # Inject only the option position to exercise native "already taken"
+        # even if the normal reader would not propose it again. Pronunciations
+        # and the conflicting decisions still come from the seeded native pool.
+        same_word = {}
+        skipped = None
+        for word, phones in records:
+            for prior in same_word.setdefault(word, []):
+                if not lh.accents_agree(((self.lex, word, prior), (self.lex, word, phones))):
+                    kept = pin_readings(self.lex, [(word, 1, word, prior)], self.id())
+                    if kept is not None:
+                        skipped = (word, phones, kept)
+                        break
+            if skipped is not None:
+                break
+            same_word[word].append(phones)
+        self.assertIsNotNone(skipped, corpus.seed())
+        word, other, kept = skipped
+        from quality import catalog_grading
+        row = {"song_form": {"lineRequirements": [{"line": 1, "syllables": _size(other)}]}}
+        alternative = ((word, 1, word, other),)
+        with patch.object(catalog_grading, "_count_choices", side_effect=lambda *_: iter([alternative])):
+            got = list(_count_readers(kept, [word], row))
+        self.assertEqual([r.pronunciations for r in got], [kept.pronunciations])
+
     @classmethod
     def setUpClass(cls):
         cls.lex = lh.Lexicon()
