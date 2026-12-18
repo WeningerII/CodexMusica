@@ -1004,7 +1004,9 @@ async function lateLaneStyles(browser, url) {
     const wide = await page
       .waitForFunction(
         () => {
-          const covers = [...document.querySelectorAll('[data-panel="library"] img')];
+          // Only the lane's own covers: the credits below it show pictures too,
+          // at a fixed size that no stylesheet's absence can widen.
+          const covers = [...document.querySelectorAll('.library-prototype-card img')];
           const waiting = covers.filter((img) => !img.naturalWidth);
           if (waiting.length)
             waiting[Math.floor(Date.now() / 250) % waiting.length].scrollIntoView();
@@ -1028,14 +1030,16 @@ async function lateLaneStyles(browser, url) {
     await expectNoHScroll(page, `${at}: horizontal scroll on library before its stylesheet`);
     const control = await page.evaluate(() => {
       const doc = document.documentElement;
-      const cover = [...document.querySelectorAll('[data-panel="library"] img')].find(
+      // The state before the cap existed: no loaded cover is held to its card.
+      const covers = [...document.querySelectorAll('.library-prototype-card img')].filter(
         (img) => img.naturalWidth > doc.clientWidth
       );
-      if (!cover) return false;
-      const kept = cover.style.maxWidth;
-      cover.style.maxWidth = 'none';
+      const kept = covers.map((img) => img.style.maxWidth);
+      for (const img of covers) img.style.maxWidth = 'none';
       const scrolls = doc.scrollWidth > doc.clientWidth;
-      cover.style.maxWidth = kept;
+      covers.forEach((img, i) => {
+        img.style.maxWidth = kept[i];
+      });
       return scrolls;
     });
     expect(
