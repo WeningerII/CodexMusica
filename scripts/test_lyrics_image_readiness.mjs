@@ -38,12 +38,17 @@ const controlledClock = (t, mode) => {
   const aborts = [];
   t.mock.method(globalThis, 'fetch', (_url, { signal }) => {
     starts.push(Date.now());
-    const stall = () => new Promise((_resolve, reject) => {
-      signal.addEventListener('abort', () => {
-        aborts.push(Date.now());
-        reject(signal.reason);
-      }, { once: true });
-    });
+    const stall = () =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener(
+          'abort',
+          () => {
+            aborts.push(Date.now());
+            reject(signal.reason);
+          },
+          { once: true }
+        );
+      });
     if (mode === 'headers') return stall();
     return Promise.resolve({
       ok: mode === 'body',
@@ -68,11 +73,14 @@ for (const [mode, windowMs, attemptMs, expectedStarts, expectedAborts] of [
   test(`controlled clock: ${mode}, window ${windowMs}, attempt ${attemptMs}`, async (t) => {
     const { starts, aborts, tick } = controlledClock(t, mode);
     let settled = false;
-    const poll = waitForHealth('http://test.invalid', windowMs, attemptMs)
-      .then((result) => { settled = true; return result; });
+    const poll = waitForHealth('http://test.invalid', windowMs, attemptMs).then((result) => {
+      settled = true;
+      return result;
+    });
     await tick(0);
     const stops = [...new Set([...expectedStarts, ...expectedAborts, windowMs - 1])]
-      .filter((ms) => ms > 0 && ms < windowMs).sort((a, b) => a - b);
+      .filter((ms) => ms > 0 && ms < windowMs)
+      .sort((a, b) => a - b);
     for (const at of stops) await tick(at - Date.now());
     assert.equal(settled, false, 'poll returned before the deadline');
     await tick(1);
@@ -88,8 +96,10 @@ test('controlled clock: one attempt aborts at exactly its budget', async (t) => 
   const { aborts, tick } = controlledClock(t, 'body');
   let settled = false;
   const rejection = assert.rejects(
-    getJson('http://test.invalid', 300).finally(() => { settled = true; }),
-    /no complete response within 300 ms/,
+    getJson('http://test.invalid', 300).finally(() => {
+      settled = true;
+    }),
+    /no complete response within 300 ms/
   );
   await tick(0);
   await tick(299);
