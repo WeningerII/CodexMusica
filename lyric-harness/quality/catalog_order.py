@@ -23,27 +23,30 @@ _ROOT = os.path.dirname(os.path.dirname(_HERE))
 _FORM_MODULE = os.path.join(_ROOT, "mcp", "lyric_form.js")
 _TABLE = None
 
-_DUMP = (
-    "const m = await import(process.argv[1]);"
-    "const previous = [];"
-    "const deferred = [];"
-    "const all = await m.automaticFormCandidates("
-    "{ lines: JSON.parse(process.argv[2]) }, previous, deferred);"
-    "process.stdout.write(JSON.stringify([all, previous, deferred]));"
-)
 _TABLES = {}
 _PREVIOUS = {}
 #: lines -> the (form id, variant) pairs whose counts each plan draws.
 _DEFERRED = {}
-#: One `node` for the per-seed count draws, kept for the process (one launch
-#: builds the catalog's settings; each draw after it is cheap). A forked
+#: One `node` for the catalog table and the per-seed count draws, kept for
+#: the process (one launch builds the catalog's settings; each answer after
+#: it is cheap). A forked
 #: child starts its own, since a pipe cannot be shared.
 _SERVE = (
     "const m = await import(process.argv[1]);"
     "const rl = (await import('node:readline')).createInterface("
     "{ input: process.stdin });"
-    "for await (const line of rl) process.stdout.write("
-    "JSON.stringify(await m.countsDrawsAt(JSON.parse(line))) + '\\n');"
+    "for await (const line of rl) {"
+    " const ask = JSON.parse(line);"
+    " let answer;"
+    " if ('table' in ask) {"
+    "  const previous = [];"
+    "  const deferred = [];"
+    "  const all = await m.automaticFormCandidates("
+    "{ lines: ask.table }, previous, deferred);"
+    "  answer = [all, previous, deferred];"
+    " } else answer = await m.countsDrawsAt(ask);"
+    " process.stdout.write(JSON.stringify(answer) + '\\n');"
+    "}"
 )
 _SERVER = None
 _SERVER_PID = None
@@ -64,10 +67,10 @@ def _stop(server):
         server.stdout.close()
 
 
-#: How long one count draw may take before the child counts as gone: the
-#: bound the table read below already gives the same `node` work
-#: (`subprocess.run(..., timeout=300)`), since one draw is a small part of
-#: building the table.
+#: How long one answer may take before the child counts as gone: the bound
+#: the table read had when it ran a `node` of its own
+#: (`subprocess.run(..., timeout=300)`); a table read is the longest answer
+#: the child gives, and a count draw is a small part of one.
 _ANSWER_SECONDS = 300
 
 
@@ -137,11 +140,10 @@ def table(lines=None):
     if lines is not None:
         lines = int(lines)
     if lines not in _TABLES:
-        run = subprocess.run(
-            ["node", "--input-type=module", "-e", _DUMP,
-             "file://" + _FORM_MODULE, json.dumps(lines)],
-            capture_output=True, text=True, timeout=300, check=True)
-        rows, previous, deferred = json.loads(run.stdout)
+        # The same `node` that answers the count draws, so the catalog's
+        # settings are built once per process, not once for the table and
+        # again for the draws.
+        rows, previous, deferred = _ask({"table": lines})
         _DEFERRED[lines] = {(name, variant) for name, variant in deferred}
         _PREVIOUS[lines] = {
             (name, variant): {json.dumps(c, sort_keys=True) for c in counts}

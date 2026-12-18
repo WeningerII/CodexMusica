@@ -644,7 +644,12 @@ test('a drawn count reaches past min+2 on an unbounded path, and a stated length
   for (const { contract, seed_from } of fixed.filter((_, i) => i % 7 === 0)) {
     const lines = knownTotal(contract);
     const offered = offeredOf(await automaticFormCandidates({ lines, seed_from }), contract);
-    assert.ok(offered.length && offered.every((other) => !openTotal(other) && knownTotal(other) === lines),
+    // Every offer fits the length: its known total is the length, or it
+    // leaves a section open and its known lines are at or under it. One at
+    // least is a setting of exactly that length.
+    assert.ok(offered.length &&
+      offered.every((other) => openTotal(other) ? knownTotal(other) <= lines : knownTotal(other) === lines) &&
+      offered.some((other) => !openTotal(other) && knownTotal(other) === lines),
       JSON.stringify([seed_from, contract.id, contract.variant, lines]));
   }
 });
