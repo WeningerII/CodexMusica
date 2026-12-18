@@ -419,6 +419,13 @@ function fitsLines(lines) {
 //   search: the paths in a drawn order, each path's values in a drawn order.
 //   With a stated length and no model: the draw with no length, keeping the
 //   vectors that fit it.
+// These are WORK BOUNDS, like LENGTH_SEARCH: they cap how long one
+// draw may look, and nothing is drawn by them. They are not derived from the
+// catalog. What was measured with them (2026-12-18): with no stated length
+// every variant with more than one count path drew a ready setting at each
+// of 40 seeds; with a stated length, the lengths each form is offered at
+// lengths 2 to 150 over six seeds are main's, plus some (the length draw,
+// then the draw inside the length, then the kept settings, in that order).
 const COUNT_DRAWS = { projected: 24, kept: 4 };
 const LENGTH_FITS = 256;
 const countsDraws = new WeakMap();
@@ -445,15 +452,70 @@ function boundsText(limits) {
 
 function drawCounts(variant, seed, lines, limits = null) {
   const next = countInts(seed, variant.id, variant.variant);
+  if (lines == null) return drawFree(variant, seed, null, limits, next);
+  // With a stated length, three steps, each only when the one before it
+  // offered nothing:
+  //   1. the vectors of that length (with a length model);
+  //   2. the draw with no length, inside the stated length, keeping the
+  //      settings that fit it: a setting that leaves a section's length open
+  //      fits any stated length at or above its known lines;
+  //   3. the settings the length filter took before counts were drawn (the
+  //      kept sample and the first vector the length search finds), in a
+  //      drawn order. Only a length neither draw reached comes here, so a
+  //      stated length served before is never lost.
+  variant.model ??= lengthModel(variant) ?? false;
+  if (variant.model) {
+    const found = drawLength(variant, lines, next, seed, limits);
+    if (found.contracts.length) return found;
+  }
+  const inside = {
+    maxSections: limits?.maxSections ?? null,
+    maxLines: Math.min(lines, limits?.maxLines ?? Infinity),
+  };
+  const free = drawFree(variant, seed, lines, inside, next, limits);
+  if (free.contracts.length) return free;
+  return drawKept(variant, seed, lines, limits, next);
+}
+
+function drawKept(variant, seed, lines, limits, next) {
+  const fits = fitsLines(lines);
+  const { maxLines, maxSections } = boundsOf(limits);
+  const fitted = variant.paths.length ? fitLength(variant, lines) : null;
+  const seen = new Set();
+  const contracts = shuffled(
+    [...variant.settings, ...(fitted?.contract ? [fitted.contract] : [])].filter(
+      (contract) =>
+        fits(contract) &&
+        contract.sections.length <= maxSections &&
+        knownLines(contract) <= maxLines
+    ),
+    next
+  )
+    .filter((contract) => {
+      const key = JSON.stringify(contract.counts);
+      return !seen.has(key) && seen.add(key);
+    })
+    .slice(0, COUNT_DRAWS.kept);
+  return {
+    contracts,
+    drawn: {
+      rule:
+        `no drawn vector was ready at ${lines} lines, so the settings the length filter ` +
+        'kept for it, in a drawn order' +
+        boundsText(limits),
+      seed,
+      lines,
+      outcome: contracts.length ? 'kept' : 'none',
+    },
+  };
+}
+
+function drawFree(variant, seed, lines, limits, next, said = limits) {
   const fits = fitsLines(lines);
   const { maxLines, maxSections } = boundsOf(limits);
   const within = (size) => size.lines <= maxLines && size.sections <= maxSections;
   const kept = (contract) =>
     contract.sections.length <= maxSections && knownLines(contract) <= maxLines;
-  if (lines != null) {
-    variant.model ??= lengthModel(variant) ?? false;
-    if (variant.model) return drawLength(variant, lines, next, seed, limits);
-  }
   const { root, paths } = variant;
   const seen = new Set();
   const contracts = [];
@@ -494,7 +556,7 @@ function drawCounts(variant, seed, lines, limits = null) {
       rule:
         'each count path, in a drawn order, takes a value with equal odds from its min to the ' +
         'largest that keeps the song ready inside the creation limits' +
-        boundsText(limits) +
+        boundsText(said) +
         '; a vector that is not ready is drawn again' +
         (lines == null ? '' : `, keeping those of ${lines} lines`),
       seed,
@@ -521,10 +583,7 @@ function drawLength(variant, lines, next, seed, limits = null) {
   const ready = (vector) => {
     budget.projected--;
     const contract = variant.project(vector);
-    return contract &&
-      !openLength(contract) &&
-      knownLines(contract) === lines &&
-      contract.sections.length <= maxSections
+    return contract && fitsLines(lines)(contract) && contract.sections.length <= maxSections
       ? contract
       : null;
   };

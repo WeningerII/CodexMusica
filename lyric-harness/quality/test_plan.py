@@ -2535,7 +2535,8 @@ def test_the_writers_declaration():
     check("a plan with NO declared title carries `''` and records the line "
           "its title is drawn from; `fill_plan` draws an unbroken run of that "
           "line's words and marks it drawn",
-          base["title"] == "" and _td.get("drawn") is True
+          base["title"] == ""
+          and _td.get("drawn") is (len(_td.get("candidates", ())) > 1)
           and _td.get("line") in _td.get("candidates", ())
           and (_td["line"] == base["hook_slot"] if base.get("hook_slot")
                else True)

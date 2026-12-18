@@ -13,6 +13,7 @@ import atexit
 import json
 import os
 import random
+import select
 import subprocess
 
 __all__ = ["table", "forms", "order", "drawn_counts"]
@@ -63,29 +64,71 @@ def _stop(server):
         server.stdout.close()
 
 
-def _ask(request):
-    """-> `countsDrawsAt`'s answer to `request`."""
+#: How long one count draw may take before the child counts as gone: the
+#: bound the table read below already gives the same `node` work
+#: (`subprocess.run(..., timeout=300)`), since one draw is a small part of
+#: building the table.
+_ANSWER_SECONDS = 300
+
+
+def _start():
     global _SERVER, _SERVER_PID
-    line = json.dumps(request) + "\n"
-    for _attempt in (0, 1):
-        if _SERVER is None or _SERVER_PID != os.getpid() \
-                or _SERVER.poll() is not None:
-            _SERVER = subprocess.Popen(
-                ["node", "--input-type=module", "-e", _SERVE,
-                 "file://" + _FORM_MODULE],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-            _SERVER_PID = os.getpid()
-            atexit.register(_stop, _SERVER)
+    _SERVER = subprocess.Popen(
+        ["node", "--input-type=module", "-e", _SERVE,
+         "file://" + _FORM_MODULE],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    _SERVER_PID = os.getpid()
+    atexit.register(_stop, _SERVER)
+
+
+def _drop():
+    """Forget the child, killing it if it is still there."""
+    global _SERVER
+    server, _SERVER = _SERVER, None
+    if server is not None and server.poll() is None:
         try:
+            server.kill()
+            server.wait(timeout=_ANSWER_SECONDS)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
+def _ask(request):
+    """-> `countsDrawsAt`'s answer to `request`.
+
+    A child that has died since the last draw is started again once, so two
+    tries: the first may meet the dead child, the second meets a fresh one.
+    When neither answers inside `_ANSWER_SECONDS`, or `node` cannot start,
+    the plan is REFUSED with its next step, never a traceback (owner's
+    ruling, 2026-12-14: every stop ends in a call, at exit 0). Passing over
+    the shapes whose counts are drawn would tilt the draw toward the others,
+    so the whole request is refused and sent again."""
+    line = json.dumps(request) + "\n"
+    why = "it did not answer"
+    for _attempt in (0, 1):
+        try:
+            if _SERVER is None or _SERVER_PID != os.getpid() \
+                    or _SERVER.poll() is not None:
+                _start()
             _SERVER.stdin.write(line)
             _SERVER.stdin.flush()
-            answer = _SERVER.stdout.readline()
+            ready, _, _ = select.select([_SERVER.stdout], [], [],
+                                        _ANSWER_SECONDS)
+            answer = _SERVER.stdout.readline() if ready else ""
             if answer:
                 return json.loads(answer)
-        except (BrokenPipeError, OSError, ValueError):
-            pass
-        _SERVER = None
-    raise RuntimeError("the count draw in mcp/lyric_form.js did not answer")
+            why = ("it did not answer within "
+                   f"{_ANSWER_SECONDS} seconds" if not ready
+                   else "it stopped without answering")
+        except FileNotFoundError:
+            why = "`node` could not be started"
+        except (BrokenPipeError, OSError, ValueError) as exc:
+            why = f"it failed ({type(exc).__name__})"
+        _drop()
+    from quality.plan import PlanRefused
+    raise PlanRefused(
+        f"the count draw in mcp/lyric_form.js could not be read: {why}. "
+        "Nothing was planned; send the same call again.")
 
 
 def table(lines=None):

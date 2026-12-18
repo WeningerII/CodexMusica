@@ -5089,6 +5089,7 @@ def _plan_drawn_shape(seed, **kw):
     refused = []
     seed_only = False
     limits = None
+    taken = None
     # The settings that fit a requested length (3PO's review of #1063):
     # with none requested, every setting, as before.
     lines = kw.get("lines")
@@ -5107,6 +5108,10 @@ def _plan_drawn_shape(seed, **kw):
             # Replay the original setting, keeping the skipped shapes as evidence.
             refused = base["choices"]["drawn_shape"]["refused"]
             contracts = [contracts[len(refused)]]
+            # ...and the count setting it took, so the conditioned plan
+            # lands on the very setting the sweep accepted.
+            taken = (base["choices"]["drawn_shape"].get("counts_draw")
+                     or {}).get("tried")
         else:
             # The request's own bounds on lines and sections narrow the range
             # each count is drawn over, so a draw does not land outside them.
@@ -5119,12 +5124,21 @@ def _plan_drawn_shape(seed, **kw):
         # sweep's replay above finds it by position.
         drawn_settings, counts_draw = catalog_order.drawn_counts(
             listed, seed, lines, limits)
+        if taken:
+            drawn_settings = drawn_settings[taken - 1:taken]
         if not drawn_settings:
-            seed_only = True
+            # With no stated length the miss is this seed's draw, and another
+            # seed may draw a ready setting. With a stated length the draw
+            # ends on the settings the length filter kept, which no seed
+            # changes, so an empty answer there is the request's own.
+            seed_only = seed_only or lines is None
             refused.append({"id": listed["id"],
                             "variant": listed.get("variant", 0),
-                            "reason": "no count vector of this setting was "
-                                      "drawn ready at this seed"})
+                            "reason": ("no count vector of this setting was "
+                                       "drawn ready at this seed"
+                                       if lines is None else
+                                       "no count vector of this setting is "
+                                       f"ready at {lines} lines")})
             continue
         plan = None
         reasons = []
@@ -5136,12 +5150,16 @@ def _plan_drawn_shape(seed, **kw):
                 seed_only = seed_only or isinstance(exc, SeedRefused)
                 reasons.append(str(exc).split("\n", 1)[0])
         if plan is None:
+            # Every drawn setting was tried; each distinct reason is kept,
+            # the first one drawn leading.
             refused.append({"id": listed["id"],
                             "variant": listed.get("variant", 0),
-                            "reason": reasons[0]})
+                            "reason": reasons[0],
+                            **({"reasons": list(dict.fromkeys(reasons))}
+                               if len(set(reasons)) > 1 else {})})
             continue
         if counts_draw:
-            counts_draw = dict(counts_draw, tried=len(reasons) + 1)
+            counts_draw = dict(counts_draw, tried=taken or len(reasons) + 1)
         # The request is what was sent: no shape and no contract, so it
         # draws this one again (`catalog_contract` reads it from here).
         plan["request"]["form"] = None
@@ -7074,7 +7092,8 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
                   random.Random(_tstream).choice(_tcands))
         plan["choices"]["title"] = {
             "line": _tline, "chosen_from": _tfrom,
-            "candidates": _tcands, "stream": _tstream, "drawn": True,
+            "candidates": _tcands, "stream": _tstream,
+            "drawn": len(_tcands) > 1,
             "words": TITLE_WORDS_RULE}
     if _phrase_from:
         plan["choices"]["wordless_phrases"] = {
