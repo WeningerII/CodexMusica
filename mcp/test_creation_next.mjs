@@ -18,6 +18,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import {
   SWEEP_COORDINATES,
+  DRAWABLE,
   CREATION_FORM,
   FORM_ROWS,
   creationRefusal,
@@ -40,6 +41,7 @@ import { CONNECTOR_CONTRACT_VERSION } from './contract_version.js';
 import { connectConnector } from './client.js';
 import { buildServer } from './tools.js';
 import { JobStore } from './job_store.js';
+import { buildWorkflowServer } from './workflow_tools.js';
 import { WorkflowSessions, executeNative, verdictOf, receiptOutcome } from './workflow_sessions.js';
 import { legacySession, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
 import { drawLines } from './corpus_lines.mjs';
@@ -2796,3 +2798,70 @@ print(json.dumps(list(samples.values())))
     }
   }
 );
+
+test('a duplicate value and draw returns the exact next same-session sweep through the SDK', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'creation-next-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const dispatched = [];
+  const sessions = new WorkflowSessions({
+    store: new JobStore(directory),
+    execute: async (session, name, args) => {
+      const refused = creationRefusal(session.native.task, name, args);
+      if (refused) return executeNative(session, name, args);
+      dispatched.push([name, args]);
+      return { session, result: { content: [] } };
+    },
+  });
+  const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await server.connect(a);
+  const client = new Client({ name: 'duplicate-sweep-draw', version: '1' }, { capabilities: {} });
+  await client.connect(b);
+  try {
+    const field = DRAWABLE.find((name) => name === 'lines');
+    const other = DRAWABLE.filter((name) => name !== field);
+    const original = { [field]: d0.line.trim().split(/\s+/u).length, draw: [field, ...other] };
+    const began = (await client.callTool({ name: 'begin_lyrics', arguments: {} }))
+      .structuredContent;
+    const refused = await client.callTool({
+      name: 'lyric_sweep',
+      arguments: { ...original, session_id: began.session_id },
+    });
+    const id = refused.structuredContent.operation_id;
+    await sessions.wait(id);
+    const receipt = (
+      await client.callTool({
+        name: 'get_operation',
+        arguments: { operation_id: id },
+      })
+    ).structuredContent;
+    assert.equal(receipt.tool_error, true);
+    assert.deepEqual(dispatched, []);
+    const { outcome } = receipt;
+    assert.deepEqual(outcome, {
+      kind: 'next_call',
+      by: 'writer',
+      call: { tool: 'lyric_sweep', args: { ...original, draw: other } },
+      conflict: [field],
+    });
+    assert(receipt.note.includes(`${field} has a value; its draw entry was removed.`));
+    const next = (
+      await client.callTool({
+        name: outcome.call.tool,
+        arguments: { ...outcome.call.args, session_id: receipt.session_id },
+      })
+    ).structuredContent;
+    assert.notEqual(next.operation_id, id);
+    await sessions.wait(next.operation_id);
+    const saved = sessions.store.get(next.operation_id);
+    assert.equal(saved.intent.continuation_id, receipt.session_id);
+    assert.deepEqual(saved.intent.action.arguments, outcome.call.args);
+    assert.equal(dispatched.length, 1);
+    const [[tool, { seed_from: _seed, count: _count, ...effective }]] = dispatched;
+    assert.equal(tool, outcome.call.tool);
+    assert.deepEqual(effective, outcome.call.args);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
