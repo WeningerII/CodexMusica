@@ -872,6 +872,94 @@ print("WordNet staging contract holds")
             payload.write_text("corrupted bytes")
             self.assertFalse(r.inventory(root=root, staged=data, manifest_path=manifest)["ok"])
 
+    def test_release_gate_loads_the_installed_tagger_and_refuses_probe_errors(self):
+        import subprocess
+        from quality import release_assets as r
+
+        staged_source = Path(os.environ.get("LYRIC_STAGED_DATA") or ROOT / "data")
+        asset = next(item for item in r.manifest()["assets"] if item["id"] == "tagger_eng")
+        injected = """
+import builtins, os, runpy, sys
+from pathlib import Path
+fault, approved, *sys.argv = sys.argv[1:]
+sys.path.insert(0, str(Path(sys.argv[0]).parent))
+original_env = os.environ.get("NLTK_DATA")
+if fault == "ModuleNotFoundError":
+    original_import = builtins.__import__
+    def unavailable(name, *args, **kwargs):
+        if name == "nltk":
+            raise ModuleNotFoundError("deliberately missing package")
+        return original_import(name, *args, **kwargs)
+    builtins.__import__ = unavailable
+else:
+    import nltk
+    from nltk.tag.perceptron import PerceptronTagger
+    original_search = nltk.data.path[:]
+    def unavailable(*args, **kwargs):
+        assert nltk.data.path == [approved]
+        if fault == "LookupError":
+            raise LookupError("injected model load failure")
+        raise RuntimeError("injected model load failure")
+    PerceptronTagger.load_from_json = unavailable
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+finally:
+    assert os.environ.get("NLTK_DATA") == original_env
+    if fault != "ModuleNotFoundError":
+        assert nltk.data.path == original_search
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            env = {name: value for name, value in os.environ.items()
+                   if name not in ("NLTK_DATA", "LYRIC_STAGED_DATA")}
+            source = Path(directory) / "source"
+            source_data = source / "data"
+            source_data.mkdir(parents=True)
+            (source / "lyric_harness.py").write_text("# runtime fixture\n")
+            (source_data / "runtime_assets.json").write_text(
+                json.dumps({"version": 1, "assets": [asset]}))
+            installed = Path(directory) / "installed"
+            assembly = subprocess.run(
+                [sys.executable, r.__file__, "--root", str(source),
+                 "--staged-data", str(staged_source), "--assemble", str(installed)],
+                env=env, capture_output=True, text=True, check=False)
+            self.assertEqual(assembly.returncode, 0, assembly.stdout + assembly.stderr)
+            self.assertTrue(json.loads(assembly.stdout)["ok"])
+
+            data = installed / "data"
+            approved = data / "nltk"
+            args = [r.__file__, "--root", str(installed), "--staged-data", str(data)]
+            def check(*options, interpreter=(), child_env=env):
+                result = subprocess.run([sys.executable, *interpreter, *args, *options],
+                                        env=child_env, capture_output=True, text=True, check=False)
+                return result
+
+            result = check("--check")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            ready = json.loads(result.stdout)
+            self.assertTrue(ready["ok"])
+
+            # A different byte-valid install cannot satisfy this check.
+            alternate = dict(env, NLTK_DATA=str(staged_source / "nltk"))
+            result = check("--check", child_env=alternate)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("production NLTK_DATA must name", json.loads(result.stdout)["errors"][0])
+
+            for fault, message in (("LookupError", "POS tag probe failed"),
+                                   ("RuntimeError", "POS tag probe failed"),
+                                   ("ModuleNotFoundError", "NLTK package import failed")):
+                with self.subTest(fault=fault):
+                    interpreter = ["-c", injected, fault, str(approved)]
+                    result = check("--check", interpreter=interpreter)
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    refused = json.loads(result.stdout)
+                    self.assertFalse(refused["ok"])
+                    self.assertEqual(refused["errors"], [f"tagger_eng: {message} ({fault})"])
+                    self.assertEqual(refused["assets"], ready["assets"])
+                    self.assertEqual(refused["manifest_sha256"], ready["manifest_sha256"])
+                    result = check("--integrity", interpreter=interpreter)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(json.loads(result.stdout), ready)
+
     def test_staging_refuses_nonempty_corruption_and_empty_package_dirs(self):
         from quality import fetch_data as staging
         with tempfile.TemporaryDirectory() as directory:

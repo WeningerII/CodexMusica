@@ -268,6 +268,40 @@ def retained_reader_catalog_asset(directory, snapshot_id, source_image):
     return asset
 
 
+def tagger_error(staged):
+    """Check that this interpreter can tag using the verified, installed model."""
+    override = os.environ.get("NLTK_DATA")
+    try:
+        approved = (Path(staged) / "nltk").resolve()
+        if override and Path(override).resolve() != approved:
+            return "tagger_eng: production NLTK_DATA must name the approved staged/nltk model"
+        try:
+            import nltk
+        except Exception as error:
+            return f"tagger_eng: NLTK package import failed ({type(error).__name__})"
+
+        search = nltk.data.path[:]
+        try:
+            os.environ["NLTK_DATA"] = str(approved)
+            # The release CLI starts fresh. Do not fall back to a model in a
+            # home directory or elsewhere on NLTK's normal search path.
+            nltk.data.path[:] = [str(approved)]
+            if __package__:
+                from . import features
+            else:
+                import features
+            features._tagger()(["probe"])
+        finally:
+            nltk.data.path[:] = search
+            if override is None:
+                os.environ.pop("NLTK_DATA", None)
+            else:
+                os.environ["NLTK_DATA"] = override
+    except Exception as error:
+        return f"tagger_eng: POS tag probe failed ({type(error).__name__})"
+    return None
+
+
 def inventory(*, root=ROOT, staged=None, release=True, manifest_path=None):
     root = Path(root)
     manifest_path = Path(manifest_path) if manifest_path is not None else root / "data" / MANIFEST.name
@@ -284,8 +318,14 @@ def inventory(*, root=ROOT, staged=None, release=True, manifest_path=None):
         if release and (not required or asset["decision"] != "approved"):
             errors.append(f"{asset['id']}: {asset['decision']} or research-only asset is present/required in release")
         actual_files = []
-        errors.extend(file_errors(asset, base, actual_files,
-                                  nested_assets=retained if asset["id"] == "library_catalog" else ()))
+        byte_errors = file_errors(asset, base, actual_files,
+                                  nested_assets=retained if asset["id"] == "library_catalog" else ())
+        errors.extend(byte_errors)
+        if release and required and asset["id"] == "tagger_eng" and asset["decision"] == "approved":
+            if asset["base"] != "staged":
+                errors.append("tagger_eng: approved model must be staged")
+            elif not byte_errors and (error := tagger_error(staged)):
+                errors.append(error)
         item = {"id": asset["id"], "decision": asset["decision"], "runtime": required}
         if asset["id"] == "library_catalog" or asset in retained:
             # A full catalog is not a preview-size list. Keep the CLI readiness
