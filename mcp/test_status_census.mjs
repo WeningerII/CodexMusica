@@ -1689,6 +1689,10 @@ test('an interrupted operation is resumed only when that is safe', async (t) => 
     'a latched write is read until restart and uncertainty without a journal never replays',
     checkLatch
   );
+  await t.test(
+    'a latched revision exports after restart and fresh native work certifies',
+    checkLatchedRevisionArtifact
+  );
 });
 
 async function checkLatch(t) {
@@ -1704,8 +1708,18 @@ async function checkLatch(t) {
   await sessions.wait(operation_id);
   store.failedCompletion(operation_id, new Error(t.name));
   const read = await send(client, 'get_operation', { operation_id });
-  assert.ok(read.note);
-  assert.equal(read.note, store.publicRecord(store.get(operation_id)).persistence_error);
+  assert.equal(
+    store.publicRecord(store.get(operation_id)).persistence_error,
+    'Persistence failed; no new work is admitted.'
+  );
+  assert.equal(read.retry_after_seconds, 5);
+  assert.equal(
+    read.note,
+    'The operation store cannot accept work right now. Read this same operation with get_operation after the retry interval; do not resend the write.'
+  );
+  const blocked = await client.callTool({ name: 'begin_lyrics', arguments: {} });
+  assert.equal(blocked.isError, true);
+  assert.equal(execute.mock.callCount(), 1);
   assert.deepEqual(read.outcome, {
     kind: 'unknown',
     by: 'writer',
@@ -1717,6 +1731,7 @@ async function checkLatch(t) {
   const recovered = receiptOf(await follow(after, read));
   assert.equal(recovered.uncertain_proposal, true);
   assert.equal(recovered.note, undefined);
+  assert.equal(recovered.retry_after_seconds, undefined);
   assert.deepEqual(
     recovered.outcome,
     nextCall(call('begin_lyrics', { phase: current.fresh('lyrics').task.phase }))
@@ -1727,6 +1742,81 @@ async function checkLatch(t) {
     withoutSong(current.fresh('lyrics'))
   );
   assert.equal(execute.mock.callCount(), 1);
+}
+
+async function checkLatchedRevisionArtifact(t) {
+  const { store, directory } = storeFor(t);
+  const { sample } = drawBatch({
+    sample: { n: 1, tag: t.name, pairs: 'assonance', words: '3-6', readable: true, letters: true },
+  });
+  const [draft] = sample.pairs;
+  const mandate = { scheme: 'AA', relation: 'class:ASSONANCE' };
+  const execute = t.mock.fn(async (session, name, args) => {
+    if (name !== 'lyric_revise') return executeNative(session, name, args);
+    requestContext().onCheckpoint({
+      version: 1,
+      status: 'proposing',
+      input_draft: draft,
+      accepted_lines: draft,
+      proposals: [],
+      answered: { propose: [], propose_group: [] },
+      connector_declarations: { ...mandate, writer: 'interview' },
+      connector_semantic_identity: continuationSemanticIdentity(),
+    });
+    requestContext().onProposerUsage({ in_flight: true });
+    throw new Error('fixture persistence interruption');
+  });
+  const sessions = new WorkflowSessions({ store, execute });
+  const client = await sessionClient(t, sessions);
+  const opened = await send(client, 'begin_lyrics', { phase: 'edit' });
+  const prior = await send(client, 'lyric_recover', {
+    session_id: opened.session_id,
+    lines: draft,
+  });
+  await sessions.wait(prior.operation_id);
+  assert.equal(store.get(prior.operation_id).state, 'completed');
+  const revise = await send(client, 'lyric_revise', {
+    session_id: prior.operation_id,
+    draft,
+    ...mandate,
+  });
+  await sessions.wait(revise.operation_id);
+  await client.close();
+  store.failedCompletion(revise.operation_id, new Error(t.name));
+  const latched = await sessionClient(t, sessions);
+  const read = await send(latched, 'get_operation', { operation_id: revise.operation_id });
+  assert.equal(read.retry_after_seconds, 5);
+  assert.equal(read.resumable, false);
+  assert.equal(receiptOf(await follow(latched, read)).operation_id, revise.operation_id);
+  assert.equal(execute.mock.callCount(), 2);
+  const current = new WorkflowSessions({ store: new JobStore(directory) });
+  const after = await sessionClient(t, current);
+  const known = await send(after, 'get_operation', { operation_id: prior.operation_id });
+  assert.equal(known.status, 'completed');
+  assert.equal(known.tool_error, undefined);
+  assert.equal(known.successor_id, revise.operation_id);
+  const recovered = receiptOf(await follow(after, read));
+  assert.equal(recovered.operation_id, revise.operation_id);
+  assert.equal(recovered.retry_after_seconds, undefined);
+  assert.deepEqual(recovered.outcome, nextCall(call('lyric_revise', { recover_only: true })));
+  const exported = receiptOf(await follow(after, recovered));
+  assert.deepEqual(JSON.parse(exported.tool_result.content[0].text).final_draft, draft);
+  assert.deepEqual(exported.outcome, nextCall(call('begin_lyrics', { phase: 'edit' })));
+  const fresh = receiptOf(await follow(after, exported));
+  const written = await send(after, 'lyric_revise', {
+    session_id: fresh.session_id,
+    draft,
+    ...mandate,
+    attempts: 0,
+  });
+  await current.wait(written.operation_id);
+  const final = await send(after, 'get_operation', { operation_id: written.operation_id });
+  const verdict = verdictOf(final.tool_result);
+  assert.equal(verdict?.exit_code, 0, JSON.stringify(verdict));
+  assert.equal(verdict.status, 'finished_clean');
+  assert.equal(verdict.certified, true);
+  assert.equal(current.store.get(revise.operation_id).successor_id, undefined);
+  assert.equal(execute.mock.callCount(), 2);
 }
 
 async function checkOmittedStart(t) {
@@ -2248,8 +2338,14 @@ test('a resumable operation stays with the writer through repeated process resta
   assert.deepEqual(once.outcome, { kind: 'next_call', by: 'writer', call: resume });
   const resumed = receiptOf(await follow(client, once));
   assert.equal(resumed.status, 'pending');
-  // The resume is cut the same way.
-  await restart(async (session, name) => ({ session, result: done(name) }));
+  const newer = await send(client, 'get_operation', { operation_id: queued.operation_id });
+  assert.deepEqual(
+    newer.outcome,
+    nextCall(call('get_operation', { operation_id: resumed.operation_id }))
+  );
+  // A new stage is recorded before the resume is cut.
+  sessions.store.checkpoint(resumed.operation_id, { status: 'sweep_checked' });
+  await restart(never);
   const twice = await send(client, 'get_operation', { operation_id: resumed.operation_id });
   assert.equal(twice.status, 'interrupted');
   assert.equal(twice.resumable, true);
@@ -2260,11 +2356,24 @@ test('a resumable operation stays with the writer through repeated process resta
   );
   const third = receiptOf(await follow(client, twice));
   assert.equal(third.status, 'pending');
-  await sessions.wait(third.operation_id);
-  const finished = await send(client, 'get_operation', { operation_id: third.operation_id });
-  assert.equal(finished.status, 'completed');
-  assert.equal(finished.restarts_in_a_row, undefined);
-  assert.equal(finished.tool_result.content[0].text, '<lyric_sweep result>');
+  sessions.store.checkpoint(third.operation_id, { status: 'sweep_checked' });
+  await restart(never);
+  const stalled = await send(client, 'get_operation', { operation_id: third.operation_id });
+  assert.equal(stalled.status, 'interrupted');
+  assert.equal(stalled.resumable, false);
+  assert.equal(stalled.restarts_in_a_row, 3);
+  assert.deepEqual(stalled.outcome, nextCall(call('begin_lyrics', { phase: 'create' })));
+  assert.equal(
+    stalled.note,
+    'Work did not move across two restarts. Call begin_lyrics to continue with a fresh opening.'
+  );
+  assert.deepEqual(
+    await send(client, 'resume_operation', { operation_id: third.operation_id }),
+    stalled
+  );
+  assert.equal(sessions.store.get(third.operation_id).successor_id, undefined);
+  const openedAgain = receiptOf(await follow(client, stalled));
+  assert.notEqual(openedAgain.session_id, third.operation_id);
   // An interruption that is not a restart counts none.
   const cutting = new WorkflowSessions({
     store: storeFor(t).store,
@@ -2283,7 +2392,59 @@ test('a resumable operation stays with the writer through repeated process resta
   assert.equal(read.status, 'interrupted');
   assert.notEqual(read.interruption, 'process_restarted');
   assert.equal(read.restarts_in_a_row, undefined);
+  await t.test(
+    'an unchanged restarted revision exports its retained journal without replay',
+    checkStalledRevision
+  );
 });
+
+async function checkStalledRevision(t) {
+  const { store, directory } = storeFor(t);
+  const execute = t.mock.fn(() => new Promise(() => {}));
+  let sessions = new WorkflowSessions({ store, execute });
+  let client = await sessionClient(t, sessions);
+  const opened = await send(client, 'begin_lyrics', { phase: 'edit' });
+  const draft = drawBatch({ draft: { n: 2, tag: t.name, plain: true } }).draft.lines.map(
+    (row) => row.line
+  );
+  const queued = await send(client, 'lyric_revise', { session_id: opened.session_id, draft });
+  const checkpoint = {
+    version: 1,
+    status: 'accepted',
+    round: 1,
+    input_draft: draft,
+    accepted_lines: draft,
+    proposals: [],
+    answered: { propose: [], propose_group: [] },
+    connector_declarations: { writer: 'interview' },
+    connector_semantic_identity: continuationSemanticIdentity(),
+  };
+  const restart = async () => {
+    sessions = new WorkflowSessions({ store: new JobStore(directory), execute });
+    client = await sessionClient(t, sessions);
+  };
+  store.checkpoint(queued.operation_id, checkpoint);
+  await restart();
+  const once = await send(client, 'get_operation', { operation_id: queued.operation_id });
+  assert.equal(once.resumable, true);
+  assert.equal(
+    once.note,
+    'Continue the interrupted operation with resume_operation using this operation ID.'
+  );
+  const resumed = receiptOf(await follow(client, once));
+  sessions.store.checkpoint(resumed.operation_id, checkpoint);
+  await restart();
+  const twice = await send(client, 'get_operation', { operation_id: resumed.operation_id });
+  assert.equal(twice.restarts_in_a_row, 2);
+  assert.equal(twice.resumable, false);
+  assert.deepEqual(twice.outcome, nextCall(call('lyric_revise', { recover_only: true })));
+  const calls = execute.mock.callCount();
+  const exported = receiptOf(await follow(client, twice));
+  assert.deepEqual(JSON.parse(exported.tool_result.content[0].text).final_draft, draft);
+  assert.deepEqual(exported.outcome, nextCall(call('begin_lyrics', { phase: 'edit' })));
+  assert.equal(sessions.store.get(resumed.operation_id).successor_id, undefined);
+  assert.equal(execute.mock.callCount(), calls);
+}
 
 test('a retired id is followed to its successor, or the workflow is opened again', async (t) => {
   const store = storeFor(t, { maxPayloadRecords: 2 }).store;
