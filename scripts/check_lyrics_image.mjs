@@ -34,7 +34,10 @@ if (
   let volumeCreated = false;
   let imageId;
 
-  const docker = (args, { timeoutMs = 30_000, quiet = false, cleanup = false } = {}) =>
+  const docker = (
+    args,
+    { timeoutMs = 30_000, quiet = false, cleanup = false, expectedCode = 0 } = {}
+  ) =>
     new Promise((resolve, reject) => {
       const remaining = cleanup ? timeoutMs : Math.min(timeoutMs, deadline - performance.now());
       if (remaining <= 0)
@@ -66,7 +69,7 @@ if (
       child.once('close', (code, signal) => {
         clearTimeout(timer);
         if (stopped) return reject(stopped);
-        if (code !== 0)
+        if (code !== expectedCode)
           return reject(
             new Error(
               `Docker ${args[0]} failed (${signal || code}).${quiet ? ` ${Buffer.concat(chunks).toString('utf8').slice(0, 2000)}` : ''}`
@@ -120,6 +123,123 @@ if (
     // Each run's wall, against its limit, so a limit can be set from the log.
     const seconds = ((performance.now() - started) / 1000).toFixed(1);
     console.log(`Production image: ${label} took ${seconds} s of ${timeoutMs / 1000} s`);
+  };
+
+  const taggerGrade = `
+    import assert from 'node:assert/strict';
+    import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+    import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+    import { buildServer } from './tools.js';
+    import { lyricWorkerState, _workerInternals } from './lyric_tools.js';
+    import { execFileSync } from 'node:child_process';
+    import { fileURLToPath } from 'node:url';
+
+    const server = buildServer();
+    const client = new Client({ name: 'image-tagger', version: '1' }, { capabilities: {} });
+    const [caller, endpoint] = InMemoryTransport.createLinkedPair();
+    try {
+      await Promise.all([server.connect(endpoint), client.connect(caller)]);
+      const [lines] = JSON.parse(execFileSync(
+        'python3',
+        [
+          '-B',
+          '-c',
+          'import json, os, sys; from quality import corpus_lines as drawer; ' +
+            'drawer.SONG_DIR = os.environ.get("LYRIC_DRAW_SONGS") or drawer.SONG_DIR; ' +
+            'where = drawer.filter_from(letters=True, is_readable=True, plain=True); ' +
+            'print(json.dumps(drawer.draw_pairs(1, sys.argv[1], where=where, ' +
+            'spread=True, unlike_spelling=True)))',
+          'tagger-image-gate',
+        ],
+        { cwd: fileURLToPath(new URL('../lyric-harness/', import.meta.url)), encoding: 'utf8' }
+      ));
+      const call = async (name, args, accept) => {
+        const reply = await client.callTool({ name, arguments: args });
+        assert.notEqual(reply.isError, true, 'the image could not dispatch ' + name);
+        return reply.content.map((part) => {
+          try { return JSON.parse(part.text); } catch { return null; }
+        }).find((value) => value && accept(value));
+      };
+      const recovered = await call('lyric_recover', { lines }, (value) => value.mandate);
+      assert.ok(recovered?.mandate.groups || recovered?.mandate.returns);
+      const before = lyricWorkerState();
+      const grade = await call(
+        'lyric_check',
+        { lines: recovered.lines, ...recovered.mandate },
+        (value) => value.coverage
+      );
+      assert.equal(grade?.measurement_status, 'graded');
+      assert.equal(
+        grade?.coverage.obligations.find(({ id }) => id === 'sentencehood:draft')?.status,
+        'answered'
+      );
+      const warm = process.env.LYRIC_WORKER === '1';
+      const state = lyricWorkerState();
+      assert.equal(state.enabled, warm);
+      assert.equal(state.warm, warm);
+      assert.equal(state.served > before.served, warm);
+      console.log('Production image: sentencehood answered on the ' + (warm ? 'warm' : 'cold') + ' path');
+    } finally {
+      _workerInternals.kill();
+      await Promise.all([server.close(), client.close()]);
+    }
+  `;
+  const withoutNltk = `
+import builtins, runpy, sys
+original_import = builtins.__import__
+def unavailable(name, *args, **kwargs):
+    if name == "nltk":
+        raise ModuleNotFoundError("image gate deliberately blocks the NLTK import")
+    return original_import(name, *args, **kwargs)
+builtins.__import__ = unavailable
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+`;
+
+  const checkTagger = async (songs) => {
+    const inventory = '/app/lyric-harness/quality/release_assets.py';
+    const check = async (label, pythonArgs, expectedCode) => {
+      const name = `lyrics-tagger-${label}-${suffix}`;
+      containers.push(name);
+      return JSON.parse(
+        await docker(
+          [
+            'run',
+            '--name',
+            name,
+            ...isolation,
+            '--entrypoint=python3',
+            imageId,
+            ...pythonArgs,
+            inventory,
+            '--check',
+          ],
+          { timeoutMs: 45_000, quiet: true, expectedCode }
+        )
+      );
+    };
+    const ready = await check('present', [], 0);
+    assert.equal(ready.ok, true);
+    const tagger = ready.assets.find(({ id }) => id === 'tagger_eng');
+    assert.equal(tagger?.decision, 'approved');
+    assert.ok(tagger.files.length > 0 && tagger.files.every(({ sha256 }) => sha256));
+    const refused = await check('missing', ['-c', withoutNltk], 2);
+    assert.equal(refused.ok, false);
+    assert.deepEqual(refused.errors, [
+      'tagger_eng: NLTK package import failed (ModuleNotFoundError)',
+    ]);
+    assert.equal(refused.manifest_sha256, ready.manifest_sha256);
+    assert.deepEqual(refused.assets, ready.assets);
+    console.log('Production image: release refuses the missing NLTK import with unchanged assets');
+
+    for (const engine of ['cold', 'warm']) {
+      await runTests(`tagger-${engine}`, [], ['--input-type=module', '-e', taggerGrade], 90_000, [
+        '--mount',
+        `type=bind,src=${songs},dst=/draw-songs,readonly`,
+        '--env=LYRIC_DRAW_SONGS=/draw-songs',
+        `--env=LYRIC_WORKER=${engine === 'warm' ? '1' : '0'}`,
+      ]);
+    }
   };
 
   // Runs inside the actual service container. Only localhost is reachable.
@@ -259,6 +379,8 @@ if (
         : result.value.filter(({ status }) => status === 'rejected')
     );
     if (failures.length) throw new Error(failures.map(({ reason }) => reason.message).join('\n'));
+    // Do not compete with the existing harness, persistence or restart probes.
+    await checkTagger(songs);
     console.log(
       'Production lyrics image gate passed: real harness/worker/proposer/verification and durable restart.'
     );
