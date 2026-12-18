@@ -1140,13 +1140,70 @@ export class WorkflowSessions {
     return count;
   }
 
+  // At least two consecutive process restarts, with no change between the
+  // last two retained frontiers. An unavailable parent is not proof of a stall.
+  stalledRestart(record, session) {
+    if (
+      session.task.domain !== 'lyrics' ||
+      session.writer !== 'interview' ||
+      record.successor_id ||
+      record.intent.action?.resumed !== true ||
+      this.restartsInARow(record) < 2 ||
+      unresolvedWrite(record, session)
+    )
+      return false;
+    const parent = this.lookup(record.intent.continuation_id);
+    const original = parent?.checkpoint?.session;
+    if (
+      !original ||
+      parent.successor_id !== record.request_id ||
+      original.song !== session.song ||
+      original.semantic_identity !== session.semantic_identity ||
+      original.task.phase !== session.task.phase ||
+      parent.intent.action?.tool !== record.intent.action.tool ||
+      unresolvedWrite(parent, original)
+    )
+      return false;
+    const identity = ({ intent, checkpoint, progress }, saved) => {
+      if (intent.action.tool === 'lyric_revise') {
+        if (!progress) return null;
+        return requestDigest({
+          journal: progress.journal_id,
+          input: progress.input_draft,
+          fingerprint: progress.input_fingerprint,
+          declarations: progress.connector_declarations,
+          semantics: progress.connector_semantic_identity,
+          configuration: progress.config_key,
+          accepted: progress.accepted_lines,
+          proposals: progress.proposals,
+          answers: progress.answered,
+          round: progress.round,
+          cursor: progress.cursor,
+          stage: progress.status,
+        });
+      }
+      return requestDigest({
+        arguments: intent.action.arguments,
+        sweep_seed: intent.effective_seed_from,
+        sweep_count: intent.effective_count,
+        sweep_cursor: progress?.sweep_check ?? saved.sweep_check,
+        plan: saved.native?.task?.workflow?.plan?.sha256,
+        stage: progress?.status,
+        round: progress?.round,
+        accepted: progress?.accepted_lines ?? checkpoint?.accepted_lines,
+      });
+    };
+    const current = identity(record, session);
+    return current !== null && current === identity(parent, original);
+  }
+
   // Whether an interrupted operation can continue with resume_operation.
   resumable(record, session) {
     if (record.state !== 'interrupted' || this.store.failure || lyricOpening(record, session))
       return false;
     try {
       this.resumeSnapshot(record, session);
-      return true;
+      return !this.stalledRestart(record, session);
     } catch {
       return false;
     }
@@ -1574,7 +1631,13 @@ export class WorkflowSessions {
         'RESUME_NOT_INTERRUPTED',
         `Only an interrupted operation can be resumed; this one is ${record.state}. Read it with get_operation and continue from its session_id.`
       );
-    if (lyricOpening(record, session)) return this.status(id, domain);
+    if (
+      lyricOpening(record, session) ||
+      (session.task.domain === 'lyrics' &&
+        !record.successor_id &&
+        this.stalledRestart(record, session))
+    )
+      return this.status(id, domain);
     const { tool, arguments: args } = record.intent.action;
     return this.submit(id, session.task.domain, tool, tool === 'lyric_revise' ? {} : args, {
       resumed: true,
@@ -1749,11 +1812,34 @@ export class WorkflowSessions {
       const unresolved = receipt.uncertain_proposal || verdict?.uncertain_proposal;
       if (this.store.failure && (interrupted || failed || unresolved))
         return route(act('unknown', 'get_operation', { operation_id: id }), {
-          note: this.store.publicRecord(record).persistence_error,
+          retry_after_seconds: PENDING_POLL_SECONDS,
+          note: 'The operation store cannot accept work right now. Read this same operation with get_operation after the retry interval; do not resend the write.',
         });
       if (!this.store.failure) {
         if (session.writer !== 'interview' || (lyricOpening(record, session) && interrupted))
           return route(fresh);
+        if (interrupted && !resumable && this.stalledRestart(record, session)) {
+          // A sweep checkpoint may parse as JSON but cannot export a revision.
+          const wire = recoveryWire(record, session);
+          let savedDraft = false;
+          if (wire) {
+            try {
+              savedDraft = !!recoverState(wire).final_draft?.length;
+            } catch {
+              // No readable accepted draft in this record.
+            }
+          }
+          if (savedDraft)
+            return exported
+              ? route(fresh)
+              : route(act('next_call', 'lyric_revise', { recover_only: true }), {
+                  note: 'Work did not move across two restarts. Recover the recorded revision with lyric_revise using recover_only before starting new work.',
+                });
+          if (session.task.phase === 'create' && !accepted)
+            return route(fresh, {
+              note: 'Work did not move across two restarts. Call begin_lyrics to continue with a fresh opening.',
+            });
+        }
         if (unresolved || (interrupted && !resumable) || failed) {
           const inputs = !unresolved && interruptedSweep(record, session);
           if (inputs) return route(act('next_call', 'lyric_sweep', inputs));
@@ -1792,6 +1878,9 @@ export class WorkflowSessions {
       }
     }
     const outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
+    if (session.task.domain === 'lyrics' && outcome?.call?.tool === 'resume_operation')
+      receipt.note =
+        'Continue the interrupted operation with resume_operation using this operation ID.';
     if (session.task.phase === 'create') {
       const note = creationNote(receipt, outcome);
       if (note) receipt.note = note;
