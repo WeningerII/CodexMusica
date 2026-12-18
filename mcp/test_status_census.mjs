@@ -2463,8 +2463,8 @@ test('a retired id is followed to its successor, or the workflow is opened again
   assert.equal(receiptOf(successor).operation_id, child.operation_id);
 });
 
-// A named form can proceed without a decision. Explicit conflicts still stop it.
-test('a new-song sweep refused for its statements is a decision, with the rows or fields as data', async (t) => {
+// A sweep can advance its window or recover from a duplicate draw declaration.
+test('a new-song sweep advances and an explicit value takes precedence over its draw entry', async (t) => {
   const sessions = new WorkflowSessions({ store: storeFor(t).store });
   const client = await sessionClient(t, sessions);
   const settled = async (receipt) => {
@@ -2566,31 +2566,33 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
   assert.equal(legacy.tool, 'lyric_sweep');
   assert.deepEqual(legacy.outcome, { kind: 'decision', by: 'writer' });
   assert.ok(legacy.tool_result.content[0].text.startsWith(CREATION_FORM), legacy.tool_result);
+  const twiceArgs = {
+    ...stated({ seed_from: 0, count: 1 }),
+    lines: FORM_ROWS[0].min_lines,
+  };
   const twice = await settled(
-    await send(client, 'lyric_sweep', {
-      session_id: legacy.session_id,
-      ...stated({ seed_from: 0, count: 1 }),
-      lines: FORM_ROWS[0].min_lines,
-    })
+    await send(client, 'lyric_sweep', { session_id: legacy.session_id, ...twiceArgs })
   );
   assert.equal(twice.tool_error, true);
   assert.equal(twice.tool, 'lyric_sweep');
-  assert.equal(twice.note, undefined);
+  const conflict = ['lines'];
+  assert.equal(
+    twice.note,
+    'Refused, not finished. lines has a value; its draw entry was removed. Call lyric_sweep with outcome.call.args. Show only after lyric_revise returns finished_clean, exit_code 0 and certified true.'
+  );
   assert.deepEqual(twice.outcome, {
-    kind: 'decision',
+    kind: 'next_call',
     by: 'writer',
-    conflict: ['lines'],
+    call: call('lyric_sweep', {
+      ...twiceArgs,
+      draw: twiceArgs.draw.filter((field) => !conflict.includes(field)),
+    }),
+    conflict,
   });
   for (const kind of [twice.outcome.kind, left.outcome.kind, legacy.outcome.kind])
     assert.ok(OUTCOME_KINDS.includes(kind));
-  // Followed with every listed row stated: the gate admits it (it queues).
-  const next = await client.callTool({
-    name: twice.tool,
-    arguments: {
-      session_id: twice.session_id,
-      ...stated({ seed_from: legacyArgs.seed_from, count: legacyArgs.count }),
-    },
-  });
+  // Send the corrected call unchanged. The gate admits this exact successor.
+  const next = await follow(client, twice);
   assert.notEqual(next.isError, true);
   assert.equal(receiptOf(next).status, 'pending');
   const swept = await settled(receiptOf(next));

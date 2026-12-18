@@ -2279,7 +2279,19 @@ test('malformed sweeps identify the refused arguments without dispatching a corr
           by: 'writer',
           ...(partial.draw ? { conflict: partial.draw } : {}),
         });
-        if (host && !fromHarness) assert.deepEqual(receipt.outcome, data.outcome);
+        if (host && !fromHarness) {
+          if (partial.draw && partial.form === undefined) {
+            assert.deepEqual(receipt.outcome, {
+              kind: 'next_call',
+              by: 'writer',
+              call: {
+                tool,
+                args: { ...args, draw: args.draw.filter((field) => !partial.draw.includes(field)) },
+              },
+              conflict: partial.draw,
+            });
+          } else assert.deepEqual(receipt.outcome, data.outcome);
+        }
         assert.equal(data.next_call, undefined);
         assert.deepEqual(data.refused.map((r) => r.path).sort(), [...expected].sort());
         for (const row of data.refused) assert.ok(row.reason);
