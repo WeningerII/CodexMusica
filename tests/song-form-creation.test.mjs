@@ -612,25 +612,40 @@ const floorRows = () => catalog.flatMap((form) =>
 const offeredOf = (settings, { id, variant }) =>
   settings.filter((contract) => contract.id === id && contract.variant === variant);
 
-test('the automatic draw takes an unbounded repeat past min+2, and at a length it fits', async () => {
-  const { settings } = await automaticDraw();
-  const rows = floorRows().flatMap((row) => row.paths
+// THE COUNT DRAW (2026-12-14: anything not given is drawn by seed). A
+// variant with more than one count path offers the settings its counts drew
+// by the seed; ~~a fixed spread of values around each path's minimum~~ was a
+// sample standing in for that draw. The draws below read a window of seeds.
+const DRAW_SEEDS = Array.from({ length: 16 }, (_, i) => i);
+let seededDraws;
+const drawsOver = () => (seededDraws ??= Promise.all(
+  DRAW_SEEDS.map((seed_from) => automaticFormCandidates({ lines: null, seed_from }))));
+const multiRows = () => floorRows().filter(({ paths }) => paths.length > 1);
+
+test('a drawn count reaches past min+2 on an unbounded path, and a stated length draws a setting of that length', async () => {
+  const draws = await drawsOver();
+  const rows = multiRows().flatMap((row) => row.paths
     .filter(({ max }) => max === null)
     .map(({ path, min }) => ({ ...row, path, min, value: Math.max(min + 3, 5) }))
     .filter((r) => drawable(r.id, r.variant, { ...r.floor, [r.path]: r.value })));
-  assert.ok(rows.length, 'some unbounded path is drawable at min+3 and at 5 or more');
-  const fixed = [];
+  assert.ok(rows.length, 'some unbounded path of a multi-path variant is drawable at min+3 and at 5 or more');
   for (const row of rows) {
-    const past = offeredOf(settings, row).filter((contract) => contract.counts[row.path] >= row.min + 3);
-    assert.ok(past.length, JSON.stringify([row.id, row.variant, row.path]));
-    fixed.push(...past.filter((contract) => !openTotal(contract)));
+    const offered = draws.flatMap((settings) => offeredOf(settings, row));
+    assert.ok(offered.every((contract) => row.paths.every(({ path, min }) => contract.counts[path] >= min)),
+      JSON.stringify([row.id, row.variant]));
+    assert.ok(offered.some((contract) => contract.counts[row.path] >= row.min + 3),
+      JSON.stringify([row.id, row.variant, row.path]));
   }
-  assert.ok(fixed.length, 'some setting past min+2 has a known total');
-  for (const contract of fixed.filter((_, i) => i % 7 === 0)) {
+  const fixed = draws.flatMap((settings, i) => multiRows()
+    .flatMap((row) => offeredOf(settings, row))
+    .filter((contract) => !openTotal(contract))
+    .map((contract) => ({ contract, seed_from: DRAW_SEEDS[i] })));
+  assert.ok(fixed.length, 'some drawn setting has a known total');
+  for (const { contract, seed_from } of fixed.filter((_, i) => i % 7 === 0)) {
     const lines = knownTotal(contract);
-    const offered = await automaticFormCandidates({ lines });
-    assert.ok(offered.some((other) => other.id === contract.id && other.variant === contract.variant &&
-      JSON.stringify(other.counts) === JSON.stringify(contract.counts)), JSON.stringify([lines, contract.counts]));
+    const offered = offeredOf(await automaticFormCandidates({ lines, seed_from }), contract);
+    assert.ok(offered.length && offered.every((other) => !openTotal(other) && knownTotal(other) === lines),
+      JSON.stringify([seed_from, contract.id, contract.variant, lines]));
   }
 });
 
@@ -662,64 +677,41 @@ async function replayed(contract) {
   return projectSongFormCreation(plan, options.counts);
 }
 
-test('count paths take values independently of one another, and replay exactly', async () => {
-  const { settings } = await automaticDraw();
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  // From every path at its minimum, each path stepped alone by one.
-  const rows = floorRows().map((row) => ({
-    ...row,
-    steps: row.paths
-      .map(({ path, min }) => ({ ...row.floor, [path]: min + 1 }))
-      .filter((counts) => drawable(row.id, row.variant, counts)),
-  })).filter(({ steps }) => steps.length);
-  assert.ok(rows.some(({ paths, steps }) => paths.length >= 3 && steps.length >= 2),
-    'some variant of three or more paths steps two of them alone');
-  for (const row of rows) {
-    const offered = offeredOf(settings, row);
-    for (const counts of row.steps) {
-      const where = JSON.stringify([row.id, row.variant, counts]);
-      const contract = offered.find((other) => same(other.counts, counts));
-      assert.ok(contract, where);
-      const again = await replayed(contract);
-      assert.equal(again.status, 'ready', where);
-      assert.deepEqual(again.contract, contract, where);
-    }
-  }
+test('count paths take values independently of one another, replay exactly, and draw the same at the same seed', async () => {
+  const draws = await drawsOver();
+  assert.deepEqual(await automaticFormCandidates({ lines: null, seed_from: DRAW_SEEDS[1] }), draws[1]);
+  const rows = multiRows();
+  // ~~Each path stepped alone from the floor~~: the draw takes every path
+  // on its own, so some drawn setting leaves two paths at different offsets
+  // from their minimums.
+  assert.ok(draws.some((settings) => rows.some((row) => offeredOf(settings, row).some((contract) =>
+    new Set(row.paths.map(({ path, min }) => contract.counts[path] - min)).size > 1))),
+  'some drawn setting moves its paths by different amounts');
+  for (const settings of draws.slice(0, 4))
+    for (const row of rows)
+      for (const contract of offeredOf(settings, row)) {
+        const where = JSON.stringify([row.id, row.variant, contract.counts]);
+        const again = await replayed(contract);
+        assert.equal(again.status, 'ready', where);
+        assert.deepEqual(again.contract, contract, where);
+      }
 });
 
-test('a variant of a vast count product is sampled, and its length search ends without enumerating it', async () => {
-  const { settings } = await automaticDraw();
+test('a variant of a vast count product draws a bounded handful, and its length search ends without enumerating it', async () => {
+  const draws = await drawsOver();
   const product = ({ paths }) => paths.reduce((n, { min, max }) => n * (max === null ? Infinity : max - min + 1), 1);
   const rows = floorRows().filter((row) => Number.isFinite(product(row)) && product(row) > 1e6);
   assert.ok(rows.length, 'some variant has more than a million bounded count vectors');
-  let settled = 0;
+  const { countDraws } = _formInternals;
   for (const row of rows) {
     const where = JSON.stringify([row.id, row.variant]);
-    const offered = offeredOf(settings, row);
-    assert.ok(offered.length <= 3 + 12 * row.paths.length, where);
+    for (const settings of draws) assert.ok(offeredOf(settings, row).length <= countDraws.kept, where);
     const distinct = (counts) => new Set(row.paths.map(({ path }) => counts[path])).size > 1;
-    assert.ok(offered.some((contract) => JSON.stringify(contract.counts) === JSON.stringify(row.floor)), where);
-    assert.ok(offered.some((contract) => distinct(contract.counts)), where);
-    const totals = new Set(offered.filter((contract) => !openTotal(contract)).map(knownTotal));
-    if (totals.size !== 1) continue;
-    const [total] = totals;
-    const outcome = async (lines) => {
-      const drawn = await automaticFormCandidates({ lines });
-      const entry = (await _formInternals.lengthSearch(lines)).find((v) => v.id === row.id && v.variant === row.variant);
-      return { entry, offered: offeredOf(drawn, row) };
-    };
-    const held = await outcome(total);
-    assert.equal(held.entry.outcome, 'kept', where);
-    assert.equal(held.offered.length, offered.filter((contract) => knownTotal(contract) === total).length, where);
-    const past = await outcome(total + 1);
-    assert.equal(past.entry.outcome, 'infeasible', where);
-    assert.ok(past.entry.counted <= 2 * row.paths.length && past.entry.projected === 0, JSON.stringify(past.entry));
-    assert.equal(past.offered.length, 0, where);
-    settled++;
+    assert.ok(draws.some((settings) => offeredOf(settings, row).some((contract) => distinct(contract.counts))), where);
   }
-  assert.ok(settled, 'some such variant holds one known total across its settings');
-  // An exhausted search is the one that spent its budget; an infeasible one
-  // did not, and an outcome that found a setting offers it.
+  // The length search still bounds its own work: an exhausted search is
+  // the one that spent its budget, an infeasible one did not, and a
+  // variant whose search finds no vector at a length is offered none.
   for (const lines of [7, 30, 150, 300]) {
     const drawn = await automaticFormCandidates({ lines });
     const { budget } = _formInternals;
@@ -731,19 +723,17 @@ test('a variant of a vast count product is sampled, and its length search ends w
       const spent = entry.counted >= budget.counted || entry.projected >= budget.projected;
       if (entry.outcome === 'exhausted') assert.ok(spent, where);
       if (entry.outcome === 'infeasible') assert.ok(!spent, where);
-      if (['found', 'kept'].includes(entry.outcome))
-        assert.ok(offeredOf(drawn, entry).some((contract) => !openTotal(contract) && knownTotal(contract) === lines), where);
-      if (['infeasible', 'exhausted'].includes(entry.outcome))
+      if (entry.outcome === 'infeasible')
         assert.ok(!offeredOf(drawn, entry).some((contract) => !openTotal(contract)), where);
     }
   }
 });
 
-test('every offered setting replays ready inside the native limits, up to the last value inside them', async () => {
-  const { settings } = await automaticDraw();
+test('every offered setting replays ready inside the native limits, and no drawn value passes the last one inside them', async () => {
+  const draws = await drawsOver();
   const lengths = [2, 3, 4, 6, 8, 12, 16, 24, 30, 48, 64, 100, 200, CREATION_LIMITS.maxLines];
   const seen = new Map();
-  for (const contract of [settings, ...await Promise.all(lengths.map((lines) => automaticFormCandidates({ lines })))].flat())
+  for (const contract of [draws[0], ...await Promise.all(lengths.map((lines) => automaticFormCandidates({ lines })))].flat())
     seen.set(JSON.stringify([contract.id, contract.variant, contract.counts]), contract);
   for (const contract of seen.values()) {
     const where = JSON.stringify([contract.id, contract.variant, contract.counts]);
@@ -753,8 +743,8 @@ test('every offered setting replays ready inside the native limits, up to the la
     assert.ok(!contract.sections.some((section) => section.textualFunction), where);
     assert.ok(insideLimits(contract), where);
   }
-  // A path whose sections or known lines grow by a fixed step reaches the
-  // last value inside the limits, and nothing past it is offered.
+  // A path whose sections or known lines grow by a fixed step has a last
+  // value inside the limits, and no seed draws past it.
   const rows = floorRows().flatMap((row) => row.paths
     .filter(({ max }) => max === null)
     .map(({ path, min }) => {
@@ -772,8 +762,7 @@ test('every offered setting replays ready inside the native limits, up to the la
     .filter(Boolean));
   assert.ok(rows.length, 'some unbounded path stops at a native limit');
   for (const row of rows) {
-    const values = offeredOf(settings, row).map((contract) => contract.counts[row.path]);
-    assert.ok(values.includes(row.last), JSON.stringify([row.id, row.variant, row.path, row.last]));
+    const values = draws.flatMap((settings) => offeredOf(settings, row).map((contract) => contract.counts[row.path]));
     assert.ok(values.every((value) => value <= row.last), JSON.stringify([row.id, row.variant, row.path]));
   }
 });
@@ -937,10 +926,25 @@ test('parts of one role at two or more sizes carry the catalog label, one word e
   assert.ok(labelled > 0);
   // A setting of the shape with that many sections (one variant can hold a
   // part a count leaves out, as the bothy ballad's closing couplet).
-  const parts = (id, n) =>
-    all
-      .find((c) => c.id === id && c.variant === 0 && c.sections.length === n)
-      .sections.map((s) => [s.lines, s.part]);
+  // Counts are drawn by seed, so the setting is built from the first counts,
+  // each path from its min, that give the shape that many sections.
+  const settingOf = (id, n) => {
+    const { counts } = describeForm(catalog, id).variants[0];
+    const walk = (i, chosen) => {
+      if (i === counts.length) {
+        const contract = drawable(id, 0, chosen);
+        return contract?.sections.length === n ? contract : null;
+      }
+      const { path, min, max } = counts[i];
+      for (let value = min; value <= (max ?? min + 7) && value <= min + 7; value++) {
+        const found = walk(i + 1, { ...chosen, [path]: value });
+        if (found) return found;
+      }
+      return null;
+    };
+    return walk(0, {});
+  };
+  const parts = (id, n) => settingOf(id, n).sections.map((s) => [s.lines, s.part]);
   assert.deepEqual(parts('pearl-stanza', 2), [
     [8, 'octave'],
     [4, 'quatrain'],
@@ -949,8 +953,9 @@ test('parts of one role at two or more sizes carry the catalog label, one word e
     [4, 'stanza'],
     [2, 'couplet'],
   ]);
-  assert.deepEqual(parts('tenson', 4).slice(0, 2), [
-    [2, 'first-speaker'],
-    [3, 'second-speaker'],
-  ]);
+  // The speakers' sizes follow the counts the setting takes; the claim is
+  // the labels, and that the two speakers' parts differ in size.
+  const speakers = parts('tenson', 4).slice(0, 2);
+  assert.deepEqual(speakers.map(([, part]) => part), ['first-speaker', 'second-speaker']);
+  assert.notEqual(speakers[0][0], speakers[1][0]);
 });

@@ -409,9 +409,9 @@ function fitsLines(lines) {
 // were drawn; a sweep tries them in that order and a plan takes the first.
 //   With no stated length: the paths in a drawn order, each taking a value
 //   with equal odds from its min to the largest value that keeps the song
-//   inside CREATION_LIMITS (the paths not yet drawn at their mins). A vector
-//   that does not project ready is drawn again, up to COUNT_DRAWS.projected
-//   projections.
+//   inside CREATION_LIMITS and projecting ready (the paths not yet drawn at
+//   their mins), found by bisection. A vector that does not project ready
+//   is drawn again, up to COUNT_DRAWS.projected draws.
 //   With a stated length and a length model: every vector whose length is
 //   the stated one is enumerated (up to LENGTH_FITS vectors and the counting
 //   budget), shuffled by the stream and projected in that order, which is
@@ -442,11 +442,21 @@ function drawCounts(variant, seed, lines) {
     const selected = Object.fromEntries(paths.map(({ path, min }) => [path, min]));
     for (const bound of shuffled(paths, next)) {
       const { path, min } = bound;
+      // The ceiling is the largest value inside the creation limits. A form
+      // whose lines are counted by its own units (voices, printed steps)
+      // shows no lines on the pattern, so there the ceiling is the largest
+      // value that still projects ready.
+      const inside = (value) => {
+        const counts = { ...selected, [path]: value };
+        const size = extent(root, counts);
+        if (!withinExtent(size)) return false;
+        return size.lines > 0 || Boolean(variant.project(counts));
+      };
       let [low, cap] = [min, reach(bound)];
-      if (!withinExtent(extent(root, { ...selected, [path]: low }))) break;
+      if (!inside(low)) break;
       while (low < cap) {
         const mid = Math.ceil((low + cap) / 2);
-        if (withinExtent(extent(root, { ...selected, [path]: mid }))) low = mid;
+        if (inside(mid)) low = mid;
         else cap = mid - 1;
       }
       selected[path] = min + next(low - min + 1);
@@ -463,7 +473,7 @@ function drawCounts(variant, seed, lines) {
     drawn: {
       rule:
         'each count path, in a drawn order, takes a value with equal odds from its min to the ' +
-        'largest that keeps the song inside the creation limits; a vector that is not ready is drawn again' +
+        'largest that keeps the song ready inside the creation limits; a vector that is not ready is drawn again' +
         (lines == null ? '' : `, keeping those of ${lines} lines`),
       seed,
       projected,
@@ -681,6 +691,7 @@ export const _formInternals = {
         return { id: variant.id, variant: variant.variant, ...outcome };
       }),
   budget: { ...LENGTH_SEARCH },
+  countDraws: { ...COUNT_DRAWS },
 };
 
 export function catalogReadingFlag(plan) {

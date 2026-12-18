@@ -353,9 +353,9 @@ class FormDefaults(unittest.TestCase):
                 # the table's entry names its form and variant only.
                 self.assertIn(contract, CO.drawn_counts(listed, seed, 21)[0],
                               seed)
-                continue
-            self.assertIn(key(contract), fits, seed)
-            self.assertEqual(key(listed), key(contract), seed)
+            else:
+                self.assertIn(key(contract), fits, seed)
+                self.assertEqual(key(listed), key(contract), seed)
             if key(contract) not in null:
                 fitted_only.append(seed)
         self.assertTrue(fitted_only, "no seed in 1-40 planned 21 lines in a "
