@@ -131,17 +131,28 @@ if (
     import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
     import { buildServer } from './tools.js';
     import { lyricWorkerState, _workerInternals } from './lyric_tools.js';
-    import { drawLines } from './corpus_lines.mjs';
+    import { execFileSync } from 'node:child_process';
+    import { fileURLToPath } from 'node:url';
 
     const server = buildServer();
     const client = new Client({ name: 'image-tagger', version: '1' }, { capabilities: {} });
     const [caller, endpoint] = InMemoryTransport.createLinkedPair();
     try {
       await Promise.all([server.connect(endpoint), client.connect(caller)]);
-      const [lines] = drawLines({
-        n: 1, tag: 'tagger-image-gate', pairs: 'rhyme', plain: true,
-        letters: true, readable: true, spread: true, unlikeSpelling: true,
-      }).pairs;
+      const [lines] = JSON.parse(execFileSync(
+        'python3',
+        [
+          '-B',
+          '-c',
+          'import json, os, sys; from quality import corpus_lines as drawer; ' +
+            'drawer.SONG_DIR = os.environ.get("LYRIC_DRAW_SONGS") or drawer.SONG_DIR; ' +
+            'where = drawer.filter_from(letters=True, is_readable=True, plain=True); ' +
+            'print(json.dumps(drawer.draw_pairs(1, sys.argv[1], where=where, ' +
+            'spread=True, unlike_spelling=True)))',
+          'tagger-image-gate',
+        ],
+        { cwd: fileURLToPath(new URL('../lyric-harness/', import.meta.url)), encoding: 'utf8' }
+      ));
       const call = async (name, args, accept) => {
         const reply = await client.callTool({ name, arguments: args });
         assert.notEqual(reply.isError, true, 'the image could not dispatch ' + name);
@@ -222,18 +233,12 @@ runpy.run_path(sys.argv[0], run_name="__main__")
     console.log('Production image: release refuses the missing NLTK import with unchanged assets');
 
     for (const engine of ['cold', 'warm']) {
-      await runTests(
-        `tagger-${engine}`,
-        ['corpus_lines.mjs'],
-        ['--input-type=module', '-e', taggerGrade],
-        90_000,
-        [
-          '--mount',
-          `type=bind,src=${songs},dst=/draw-songs,readonly`,
-          '--env=LYRIC_DRAW_SONGS=/draw-songs',
-          `--env=LYRIC_WORKER=${engine === 'warm' ? '1' : '0'}`,
-        ]
-      );
+      await runTests(`tagger-${engine}`, [], ['--input-type=module', '-e', taggerGrade], 90_000, [
+        '--mount',
+        `type=bind,src=${songs},dst=/draw-songs,readonly`,
+        '--env=LYRIC_DRAW_SONGS=/draw-songs',
+        `--env=LYRIC_WORKER=${engine === 'warm' ? '1' : '0'}`,
+      ]);
     }
   };
 
