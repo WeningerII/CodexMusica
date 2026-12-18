@@ -1253,9 +1253,8 @@ class CountDrawChildTests(unittest.TestCase):
         try:
             with patch.dict(catalog_order._DRAWS, clear=True), \
                     patch.multiple(catalog_order, **patches):
-                with self.assertRaises(plan.PlanRefused) as caught:
+                with self.assertRaises(catalog_order.CountDrawUnread) as caught:
                     catalog_order.drawn_counts(contract, seed)
-            self.assertNotIsInstance(caught.exception, plan.SeedRefused)
             self.assertIn("send the same call again", str(caught.exception))
             return str(caught.exception)
         finally:
@@ -1289,6 +1288,24 @@ class CountDrawChildTests(unittest.TestCase):
             settings, record = catalog_order.drawn_counts(contract, seed)
         self.assertIsInstance(settings, list)
         self.assertIn("rule", record)
+
+
+    def test_the_planner_refuses_with_the_next_call_when_the_child_gives_none(self):
+        from quality import catalog_order, corpus_lines
+
+        def unread(*_args, **_kw):
+            raise catalog_order.CountDrawUnread(
+                "the count draw in mcp/lyric_form.js could not be read: it "
+                "stopped without answering. Nothing was planned; send the "
+                "same call again.")
+        seed = corpus_lines.seed()
+        for name in ("order", "drawn_counts"):
+            with self.subTest(call=name), \
+                    patch.object(catalog_order, name, unread), \
+                    self.assertRaises(plan.PlanRefused) as caught:
+                plan._plan_drawn_shape(seed)
+            self.assertNotIsInstance(caught.exception, plan.SeedRefused)
+            self.assertIn("send the same call again", str(caught.exception))
 
 
 class StatedLengthDrawTests(unittest.TestCase):

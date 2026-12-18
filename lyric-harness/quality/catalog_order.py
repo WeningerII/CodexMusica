@@ -16,7 +16,7 @@ import random
 import select
 import subprocess
 
-__all__ = ["table", "forms", "order", "drawn_counts"]
+__all__ = ["table", "forms", "order", "drawn_counts", "CountDrawUnread"]
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(os.path.dirname(_HERE))
@@ -68,9 +68,9 @@ def _stop(server):
 
 
 #: How long one answer may take before the child counts as gone: the bound
-#: the table read had when it ran a `node` of its own
-#: (`subprocess.run(..., timeout=300)`); a table read is the longest answer
-#: the child gives, and a count draw is a small part of one.
+#: the table read had when it ran a `node` of its own (a 300-second
+#: timeout); a table read is the longest answer the child gives, and a count
+#: draw is a small part of one.
 _ANSWER_SECONDS = 300
 
 
@@ -96,13 +96,20 @@ def _drop():
             pass
 
 
+class CountDrawUnread(RuntimeError):
+    """The `node` child gave no answer. The planner refuses the request
+    with this text, which names the next call; this module imports nothing
+    from quality, so the planner does the refusing."""
+
+
 def _ask(request):
     """-> `countsDrawsAt`'s answer to `request`.
 
     A child that has died since the last draw is started again once, so two
     tries: the first may meet the dead child, the second meets a fresh one.
     When neither answers inside `_ANSWER_SECONDS`, or `node` cannot start,
-    the plan is REFUSED with its next step, never a traceback (owner's
+    the plan is REFUSED with its next step (`CountDrawUnread`, which the
+    planner turns into its refusal), never a traceback (owner's
     ruling, 2026-12-14: every stop ends in a call, at exit 0). Passing over
     the shapes whose counts are drawn would tilt the draw toward the others,
     so the whole request is refused and sent again."""
@@ -128,8 +135,7 @@ def _ask(request):
         except (BrokenPipeError, OSError, ValueError) as exc:
             why = f"it failed ({type(exc).__name__})"
         _drop()
-    from quality.plan import PlanRefused
-    raise PlanRefused(
+    raise CountDrawUnread(
         f"the count draw in mcp/lyric_form.js could not be read: {why}. "
         "Nothing was planned; send the same call again.")
 

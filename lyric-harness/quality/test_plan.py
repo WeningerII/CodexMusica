@@ -1968,13 +1968,15 @@ def test_the_measure():
     # draw (`countsDrawsAt`) in one `node` kept for the process.
     check("...and the catalog order it reads is the catalog's shape table "
           "alone: plan.py calls only its `order` and `drawn_counts`, in "
-          "`_plan_drawn_shape`, and the module imports nothing from quality, "
-          "opens no file, and runs only the connector's listing of catalog "
-          "settings and its count draw",
+          "`_plan_drawn_shape`, naming besides only the error its `node` "
+          "child raises when it gives no answer, and the module imports "
+          "nothing from quality, opens no file, and runs one `node` child "
+          "that answers the connector's listing of catalog settings and its "
+          "count draw",
           _co_users == {"_plan_drawn_shape"}
-          and _co_attrs == {"order", "drawn_counts"}
+          and _co_attrs == {"order", "drawn_counts", "CountDrawUnread"}
           and not _co_from_quality and _co_opens == 0
-          and _co_text.count("subprocess.run(") == 1
+          and _co_text.count("subprocess.run(") == 0
           and _co_text.count("subprocess.Popen(") == 1
           and "automaticFormCandidates" in _co_text
           and "countsDrawsAt" in _co_text,

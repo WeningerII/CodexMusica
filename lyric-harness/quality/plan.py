@@ -5093,7 +5093,12 @@ def _plan_drawn_shape(seed, **kw):
     # The settings that fit a requested length (3PO's review of #1063):
     # with none requested, every setting, as before.
     lines = kw.get("lines")
-    contracts = catalog_order.order(seed, lines=lines)
+    try:
+        contracts = catalog_order.order(seed, lines=lines)
+    except catalog_order.CountDrawUnread as exc:
+        # The catalog's `node` child gave no answer: the request is refused
+        # with the next call, never a traceback.
+        raise PlanRefused(str(exc)) from None
     if kw.get("wants"):
         # A sweep tries the seed across shapes before conditioning any draw.
         recurrence = kw.get("_recurrence_wants")
@@ -5122,8 +5127,11 @@ def _plan_drawn_shape(seed, **kw):
         # drawn, the first that plans. The record goes in the plan. A listed
         # setting keeps one entry in `refused` however many were tried, so a
         # sweep's replay above finds it by position.
-        drawn_settings, counts_draw = catalog_order.drawn_counts(
-            listed, seed, lines, limits)
+        try:
+            drawn_settings, counts_draw = catalog_order.drawn_counts(
+                listed, seed, lines, limits)
+        except catalog_order.CountDrawUnread as exc:
+            raise PlanRefused(str(exc)) from None
         if taken:
             drawn_settings = drawn_settings[taken - 1:taken]
         if not drawn_settings:
