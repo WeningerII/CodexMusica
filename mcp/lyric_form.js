@@ -615,15 +615,16 @@ export function countsDrawOf(candidates, selection) {
 // THE PLANNER'S OWN COUNT DRAW. A plan that names no shape reads the table
 // once (`quality/catalog_order.py`) and draws a setting's counts by ITS OWN
 // seed, as the sweep draws them by its window's first seed. `variants` is
-// [[id, variant], ...]; each answer is { contract, drawn }, or { drawn }
-// alone when no vector was drawn at this seed.
+// [[id, variant], ...]; each answer is { contracts, drawn }: the ready
+// settings in the order they were drawn (the planner takes the first that
+// plans), empty when no vector was drawn at this seed.
 export async function countsDrawsAt({ lines, seed, variants }) {
   const table = (await automaticTable()).flat();
   return variants.map(([id, index]) => {
     const variant = table.find((v) => v.id === id && v.variant === index);
     if (!variant || variant.paths.length < 2) return { drawn: { outcome: 'not drawn' } };
     const { contracts, drawn } = drawCounts(variant, seed, lines ?? null);
-    return contracts.length ? { contract: contracts[0], drawn } : { drawn };
+    return { contracts, drawn };
   });
 }
 

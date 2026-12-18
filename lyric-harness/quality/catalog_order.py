@@ -159,22 +159,24 @@ def order(seed, lines=None):
 
 
 def drawn_counts(contract, seed, lines=None):
-    """-> (the setting to plan, the count draw's record or None).
+    """-> (the settings to plan, in the order they were drawn; the count
+    draw's record or None).
 
-    A setting of a variant with more than one count path comes back with
-    its counts drawn by `seed` (and fitted to `lines` when given); the
-    record says how. When no vector is drawn at this seed the setting is
-    None and the record says why. Any other setting comes back as it is."""
+    A setting of a variant with more than one count path comes back as the
+    ready settings its counts drew by `seed` (fitted to `lines` when given),
+    up to the draw's own limit; the planner takes the first that plans, and
+    the record says how they were drawn. When no vector is drawn at this
+    seed the list is empty. Any other setting comes back alone, as it is."""
     if lines is not None:
         lines = int(lines)
     table(lines)
     variant = (contract["id"], contract.get("variant", 0))
     if variant not in _DEFERRED[lines]:
-        return contract, None
+        return [contract], None
     key = (lines, str(seed)) + variant
     if key not in _DRAWS:
         answer, = _ask({"lines": lines, "seed": str(seed),
                         "variants": [list(variant)]})
-        _DRAWS[key] = (answer.get("contract"), answer.get("drawn") or {})
+        _DRAWS[key] = (answer.get("contracts") or [], answer.get("drawn") or {})
     drawn, record = _DRAWS[key]
-    return drawn, dict(record, drawn=drawn is not None)
+    return list(drawn), dict(record, drawn=bool(drawn))

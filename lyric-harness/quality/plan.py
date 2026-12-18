@@ -5095,26 +5095,36 @@ def _plan_drawn_shape(seed, **kw):
             # Replay the original setting, keeping the skipped shapes as evidence.
             refused = base["choices"]["drawn_shape"]["refused"]
             contracts = [contracts[len(refused)]]
-    for contract in contracts:
+    for listed in contracts:
         # A setting with more than one count path takes counts drawn by this
-        # seed (`catalog_order.drawn_counts`); the record goes in the plan.
-        listed = contract
-        contract, counts_draw = catalog_order.drawn_counts(contract, seed, lines)
-        if contract is None:
+        # seed (`catalog_order.drawn_counts`): the ready settings in the order
+        # drawn, the first that plans. The record goes in the plan. A listed
+        # setting keeps one entry in `refused` however many were tried, so a
+        # sweep's replay above finds it by position.
+        drawn_settings, counts_draw = catalog_order.drawn_counts(listed, seed, lines)
+        if not drawn_settings:
             seed_only = True
             refused.append({"id": listed["id"],
                             "variant": listed.get("variant", 0),
                             "reason": "no count vector of this setting was "
                                       "drawn ready at this seed"})
             continue
-        try:
-            plan = make_plan(seed, song_form=contract, **kw)
-        except PlanRefused as exc:
-            seed_only = seed_only or isinstance(exc, SeedRefused)
-            refused.append({"id": contract["id"],
-                            "variant": contract.get("variant", 0),
-                            "reason": str(exc).split("\n", 1)[0]})
+        plan = None
+        reasons = []
+        for contract in drawn_settings:
+            try:
+                plan = make_plan(seed, song_form=contract, **kw)
+                break
+            except PlanRefused as exc:
+                seed_only = seed_only or isinstance(exc, SeedRefused)
+                reasons.append(str(exc).split("\n", 1)[0])
+        if plan is None:
+            refused.append({"id": listed["id"],
+                            "variant": listed.get("variant", 0),
+                            "reason": reasons[0]})
             continue
+        if counts_draw:
+            counts_draw = dict(counts_draw, tried=len(reasons) + 1)
         # The request is what was sent: no shape and no contract, so it
         # draws this one again (`catalog_contract` reads it from here).
         plan["request"]["form"] = None
