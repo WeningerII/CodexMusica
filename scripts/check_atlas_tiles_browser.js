@@ -173,6 +173,16 @@ const server = http.createServer((req, res) => {
     // batch of new URLs arrives late) and must pass; 'repeat-once' requests
     // each failed tile once more 250 ms after its 404 and then stops, and
     // 'retry-always' disables the loader's failed-tile guard; both must fail.
+    //
+    // Nothing is compared between two page loads. How many tiles a load asks
+    // for depends on where the zoom stood each time the loader's 100 ms timer
+    // fired, so two loads of the same page can differ with nothing wrong.
+    // Each run is judged by what it saw itself: the queue drained, no
+    // delivered URL was requested again, and every tile the loader still
+    // wants at the end had its own 404 delivered (`covered`). `lateNew`
+    // counts the new URLs first requested after a held 404 was let go. It is
+    // printed, not asserted: whether a second batch forms depends on how many
+    // tiles the final view needs and on the same timing.
     const failureRun = async (control) => {
       const page = await browser.newPage();
       await page.addInitScript((mode) => {
@@ -210,12 +220,18 @@ const server = http.createServer((req, res) => {
       const requested = new Set();
       const repeats = [];
       let stationary = false;
+      let released = 0;
+      let lateNew = 0;
       await page.route('https://**/*', (route) => route.abort());
       await page.route(/earth-tiles\/.*\/[0-6]\/\d+\/\d+\.webp$/, async (route) => {
         const href = route.request().url();
         if (stationary && delivered.has(href)) repeats.push(href);
+        if (released > 0 && !requested.has(href)) lateNew++;
         requested.add(href);
-        if (control === 'late-batch' && requested.size <= 6) await delay(600);
+        if (control === 'late-batch' && requested.size <= 6) {
+          await delay(600);
+          released++;
+        }
         try {
           await route.fulfill({ status: 404 });
           delivered.add(href);
@@ -249,28 +265,47 @@ const server = http.createServer((req, res) => {
       // A retry scheduled from a 404 would arrive within this window.
       await delay(1000);
       drained = drained && (await drainedNow());
+      const wanted = await page.evaluate(() =>
+        globalThis.__atlasTiles ? globalThis.__atlasTiles.wanted.map((t) => t.key) : []
+      );
+      const answered = [...delivered];
+      const covered =
+        wanted.length > 0 &&
+        wanted.every((key) => answered.some((href) => href.endsWith(`/${key}.webp`)));
       await page.locator('#zoom-reset').click({ force: true });
       await page.locator('#search').fill('blues');
       assert.equal(await page.locator('#search').inputValue(), 'blues');
       await delay(300);
       if (control === 'none') await page.screenshot({ path: '/tmp/atlas-fallback.png' });
       await page.close();
-      return { control, drained, requested: requested.size, repeats: repeats.length };
+      return {
+        control,
+        drained,
+        covered,
+        requested: requested.size,
+        repeats: repeats.length,
+        lateNew,
+      };
     };
     const real = await failureRun('none');
     assert(real.requested > 0, 'Failure route did not intercept tiles');
     assert(real.drained, `Tile queue did not drain after failures: ${JSON.stringify(real)}`);
+    assert(real.covered, `A wanted tile had no delivered failure: ${JSON.stringify(real)}`);
     assert.equal(real.repeats, 0, 'Failed tiles were requested again');
     const late = await failureRun('late-batch');
     assert(
-      late.drained && late.repeats === 0 && late.requested === real.requested,
+      late.drained && late.covered && late.repeats === 0,
       `Control: a late batch of new tiles was taken for a retry: ${JSON.stringify(late)}`
     );
     for (const control of ['repeat-once', 'retry-always']) {
       const run = await failureRun(control);
       assert(run.repeats > 0, `Control: ${control} was not detected: ${JSON.stringify(run)}`);
     }
-    report.push({ failureFallback: 'passed', failedRequests: real.requested });
+    report.push({
+      failureFallback: 'passed',
+      failedRequests: real.requested,
+      lateBatch: { requested: late.requested, lateNew: late.lateNew },
+    });
     console.log(JSON.stringify(report, null, 2));
   } finally {
     await browser.close();
