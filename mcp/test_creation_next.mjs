@@ -2906,3 +2906,316 @@ test('a duplicate value and draw returns the exact next same-session sweep throu
     await server.close();
   }
 });
+
+test('a damaged sweep admits one recorded replacement without crediting either damaged window', async (t) => {
+  const { requestContext } = await import('./execution_context.js');
+  const { requestDigest } = await import('./job_store.js');
+  const { MAX_SWEEP_START } = await import('./lyric_workflow.js');
+  const { sweepCount } = await import('./lyric_form.js');
+  const source = (tag) =>
+    Number.parseInt(sha([DRAWN.seed, t.name, tag]).slice(0, 8), 16) % (MAX_SWEEP_START + 1);
+
+  for (const scenario of [
+    'intact',
+    'intact_missing',
+    'missing',
+    'damaged',
+    'foreign',
+    'given',
+    'capacity',
+  ]) {
+    const directory = mkdtempSync(join(tmpdir(), 'sweep-evidence-'));
+    const dispatched = [];
+    const store = new JobStore(directory);
+    let capacityRefusals = 0;
+    if (scenario === 'capacity') {
+      const complete = store.complete.bind(store);
+      store.complete = (id, status, body) => {
+        if (body.session.sweep_result) {
+          capacityRefusals++;
+          throw Object.assign(new Error('Induced optional-backup byte refusal'), {
+            code: 'JOB_PAYLOAD_TOO_LARGE',
+          });
+        }
+        return complete(id, status, body);
+      };
+    }
+    const sessions = new WorkflowSessions({
+      store,
+      drawSweepStart: () => source('first window'),
+      drawSweepReplacementStart: () => source('replacement window'),
+      execute: async (session, tool, args) => {
+        assert.equal(tool, 'lyric_sweep');
+        dispatched.push(args);
+        assert.equal(session.native.task.workflow?.refused_sweep, undefined);
+        assert.equal(session.native.task.workflow?.unkept_sweep, undefined);
+        const { seed_from, count } = args;
+        const end = (seed_from + count) % (MAX_SWEEP_START + 1);
+        const verdict = {
+          exit_code: 2,
+          swept: count,
+          planned: count,
+          planner_refused: 0,
+          accepted_count: 0,
+          accepted_shown: [],
+          accepted_truncated: false,
+          sweep_outcome: 'no seed kept',
+          window: { seed_from, count, next_seed_from: end },
+          outcome: {
+            kind: 'next_call',
+            by: 'writer',
+            call: { tool, args: { seed_from: end } },
+          },
+        };
+        if (['intact', 'intact_missing', 'damaged', 'foreign', 'capacity'].includes(scenario)) {
+          // Induced storage seam only: the real tool obtains this capsule
+          // after the nonce-bearing native verdict passes the same tally rule.
+          const capsule = {
+            intent:
+              scenario === 'foreign'
+                ? sha(['different admitted intent', source(scenario)])
+                : requestContext().sweepIntent,
+            verdict: clone(verdict),
+            args,
+          };
+          session.sweep_result = {
+            ...capsule,
+            checksum: requestDigest(capsule),
+          };
+          if (scenario === 'damaged') delete session.sweep_result.verdict.window;
+        }
+        const cuts = [
+          (v) => delete v.window,
+          (v) => {
+            v.window.next_seed_from = (end + 1) % (MAX_SWEEP_START + 1);
+          },
+          (v) => delete v.planned,
+        ];
+        const cut = source([scenario, dispatched.length]) % cuts.length;
+        if (scenario !== 'capacity') {
+          cuts[cut](verdict);
+          verdict.outcome = { kind: 'unknown', by: 'writer', call: null };
+        }
+        return {
+          session,
+          result: {
+            content:
+              scenario === 'intact_missing'
+                ? []
+                : [{ type: 'text', text: JSON.stringify(verdict) }],
+          },
+        };
+      },
+    });
+    const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'sweep-evidence', version: '1' });
+    const invoke = async (name, args) => {
+      const r = await client.callTool({ name, arguments: args });
+      assert(!r.isError, JSON.stringify(r));
+      return r.structuredContent;
+    };
+    const read = async (pending) => {
+      await sessions.wait(pending.operation_id);
+      return invoke('get_operation', { operation_id: pending.operation_id });
+    };
+    try {
+      await Promise.all([server.connect(a), client.connect(b)]);
+      const opened = await invoke('begin_lyrics', { phase: 'create' });
+      const given = ['given', 'intact_missing'].includes(scenario)
+        ? {
+            count: sweepCount(source('supplied count'), LYRIC_TOOL_SCHEMAS.lyric_sweep.count),
+          }
+        : {};
+      if (scenario === 'intact_missing')
+        given.draw = [DRAWABLE[source('explicit draw') % DRAWABLE.length]];
+      const bad = await read(
+        await invoke('lyric_sweep', {
+          session_id: opened.session_id,
+          ...given,
+        })
+      );
+      if (scenario === 'capacity') {
+        assert.equal(capacityRefusals, 1);
+        assert.equal(bad.status, 'completed');
+        assert.equal(bad.tool_error, undefined);
+        assert.equal(verdictOf(bad.tool_result).swept, dispatched[0].count);
+        assert.equal(store.get(bad.operation_id).response.body.session.sweep_result, undefined);
+        assert.equal(dispatched.length, 1);
+        continue;
+      }
+      if (scenario === 'intact' || scenario === 'intact_missing') {
+        assert.match(bad.note, /saved sweep result was intact/);
+        const privateProof = store.get(bad.operation_id).response.body.session.sweep_result;
+        assert(privateProof);
+        assert(!JSON.stringify(bad).includes(privateProof.checksum));
+        assert.equal(bad.outcome, undefined);
+        const restored = verdictOf(bad.tool_result);
+        assert.equal(restored.swept, dispatched[0].count);
+        assert.deepEqual(restored.outcome.call, {
+          tool: 'lyric_sweep',
+          args: { ...given, seed_from: restored.window.next_seed_from },
+        });
+        assert.equal(dispatched.length, 1);
+        continue;
+      }
+      assert.equal(bad.tool_result, undefined);
+      assert.equal(bad.outcome.kind, 'next_call');
+      assert.equal(bad.outcome.call.tool, 'lyric_sweep');
+      const old = dispatched[0];
+      const next = bad.outcome.call.args.seed_from;
+      assert(next >= old.seed_from + old.count || next + old.count <= old.seed_from);
+      const followArgs = {
+        session_id: bad.session_id,
+        ...bad.outcome.call.args,
+      };
+      assert.deepEqual(bad.outcome.call.args, { ...given, seed_from: next });
+      const refused = await client.callTool({
+        name: 'lyric_sweep',
+        arguments: { ...followArgs, seed_from: old.seed_from },
+      });
+      assert.equal(refused.isError, true);
+      assert.match(refused.content[0].text, /SWEEP_RECOVERY/);
+      const pending = await invoke('lyric_sweep', followArgs);
+      const duplicate = await invoke('lyric_sweep', followArgs);
+      assert.equal(duplicate.operation_id, pending.operation_id);
+      const repeated = await read(pending);
+      assert.equal(dispatched.length, 2);
+      assert.deepEqual(dispatched[1], { ...old, seed_from: next });
+      const rec = store.get(pending.operation_id);
+      assert.equal(rec.intent.sweep_replaces, store.get(bad.operation_id).digest);
+      assert.equal(rec.intent.effective_count, dispatched[1].count);
+      if (scenario === 'given') {
+        assert.deepEqual(verdictOf(repeated.tool_result).outcome, {
+          kind: 'unknown',
+          by: 'writer',
+          call: null,
+        });
+        assert.notEqual(repeated.outcome?.call?.tool, 'begin_lyrics');
+      } else {
+        assert.match(repeated.note, /program fault/);
+        assert.deepEqual(repeated.outcome.call, {
+          tool: 'begin_lyrics',
+          args: { phase: 'create' },
+        });
+        for (const seed_from of [old.seed_from, source('third window')]) {
+          const refused = await client.callTool({
+            name: 'lyric_sweep',
+            arguments: { session_id: repeated.session_id, seed_from },
+          });
+          assert.equal(refused.isError, true);
+          assert.match(refused.content[0].text, /SWEEP_RECOVERY/);
+        }
+        assert.equal(dispatched.length, 2);
+        const reopened = await invoke(repeated.outcome.call.tool, repeated.outcome.call.args);
+        assert.notEqual(reopened.session_id, opened.session_id);
+      }
+    } finally {
+      await client.close();
+      await server.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+});
+
+test('an intact native sweep restores its exact caller-facing next call after a projection fault', async (t) => {
+  const { requestContext } = await import('./execution_context.js');
+  const { automaticFormCandidates, catalogDigest } = await import('./lyric_form.js');
+  const { MAX_SWEEP_START, STATEABLE } = await import('./lyric_workflow.js');
+  const fingerprint = await catalogDigest();
+  const draw = (tag) =>
+    createHash('sha256')
+      .update(fingerprint + ':B3:' + tag)
+      .digest()
+      .readUInt32BE();
+  const schema = LYRIC_TOOL_SCHEMAS.lyric_sweep.count;
+  // Exercise the same program-picked setting/window under the lower-width
+  // stratum. The session supplies the public minimum; callers omit count.
+  const seed = draw('bounded-native-stratum') % (MAX_SWEEP_START + 1);
+  const [setting] = await automaticFormCandidates({ seed_from: seed });
+  const request = {
+    seed_from: seed,
+    catalog_form: setting.id,
+    want: [`group>=${STATEABLE.length ** 2}`],
+  };
+  const dir = mkdtempSync(join(tmpdir(), 'native-sweep-evidence-'));
+  const store = new JobStore(dir);
+  let original;
+  let nativeProof;
+  let dispatches = 0;
+  const sessions = new WorkflowSessions({
+    store,
+    drawSweepCount: () => schema.minValue,
+    execute: async (session, tool, args) => {
+      dispatches++;
+      const result = await executeNative(session, tool, args);
+      nativeProof = result.session.sweep_result;
+      original = verdictOf(result.result);
+      if (!nativeProof || original?.sweep_outcome !== 'no seed kept') return result;
+      const damaged = clone(original);
+      const point = ['window', 'planned', 'accepted_count'][draw('projection-cut') % 3];
+      delete damaged[point];
+      return { ...result, result: { content: [{ type: 'text', text: JSON.stringify(damaged) }] } };
+    },
+  });
+  const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'native-sweep-evidence', version: '1' });
+  const invoke = async (name, args) => {
+    const r = await client.callTool({ name, arguments: args });
+    assert(!r.isError, JSON.stringify(r));
+    return r.structuredContent;
+  };
+  try {
+    await Promise.all([server.connect(a), client.connect(b)]);
+    const opened = await invoke('begin_lyrics', { phase: 'create' });
+    const p = await invoke('lyric_sweep', { ...request, session_id: opened.session_id });
+    await sessions.wait(p.operation_id);
+    const r = await invoke('get_operation', { operation_id: p.operation_id });
+    const restored = verdictOf(r.tool_result);
+    t.diagnostic(
+      JSON.stringify({
+        request,
+        dispatches,
+        original: {
+          exit_code: original?.exit_code,
+          sweep_outcome: original?.sweep_outcome,
+          swept: original?.swept,
+          outcome: original?.outcome,
+        },
+        capsuleBytes: Buffer.byteLength(JSON.stringify(nativeProof ?? null)),
+        receipt: {
+          status: r.status,
+          resumable: r.resumable,
+          note: r.note,
+          outcome: restored?.outcome,
+        },
+      })
+    );
+    assert.equal(dispatches, 1);
+    assert.equal(original?.exit_code, 2, JSON.stringify(original)?.slice(0, 200));
+    assert.equal(original.sweep_outcome, 'no seed kept');
+    assert.equal(original.swept, schema.minValue);
+    const nativeRecord = store.get(p.operation_id);
+    assert.equal(nativeProof?.intent, nativeRecord.digest);
+    const nativeTask = nativeRecord.response.body.session.native.task;
+    assert.equal(nativeTask.workflow.unkept_sweep.seeds, original.swept);
+    assert.equal(nativeTask.workflow.sweeps.length, 0);
+    assert.equal(
+      creationRefusal(clone(nativeTask), 'lyric_sweep', clone(restored.outcome.call.args)),
+      null
+    );
+    assert.match(r.note, /saved sweep result was intact/);
+    assert.equal(restored.swept, original.swept);
+    assert.deepEqual(restored.outcome, original.outcome);
+    assert.deepEqual(restored.outcome.call.args, {
+      ...request,
+      seed_from: original.window.next_seed_from,
+    });
+    assert.equal(r.session_id, p.operation_id);
+  } finally {
+    await client.close();
+    await server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

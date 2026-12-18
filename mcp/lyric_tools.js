@@ -4935,6 +4935,18 @@ export function registerLyricTools(server, tool) {
           )
         );
       const result = sweepVerdict(v, r, { from, n });
+      const nativeSweep = r.lyric_result?.sweep;
+      if (
+        r.code === 2 &&
+        r.lyric_result?.version === 1 &&
+        r.lyric_result.exit === r.code &&
+        nativeSweep?.version === 1 &&
+        (SWEEP_COUNTS.every((key) => Number.isSafeInteger(nativeSweep[key])) ||
+          (nativeSweep.outcome === 'arguments refused' &&
+            SWEEP_COUNTS.every((key) => !Object.hasOwn(nativeSweep, key)) &&
+            nativeSweep.catalog?.planned_settings > 0))
+      )
+        requestContext().sweepCheck?.saveResult(result);
       const rejected = r.lyric_result?.sweep?.refused_wants;
       if (
         result.exit_code === 2 &&

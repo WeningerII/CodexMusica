@@ -42,7 +42,9 @@ import {
   CREATION_FORM,
   MAX_SWEEP_START,
   droppedOf,
+  emptySweepStart,
   failedScreenNote,
+  nextSweepStart,
   retainedDraftCall,
   nextCreationCall,
   neverStarted,
@@ -53,6 +55,7 @@ import {
   statementsOf,
   sweepRefusal,
   withOutcome,
+  withSessionOutcome,
 } from './lyric_workflow.js';
 
 // Persisted namespace from the first release: keep existing capabilities recoverable.
@@ -235,6 +238,138 @@ function followsSweep(parent, args) {
     next.call?.tool === 'lyric_sweep' &&
     requestDigest(next.call.args) === requestDigest(args)
   );
+}
+
+const EMPTY_SWEEP = new Set(['planner refused every seed', 'no seed kept']);
+const BAD_SWEEP_NOTE =
+  'The saved window had no usable result. Follow the recorded call for a new window.';
+const RESTORED_SWEEP_NOTE =
+  'The saved sweep result was intact. Its restored receipt supplies the next call.';
+
+const sweepExecution = (record) => ({
+  ...record.intent.action.arguments,
+  seed_from: record.intent.effective_seed_from,
+  count: record.intent.effective_count,
+});
+
+function usableSweepProof(record, proof) {
+  if (!proof) return null;
+  const { checksum, ...data } = proof;
+  const args = sweepExecution(record);
+  if (
+    checksum !== requestDigest(data) ||
+    data.intent !== record.digest ||
+    requestDigest(data.args) !== requestDigest(args) ||
+    !validSweepInterval(args) ||
+    !data.verdict ||
+    emptySweepStart(data.verdict, args) == null
+  )
+    return null;
+  return data;
+}
+
+function projectSweep(session, proof) {
+  return withExecutionContext(
+    childExecutionContext({ drawnSweepCount: session.given_sweep_count === undefined }),
+    () =>
+      withSessionOutcome(
+        session.native.task,
+        'lyric_sweep',
+        { content: [{ type: 'text', text: JSON.stringify(proof.verdict) }] },
+        null,
+        proof.args
+      )
+  );
+}
+
+function validSweepInterval(args) {
+  return (
+    sweepInputs.safeParse({ seed_from: args.seed_from, count: args.count }).success &&
+    Number.isInteger(args.seed_from) &&
+    Number.isInteger(args.count)
+  );
+}
+
+function brokenSweep(record, session, result) {
+  if (
+    record.state !== 'completed' ||
+    record.intent.action?.tool !== 'lyric_sweep' ||
+    session.task.phase !== 'create' ||
+    session.writer !== 'interview' ||
+    session.uncertain ||
+    session.semantic_identity !== continuationSemanticIdentity() ||
+    result?.isError ||
+    !validSweepInterval(sweepExecution(record))
+  )
+    return false;
+  const verdict = verdictOf(result);
+  const proof = usableSweepProof(record, session.sweep_result);
+  if (!verdict) return true;
+  if (proof) {
+    const evidence = (v) => ({
+      exit_code: v.exit_code,
+      window: v.window,
+      sweep_outcome: v.sweep_outcome,
+      swept: v.swept,
+      planned: v.planned,
+      planner_refused: v.planner_refused,
+      accepted_count: v.accepted_count,
+      accepted_shown: v.accepted_shown,
+      accepted_truncated: v.accepted_truncated,
+      catalog_sweep: v.catalog_sweep,
+    });
+    return (
+      requestDigest(evidence(verdict)) !== requestDigest(evidence(proof.verdict)) ||
+      requestDigest(verdict.outcome) !==
+        requestDigest(verdictOf(projectSweep(session, proof))?.outcome)
+    );
+  }
+  return (
+    verdict.exit_code === 2 &&
+    (EMPTY_SWEEP.has(verdict.sweep_outcome) ||
+      (verdict.sweep_outcome === 'arguments refused' &&
+        verdict.catalog_sweep?.planned_settings > 0) ||
+      (verdict.sweep_outcome == null &&
+        !verdict.refused?.length &&
+        (verdict.window != null || verdict.outcome?.kind === 'unknown'))) &&
+    emptySweepStart(verdict, sweepExecution(record)) == null
+  );
+}
+
+// A bound replacement is preselected by the ordinary session source at the
+// original admission. Map a colliding draw past the old interval without a
+// redraw loop. Keep the admitted width without turning it into a caller choice.
+function noGivenSweepFields(args, origin) {
+  return Object.keys(args).every(
+    (key) => key === 'draw' || (key === 'seed_from' && origin === 'drawn')
+  );
+}
+
+function sweepReplacement(record, session) {
+  const args = sweepExecution(record);
+  const start = record.intent.sweep_replacement_start;
+  const count = args.count;
+  if (
+    !Number.isInteger(start) ||
+    !sweepInputs.safeParse({ seed_from: start, count }).success ||
+    (start < args.seed_from + count && args.seed_from < start + count)
+  )
+    return null;
+  const submitted = { ...record.intent.action.arguments, seed_from: start };
+  const parsed = sweepInputs.safeParse(submitted);
+  if (
+    record.intent.sweep_replaces ||
+    !parsed.success ||
+    sweepRefusal(parsed.data) ||
+    usableSweepProof(record, session.sweep_result)
+  )
+    return null;
+  try {
+    admitLyricCall('lyric_sweep', { ...parsed.data, count });
+  } catch {
+    return null;
+  }
+  return { args: parsed.data, count };
 }
 
 const sweepInputs = z
@@ -867,11 +1002,19 @@ export async function executeNative(session, name, input) {
     });
     const drawnSweepCount = name === 'lyric_sweep' && session.given_sweep_count === undefined;
     let sweepCheck;
+    delete next.sweep_result;
     if (name === 'lyric_sweep') {
       const { originalSweep, onCheckpoint } = requestContext();
       const { checksum, ...previous } = next.sweep_check ?? {};
       delete next.sweep_check;
       sweepCheck = {
+        saveResult: (verdict) => {
+          const intent = requestContext().sweepIntent;
+          if (next.task.phase !== 'create' || !intent || emptySweepStart(verdict, input) == null)
+            return;
+          const value = { intent, verdict: clone(verdict), args: clone(input) };
+          next.sweep_result = { ...value, checksum: requestDigest(value) };
+        },
         original: originalSweep ?? input,
         previous: checksum === requestDigest(previous) ? previous : null,
         reuse: () => {
@@ -971,6 +1114,7 @@ export class WorkflowSessions {
     createBudget = createOperationBudget,
     maxActive = 16,
     drawSweepStart = () => randomInt(MAX_SWEEP_START + 1),
+    drawSweepReplacementStart = () => randomInt(MAX_SWEEP_START + 1),
     drawSweepCount = sweepCount,
     // Deletes what a song stored outside its receipts (lyric_tools.js).
     forgetSong = forgetSongData,
@@ -995,6 +1139,7 @@ export class WorkflowSessions {
     this.createBudget = createBudget;
     this.maxActive = maxActive;
     this.drawSweepStart = drawSweepStart;
+    this.drawSweepReplacementStart = drawSweepReplacementStart;
     this.drawSweepCount = drawSweepCount;
     this.active = new Map();
     // Only lyric work is queued in the background; recipe calls are awaited
@@ -1224,6 +1369,7 @@ export class WorkflowSessions {
       );
     const action = { tool, arguments: clone(args), resumed };
     let parent = null;
+    let replacement;
     let session;
     if (sessionId == null) {
       if (tool !== 'start_recipe' || resumed)
@@ -1284,6 +1430,25 @@ export class WorkflowSessions {
         }
       } else {
         session = clone(original);
+        if (
+          tool === 'lyric_sweep' &&
+          brokenSweep(parent, original, parent.response?.body?.result)
+        ) {
+          if (parent.intent.sweep_replaces && parent.intent.sweep_original_given === false)
+            throw fail(
+              'SWEEP_RECOVERY',
+              'Two saved windows had no usable result. Open the clean create session named in the receipt instead.'
+            );
+          const candidate = sweepReplacement(parent, original);
+          if (candidate) {
+            if (requestDigest(candidate.args) !== requestDigest(action.arguments))
+              throw fail(
+                'SWEEP_RECOVERY',
+                'The saved window had no usable result. Read this operation and send only its recorded replacement call.'
+              );
+            replacement = candidate;
+          }
+        }
       }
     }
     this.assertSemantics(session);
@@ -1332,6 +1497,8 @@ export class WorkflowSessions {
     // alongside it so even a crash before the first worker turn is recoverable.
     let effectiveSeed;
     let effectiveCount;
+    let replacementStart;
+    let replacementAdmission;
     if (tool === 'lyric_sweep') {
       effectiveSeed =
         args.seed_from ??
@@ -1342,8 +1509,16 @@ export class WorkflowSessions {
         if (!resumed && session.drawn_sweep_start === undefined)
           session.sweep_start_origin = 'drawn';
         session.drawn_sweep_start = effectiveSeed;
+      } else if (replacement) {
+        session.drawn_sweep_start = effectiveSeed;
       } else if (!resumed && !followsSweep(parent, args)) {
-        session.sweep_start_origin = 'given';
+        const proof = usableSweepProof(parent, session.sweep_result);
+        const projected = proof && verdictOf(projectSweep(session, proof))?.outcome;
+        if (
+          projected?.call?.tool !== tool ||
+          requestDigest(projected.call.args) !== requestDigest(args)
+        )
+          session.sweep_start_origin = 'given';
       }
       if (args.count !== undefined) session.given_sweep_count = args.count;
       // Older interrupted sweeps had a required count in the original action.
@@ -1352,11 +1527,35 @@ export class WorkflowSessions {
         requestDigest(parent.intent.action.arguments) === requestDigest(action.arguments) &&
         neverStarted(verdictOf(parent.response?.body?.result));
       effectiveCount =
-        resumed || retry
+        replacement?.count ??
+        (resumed || retry
           ? (parent.intent.effective_count ?? args.count)
           : (session.given_sweep_count ??
-            this.drawSweepCount(effectiveSeed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count));
+            this.drawSweepCount(effectiveSeed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count)));
       args = { ...args, seed_from: effectiveSeed, count: effectiveCount };
+      if (replacement) {
+        replacementAdmission = {
+          sweep_replaces: parent.digest,
+          sweep_original_given: !noGivenSweepFields(
+            parent.intent.action.arguments,
+            session.sweep_start_origin
+          ),
+        };
+      } else if (resumed || retry) {
+        replacementStart = parent.intent.sweep_replacement_start;
+        if (parent.intent.sweep_replaces)
+          replacementAdmission = {
+            sweep_replaces: parent.intent.sweep_replaces,
+            sweep_original_given: parent.intent.sweep_original_given,
+          };
+      } else if (session.task.phase === 'create') {
+        const drawn = this.drawSweepReplacementStart();
+        if (Number.isInteger(drawn) && drawn >= 0 && drawn <= MAX_SWEEP_START) {
+          const end = effectiveSeed + effectiveCount;
+          replacementStart =
+            drawn < end && effectiveSeed < drawn + effectiveCount ? nextSweepStart(end) : drawn;
+        }
+      }
     }
     // A receipt written by an earlier release is copied here unchanged, so the
     // single-successor rule holds for it in the store that admits the
@@ -1372,7 +1571,14 @@ export class WorkflowSessions {
           integration: INTEGRATION,
           action,
           ...(tool === 'lyric_sweep'
-            ? { effective_seed_from: effectiveSeed, effective_count: effectiveCount }
+            ? {
+                effective_seed_from: effectiveSeed,
+                effective_count: effectiveCount,
+                ...(replacementStart === undefined
+                  ? {}
+                  : { sweep_replacement_start: replacementStart }),
+                ...replacementAdmission,
+              }
             : {}),
         },
         this.build,
@@ -1410,7 +1616,20 @@ export class WorkflowSessions {
     // Only the pending -> completed write owns the event. Polls and retries
     // read that receipt, and interrupted work has no finished step yet.
     const complete = (body) => {
-      const saved = this.store.complete(id, 200, body);
+      let saved;
+      try {
+        saved = this.store.complete(id, 200, body);
+      } catch (error) {
+        if (
+          !body.session.sweep_result ||
+          !['JOB_CAPACITY', 'JOB_PAYLOAD_TOO_LARGE'].includes(error?.code)
+        )
+          throw error;
+        // The private backup must not displace a valid original result. Both
+        // capacity refusals are checked before this operation commits.
+        delete body.session.sweep_result;
+        saved = this.store.complete(id, 200, body);
+      }
       if (saved.state !== 'completed') return;
       try {
         logLyricStep(name, args, body);
@@ -1441,6 +1660,7 @@ export class WorkflowSessions {
           jobId: id,
           originalLyricArgs: original,
           originalSweep: name === 'lyric_sweep' ? original : undefined,
+          sweepIntent: name === 'lyric_sweep' ? this.store.get(id)?.digest : undefined,
           // Files what this operation stores under its song (song_scope.js).
           songScope: scope,
           onCheckpoint: (value) => this.store.checkpoint(id, value),
@@ -1731,7 +1951,15 @@ export class WorkflowSessions {
       };
     }
     const { record, session } = this.record(id, domain);
-    const result = record.response?.body?.result;
+    const saved = record.response?.body?.result;
+    const badSweep =
+      !this.store.failure &&
+      !record.successor_id &&
+      !unresolvedWrite(record, session) &&
+      brokenSweep(record, session, saved);
+    const proof = badSweep && usableSweepProof(record, session.sweep_result);
+    const replacement = badSweep && !proof && sweepReplacement(record, session);
+    const result = proof ? projectSweep(session, proof) : saved;
     if (detail !== undefined || lines?.length) checkDetail(record, result, detail, lines);
     const accepted = record.progress?.accepted_lines ?? record.checkpoint?.accepted_lines;
     const resumable = this.resumable(record, session);
@@ -1769,6 +1997,24 @@ export class WorkflowSessions {
       expires_at: record.updated_at + this.retentionOf(record),
       uncertain_proposal: unresolvedWrite(record, session),
     };
+    if (proof) {
+      receipt.note = RESTORED_SWEEP_NOTE;
+      return receipt;
+    }
+    if (replacement) {
+      receipt.note = BAD_SWEEP_NOTE;
+      receipt.outcome = act('next_call', 'lyric_sweep', replacement.args);
+      // The damaged projection is not evidence and cannot advertise another call.
+      delete receipt.tool_result;
+      return receipt;
+    }
+    if (badSweep && record.intent.sweep_replaces && record.intent.sweep_original_given === false) {
+      receipt.note =
+        'Two saved windows had no usable result. This is a program fault, not evidence against the request. Open a clean create session.';
+      receipt.outcome = reopen('create');
+      delete receipt.tool_result;
+      return receipt;
+    }
     const done =
       deliver && detail === undefined && !lines?.length
         ? this.finalVerdict(record, session, result)

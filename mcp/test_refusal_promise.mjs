@@ -714,6 +714,55 @@ row({
     );
   },
 });
+async function brokenSweepRefusal(r, exhausted) {
+  const { seed_from: range } = LYRIC_TOOL_SCHEMAS.lyric_sweep;
+  const pick = (tag) =>
+    range.minValue +
+    (Number.parseInt(sha([corpusDraw.seed, 'sweep-recovery', tag]).slice(0, 8), 16) %
+      (range.maxValue - range.minValue + 1));
+  r.sessions.drawSweepStart = () => pick('first');
+  r.sessions.drawSweepReplacementStart = () => pick('replacement');
+  let dispatched = 0;
+  r.sessions.execute = async (session) => {
+    dispatched++;
+    return { session, result: { content: [] } };
+  };
+
+  const first = (await r.call('lyric_sweep', { session_id: r.seed('lyrics') })).value;
+  const original = r.store.get(first.operation_id);
+  const next = first.outcome.call;
+  assert.equal(next.tool, 'lyric_sweep');
+  assert.notEqual(next.args.seed_from, original.intent.effective_seed_from);
+  assert.equal(dispatched, 1);
+  let target = first;
+  if (exhausted) {
+    target = (await r.call(next.tool, { session_id: first.session_id, ...next.args })).value;
+    assert.deepEqual(target.outcome.call, { tool: 'begin_lyrics', args: { phase: 'create' } });
+    assert.equal(dispatched, 2);
+  }
+  const before = dispatched;
+  const refusal = await r.call('lyric_sweep', {
+    session_id: target.session_id,
+    seed_from: original.intent.effective_seed_from,
+  });
+  assert.equal(dispatched, before);
+  assert.equal(r.store.get(target.operation_id).successor_id, undefined);
+  return refusal;
+}
+row({
+  code: 'SWEEP_RECOVERY',
+  where: 'workflow_sessions.js submit(): wrong call after a damaged sweep',
+  shape: 'bare',
+  phrases: ['Read this operation', 'recorded replacement call'],
+  reach: async (r) => brokenSweepRefusal(r, false),
+});
+row({
+  code: 'SWEEP_RECOVERY',
+  where: 'workflow_sessions.js submit(): the clean replacement episode was exhausted',
+  shape: 'bare',
+  phrases: ['clean create session named in the receipt'],
+  reach: async (r) => brokenSweepRefusal(r, true),
+});
 row({
   code: 'STALE_SESSION',
   where: 'workflow_sessions.js submit(): the session already advanced',
@@ -1366,7 +1415,8 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // non-revision call while a write remains unresolved.
   // REPINNED 2026-12-14: bare ~~25~~ 26. One row joined the table: a call on
   // a song deleted when its final result was delivered (SESSION_FINISHED).
-  assert.deepEqual(shapes, { receipt: 34, bare: 27 });
+  // Two B3 admission refusals are bare; the admitted replacement or opener is on the previous receipt.
+  assert.deepEqual(shapes, { receipt: 34, bare: 29 });
 });
 
 test('every coded refusal in the source has a row, and the gate has 18 texts', () => {
