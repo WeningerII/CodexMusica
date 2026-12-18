@@ -3119,7 +3119,6 @@ test('a damaged sweep admits one recorded replacement without crediting either d
 });
 
 test('an intact native sweep restores its exact caller-facing next call after a projection fault', async (t) => {
-  const { requestContext } = await import('./execution_context.js');
   const { automaticFormCandidates, catalogDigest } = await import('./lyric_form.js');
   const { MAX_SWEEP_START, STATEABLE } = await import('./lyric_workflow.js');
   const fingerprint = await catalogDigest();
@@ -3151,11 +3150,7 @@ test('an intact native sweep restores its exact caller-facing next call after a 
       const result = await executeNative(session, tool, args);
       nativeProof = result.session.sweep_result;
       original = verdictOf(result.result);
-      if (!nativeProof || original?.sweep_outcome !== 'no seed kept') return result;
-      const damaged = clone(original);
-      const point = ['window', 'planned', 'accepted_count'][draw('projection-cut') % 3];
-      delete damaged[point];
-      return { ...result, result: { content: [{ type: 'text', text: JSON.stringify(damaged) }] } };
+      return result;
     },
   });
   const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
@@ -3171,7 +3166,33 @@ test('an intact native sweep restores its exact caller-facing next call after a 
     const opened = await invoke('begin_lyrics', { phase: 'create' });
     const p = await invoke('lyric_sweep', { ...request, session_id: opened.session_id });
     await sessions.wait(p.operation_id);
-    const r = await invoke('get_operation', { operation_id: p.operation_id });
+    const read = () => invoke('get_operation', { operation_id: p.operation_id });
+    const nativeRecord = store.get(p.operation_id);
+    assert.equal(original?.exit_code, 2, JSON.stringify(original)?.slice(0, 200));
+    assert.equal(original.sweep_outcome, 'no seed kept');
+    assert.equal(nativeProof?.intent, nativeRecord.digest);
+    const complete = await read();
+    const withoutPrivateCopy = clone(nativeRecord);
+    delete withoutPrivateCopy.response.body.session.sweep_result;
+    store.write(withoutPrivateCopy);
+    const ordinary = await read();
+    const ordinaryNote =
+      'Not graded. Follow outcome.call: lyric_sweep with the args it names. Show only after lyric_revise returns finished_clean, exit_code 0 and certified true.';
+    assert.equal(ordinary.note, ordinaryNote);
+    assert.deepEqual(
+      complete,
+      ordinary,
+      'the complete window reads unchanged with its private copy'
+    );
+    assert.deepEqual(verdictOf(complete.tool_result).outcome, original.outcome);
+
+    const damagedRecord = clone(nativeRecord);
+    const damaged = clone(original);
+    const point = ['window', 'planned', 'accepted_count'][draw('projection-cut') % 3];
+    delete damaged[point];
+    damagedRecord.response.body.result.content = [{ type: 'text', text: JSON.stringify(damaged) }];
+    store.write(damagedRecord);
+    const r = await read();
     const restored = verdictOf(r.tool_result);
     t.diagnostic(
       JSON.stringify({
@@ -3183,7 +3204,13 @@ test('an intact native sweep restores its exact caller-facing next call after a 
           swept: original?.swept,
           outcome: original?.outcome,
         },
-        capsuleBytes: Buffer.byteLength(JSON.stringify(nativeProof ?? null)),
+        capsuleBytes: Buffer.byteLength(JSON.stringify(nativeProof)),
+        containingSessionBytes: Buffer.byteLength(
+          JSON.stringify(nativeRecord.response.body.session)
+        ),
+        inheritedCheckpointBytes: Buffer.byteLength(
+          JSON.stringify({ session: nativeRecord.response.body.session })
+        ),
         receipt: {
           status: r.status,
           resumable: r.resumable,
@@ -3193,11 +3220,7 @@ test('an intact native sweep restores its exact caller-facing next call after a 
       })
     );
     assert.equal(dispatches, 1);
-    assert.equal(original?.exit_code, 2, JSON.stringify(original)?.slice(0, 200));
-    assert.equal(original.sweep_outcome, 'no seed kept');
     assert.equal(original.swept, schema.minValue);
-    const nativeRecord = store.get(p.operation_id);
-    assert.equal(nativeProof?.intent, nativeRecord.digest);
     const nativeTask = nativeRecord.response.body.session.native.task;
     assert.equal(nativeTask.workflow.unkept_sweep.seeds, original.swept);
     assert.equal(nativeTask.workflow.sweeps.length, 0);
@@ -3205,7 +3228,12 @@ test('an intact native sweep restores its exact caller-facing next call after a 
       creationRefusal(clone(nativeTask), 'lyric_sweep', clone(restored.outcome.call.args)),
       null
     );
-    assert.match(r.note, /saved sweep result was intact/);
+    assert.equal(
+      r.note,
+      'The saved sweep result was intact. Its restored receipt supplies the next call. ' +
+        ordinaryNote
+    );
+    assert.deepEqual(r.outcome, ordinary.outcome);
     assert.equal(restored.swept, original.swept);
     assert.deepEqual(restored.outcome, original.outcome);
     assert.deepEqual(restored.outcome.call.args, {

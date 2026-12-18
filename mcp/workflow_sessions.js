@@ -1437,14 +1437,14 @@ export class WorkflowSessions {
           if (parent.intent.sweep_replaces && parent.intent.sweep_original_given === false)
             throw fail(
               'SWEEP_RECOVERY',
-              'Two saved windows had no usable result. Open the clean create session named in the receipt instead.'
+              'Two saved windows had no usable result. Call begin_lyrics with phase create instead.'
             );
           const candidate = sweepReplacement(parent, original);
           if (candidate) {
             if (requestDigest(candidate.args) !== requestDigest(action.arguments))
               throw fail(
                 'SWEEP_RECOVERY',
-                'The saved window had no usable result. Read this operation and send only its recorded replacement call.'
+                'The saved window had no usable result. Call get_operation with this operation ID and send only its recorded replacement call.'
               );
             replacement = candidate;
           }
@@ -1998,7 +1998,8 @@ export class WorkflowSessions {
       uncertain_proposal: unresolvedWrite(record, session),
     };
     if (proof) {
-      receipt.note = RESTORED_SWEEP_NOTE;
+      const note = creationNote(receipt);
+      receipt.note = note ? `${RESTORED_SWEEP_NOTE} ${note}` : RESTORED_SWEEP_NOTE;
       return receipt;
     }
     if (replacement) {

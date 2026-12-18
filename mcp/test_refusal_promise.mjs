@@ -753,14 +753,14 @@ row({
   code: 'SWEEP_RECOVERY',
   where: 'workflow_sessions.js submit(): wrong call after a damaged sweep',
   shape: 'bare',
-  phrases: ['Read this operation', 'recorded replacement call'],
+  phrases: ['get_operation with this operation ID', 'recorded replacement call'],
   reach: async (r) => brokenSweepRefusal(r, false),
 });
 row({
   code: 'SWEEP_RECOVERY',
   where: 'workflow_sessions.js submit(): the clean replacement episode was exhausted',
   shape: 'bare',
-  phrases: ['clean create session named in the receipt'],
+  phrases: ['begin_lyrics with phase create'],
   reach: async (r) => brokenSweepRefusal(r, true),
 });
 row({
