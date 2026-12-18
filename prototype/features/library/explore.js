@@ -147,6 +147,10 @@ export function mount(host, ctx) {
       article.dir = 'auto';
       if (collection.artworkUrl) {
         const image = el('img');
+        // explore.css arrives after this markup. Until it does, nothing else
+        // keeps a cover from being laid out at its file's own width, which
+        // is wider than a narrow window and scrolls the page sideways.
+        image.style.maxWidth = '100%';
         image.src = collection.artworkUrl;
         image.alt = collection.artworkLabel || '';
         image.loading = 'lazy';
