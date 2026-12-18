@@ -1777,6 +1777,19 @@ const idbOp = (page, op, key, value) =>
       }),
     [op, key, value]
   );
+// A save writes to the device store after the click returns, and how long that
+// takes is not fixed: a read a set time after the click can come before the
+// write. So read the store itself until `ready` says the write is there, up to
+// `ms`, and hand back the last listing either way. The check that follows still
+// judges what the store holds; a write that never lands still fails there.
+async function idbWhen(page, key, ready, ms = 10000) {
+  const until = Date.now() + ms;
+  for (;;) {
+    const got = await idbOp(page, 'list', key);
+    if (ready(got) || Date.now() >= until) return got;
+    await page.waitForTimeout(50);
+  }
+}
 // The saved choices' lines, every word drawn (scripts/_drawn_cut_lines.js names
 // each shape): LONE is `U--h, N`, SPLIT is `j:--k l m`, OH is `Up--up, up c d`,
 // OHS says `up` once more, and PLAIN is a drawn five-word line.
@@ -1798,8 +1811,11 @@ SECTIONS.declarations = async function ({ page, base, tag, log }) {
   await page.click('#surface-library [data-act="decl"]');
   await page.waitForSelector('#surface-library .la-decl [data-act="save"]', { timeout: 10000 });
   await page.click('#surface-library .la-decl [data-act="save"]');
-  await page.waitForTimeout(300);
-  const written = await idb('list', `interpretation:${EPI_A}:`);
+  const written = await idbWhen(
+    page,
+    `interpretation:${EPI_A}:`,
+    (got) => Object.keys(got).length > 0
+  );
   const key = Object.keys(written)[0];
   if (!check(`${tag} declarations: an applied interpretation is saved`, !!key)) return;
   check(
@@ -1960,8 +1976,7 @@ SECTIONS.retained = async function ({ page, base, tag }) {
   await page.click('#surface-library [data-act="decl"]');
   await page.waitForSelector('#surface-library .la-decl [data-act="save"]', { timeout: 10000 });
   await page.click('#surface-library .la-decl [data-act="save"]');
-  await page.waitForTimeout(300);
-  let saved = await idb('list', key);
+  let saved = await idbWhen(page, key, (got) => Object.keys(got).length > 0);
   const full = Object.keys(saved)[0];
   if (
     !check(
@@ -1998,8 +2013,11 @@ SECTIONS.retained = async function ({ page, base, tag }) {
   await page.click('#surface-library [data-act="decl"]');
   await page.waitForSelector('#surface-library .la-decl [data-act="save"]', { timeout: 10000 });
   await page.click('#surface-library .la-decl [data-act="save"]');
-  await page.waitForTimeout(300);
-  saved = (await idb('list', key))[full] || {};
+  // The record this test put carries the mark, so the old tab's write is the
+  // first listing in which that record has none.
+  saved =
+    (await idbWhen(page, key, (got) => !!got[full] && got[full].token_cut === undefined))[full] ||
+    {};
   check(
     `${tag} retained: the retained chunk's save drops the word-cut mark`,
     saved.token_cut === undefined && saved.declarations?.pronunciations?.length === 3,
