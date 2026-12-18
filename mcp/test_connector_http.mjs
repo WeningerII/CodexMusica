@@ -1012,9 +1012,15 @@ test(
 // chain in process. Here a plain client sends the key over the wire to both
 // raw surfaces a host can call: the lyrics endpoint, and the shared endpoint
 // without a session_id, which passes a raw call on in process.
+// THE LIMIT IS THE FILE'S OWN. This test and the next run the real engine
+// behind a served connector, several revise calls each, so their time follows
+// the machine: on hosted runs this one took 44 to 88 seconds and the next 66
+// to 89, and on the slow run the next was cut at 120. Each call keeps its own
+// 100-second limit; the test as a whole gets the 300 seconds this file's
+// command is run with, so a slow machine is not reported as a failure.
 test(
   'a plan hash sent beside a raw revise is checked on both raw HTTP surfaces',
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   async () => {
     const port = await freePort(),
       root = mkdtempSync(join(tmpdir(), 'connector-http-'));
@@ -1158,7 +1164,7 @@ test(
 // one is answered as a step that died is, and is never reported as a refusal.
 test(
   'a plan step that dies stops a revise that named its plan, and no other',
-  { timeout: 120_000 },
+  { timeout: 300_000 },
   async () => {
     const port = await freePort(),
       root = mkdtempSync(join(tmpdir(), 'connector-http-'));
