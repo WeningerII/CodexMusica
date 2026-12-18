@@ -1601,7 +1601,7 @@ export class WorkflowSessions {
       lyricOpening(record, session) ||
       (session.task.domain === 'lyrics' &&
         !record.successor_id &&
-        (this.store.failure || this.stalledRestart(record, session)))
+        this.stalledRestart(record, session))
     )
       return this.status(id, domain);
     const { tool, arguments: args } = record.intent.action;

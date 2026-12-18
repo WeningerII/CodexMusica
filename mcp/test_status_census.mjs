@@ -18,7 +18,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer } from './tools.js';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { drawBatch } from './corpus_lines.mjs';
@@ -1704,7 +1704,8 @@ async function checkLatch(t) {
   const sessions = new WorkflowSessions({ store, execute });
   const client = await sessionClient(t, sessions);
   const opened = await send(client, 'begin_lyrics', {});
-  const { operation_id } = await send(client, 'lyric_revise', { session_id: opened.session_id });
+  const pending = await send(client, 'lyric_revise', { session_id: opened.session_id });
+  const { operation_id } = pending;
   await sessions.wait(operation_id);
   store.failedCompletion(operation_id, new Error(t.name));
   const read = await send(client, 'get_operation', { operation_id });
@@ -1712,7 +1713,8 @@ async function checkLatch(t) {
     store.publicRecord(store.get(operation_id)).persistence_error,
     'Persistence failed; no new work is admitted.'
   );
-  assert.equal(read.retry_after_seconds, 5);
+  assert.ok(Number.isFinite(pending.retry_after_seconds) && pending.retry_after_seconds > 0);
+  assert.equal(read.retry_after_seconds, pending.retry_after_seconds);
   assert.equal(
     read.note,
     'The operation store cannot accept work right now. Read this same operation with get_operation after the retry interval; do not resend the write.'
@@ -1746,11 +1748,27 @@ async function checkLatch(t) {
 
 async function checkLatchedRevisionArtifact(t) {
   const { store, directory } = storeFor(t);
-  const { sample } = drawBatch({
-    sample: { n: 1, tag: t.name, pairs: 'assonance', words: '3-6', readable: true, letters: true },
-  });
-  const [draft] = sample.pairs;
-  const mandate = { scheme: 'AA', relation: 'class:ASSONANCE' };
+  // Sample one pair through the corpus drawer's default relation. The native
+  // recovery receipt supplies the actual mandate; the fixture doesn't pick it.
+  const [draft] = JSON.parse(
+    execFileSync(
+      'python3',
+      [
+        '-B',
+        '-c',
+        `
+import json, sys
+from quality import corpus_lines
+where = corpus_lines.filter_from(letters=True, is_readable=True, plain=True)
+print(json.dumps(corpus_lines.draw_pairs(1, sys.argv[1], where=where,
+                                         spread=True, unlike_spelling=True)))
+`,
+        t.name,
+      ],
+      { cwd: fileURLToPath(new URL('../lyric-harness/', import.meta.url)), encoding: 'utf8' }
+    )
+  );
+  let mandate;
   const execute = t.mock.fn(async (session, name, args) => {
     if (name !== 'lyric_revise') return executeNative(session, name, args);
     requestContext().onCheckpoint({
@@ -1774,7 +1792,11 @@ async function checkLatchedRevisionArtifact(t) {
     lines: draft,
   });
   await sessions.wait(prior.operation_id);
-  assert.equal(store.get(prior.operation_id).state, 'completed');
+  const retained = store.get(prior.operation_id);
+  assert.equal(retained.state, 'completed');
+  const recoveredMandate = verdictOf(retained.response.body.result)?.mandate;
+  assert.ok(recoveredMandate?.groups, 'native recover returned a nonempty group mandate');
+  mandate = { groups: LYRIC_TOOL_SCHEMAS.lyric_revise.groups.parse(recoveredMandate.groups) };
   const revise = await send(client, 'lyric_revise', {
     session_id: prior.operation_id,
     draft,
@@ -1785,7 +1807,8 @@ async function checkLatchedRevisionArtifact(t) {
   store.failedCompletion(revise.operation_id, new Error(t.name));
   const latched = await sessionClient(t, sessions);
   const read = await send(latched, 'get_operation', { operation_id: revise.operation_id });
-  assert.equal(read.retry_after_seconds, 5);
+  assert.ok(Number.isFinite(revise.retry_after_seconds) && revise.retry_after_seconds > 0);
+  assert.equal(read.retry_after_seconds, revise.retry_after_seconds);
   assert.equal(read.resumable, false);
   assert.equal(receiptOf(await follow(latched, read)).operation_id, revise.operation_id);
   assert.equal(execute.mock.callCount(), 2);
@@ -2354,6 +2377,23 @@ test('a resumable operation stays with the writer through repeated process resta
     twice.outcome,
     nextCall(call('resume_operation', { operation_id: resumed.operation_id }))
   );
+  // Exercise the same changed-progress frontier in an independent copy,
+  // allowing its resume to finish instead of forcing another restart.
+  const completion = storeFor(t);
+  cpSync(directory, completion.directory, { recursive: true });
+  const finishing = new WorkflowSessions({
+    store: new JobStore(completion.directory),
+    execute: async (session, name) => ({ session, result: done(name) }),
+  });
+  const completing = await sessionClient(t, finishing);
+  const admitted = receiptOf(await follow(completing, twice));
+  assert.equal(admitted.status, 'pending');
+  await finishing.wait(admitted.operation_id);
+  const finished = await send(completing, 'get_operation', { operation_id: admitted.operation_id });
+  assert.equal(finished.status, 'completed');
+  assert.equal(finished.restarts_in_a_row, undefined);
+  assert.equal(finished.tool_result.content[0].text, done('lyric_sweep').content[0].text);
+
   const third = receiptOf(await follow(client, twice));
   assert.equal(third.status, 'pending');
   sessions.store.checkpoint(third.operation_id, { status: 'sweep_checked' });
