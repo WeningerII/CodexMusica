@@ -30,16 +30,82 @@ const unhealthy = (_req, res) => {
 };
 const timers = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
 
+// Use the shipped functions with a controlled clock. On the real event loop,
+// runnable timers may fire late, which is not a readiness budget violation.
+const controlledClock = (t, mode) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 0 });
+  const starts = [];
+  const aborts = [];
+  t.mock.method(globalThis, 'fetch', (_url, { signal }) => {
+    starts.push(Date.now());
+    const stall = () => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => {
+        aborts.push(Date.now());
+        reject(signal.reason);
+      }, { once: true });
+    });
+    if (mode === 'headers') return stall();
+    return Promise.resolve({
+      ok: mode === 'body',
+      status: mode === 'body' ? 200 : 503,
+      text: mode === 'body' ? stall : async () => '{}',
+    });
+  });
+  // Bring any promises awakened by a timer to rest before advancing again.
+  const tick = async (ms) => {
+    t.mock.timers.tick(ms);
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  return { starts, aborts, tick };
+};
+
+for (const [mode, windowMs, attemptMs, expectedStarts, expectedAborts] of [
+  ['headers', 1200, 400, [0, 650], [400, 1050]],
+  ['body', 1200, 400, [0, 650], [400, 1050]],
+  ['unhealthy', 1200, 400, [0, 250, 500, 750, 1000], []],
+  ['body', 700, 5000, [0], [700]],
+]) {
+  test(`controlled clock: ${mode}, window ${windowMs}, attempt ${attemptMs}`, async (t) => {
+    const { starts, aborts, tick } = controlledClock(t, mode);
+    let settled = false;
+    const poll = waitForHealth('http://test.invalid', windowMs, attemptMs)
+      .then((result) => { settled = true; return result; });
+    await tick(0);
+    const stops = [...new Set([...expectedStarts, ...expectedAborts, windowMs - 1])]
+      .filter((ms) => ms > 0 && ms < windowMs).sort((a, b) => a - b);
+    for (const at of stops) await tick(at - Date.now());
+    assert.equal(settled, false, 'poll returned before the deadline');
+    await tick(1);
+    assert.equal(settled, true, 'poll did not settle at the deadline');
+    assert.equal(await poll, null);
+    await tick(attemptMs + windowMs);
+    assert.deepEqual(starts, expectedStarts);
+    assert.deepEqual(aborts, expectedAborts);
+  });
+}
+
+test('controlled clock: one attempt aborts at exactly its budget', async (t) => {
+  const { aborts, tick } = controlledClock(t, 'body');
+  let settled = false;
+  const rejection = assert.rejects(
+    getJson('http://test.invalid', 300).finally(() => { settled = true; }),
+    /no complete response within 300 ms/,
+  );
+  await tick(0);
+  await tick(299);
+  assert.equal(settled, false);
+  await tick(1);
+  assert.equal(settled, true);
+  await rejection;
+  assert.deepEqual(aborts, [300]);
+});
+
 const withinWindow = async (handler, windowMs, attemptMs) => {
   const { url, close } = await serve(handler);
   try {
     const before = timers();
-    const started = Date.now();
     const health = await waitForHealth(url, windowMs, attemptMs);
-    const took = Date.now() - started;
     assert.equal(health, null);
-    assert.ok(took >= windowMs - 5, `returned early: ${took} ms`);
-    assert.ok(took < windowMs + 150, `overran its ${windowMs} ms window: ${took} ms`);
     assert.equal(timers(), before, 'a timer outlived the poll');
   } finally {
     await close();
@@ -66,9 +132,7 @@ test('a single attempt settles within its budget and leaves no timer', async () 
   const { url, close } = await serve(stallBody);
   try {
     const before = timers();
-    const started = Date.now();
     await assert.rejects(getJson(url, 300), /no complete response within 300 ms/);
-    assert.ok(Date.now() - started < 800);
     assert.equal(timers(), before);
   } finally {
     await close();
