@@ -78,26 +78,32 @@ def _count_readers(lex, lines, blueprint):
                     choices[text] = row
     if not choices:
         return
-    # Traverse the product lazily. Restart a line only when an earlier
-    # line changes, without materializing every witness for any line.
-    rows = list(choices.items())
-    combination = [None] * len(rows)
-    stack = [_count_choices(lex, *rows[0])]
+    rows = tuple(choices.items())
+    line_texts = set(lines)
+    prefix = []
+    stack = [(_count_choices(lex, *rows[0]), 0)]
     while stack:
-        pins = next(stack[-1], None)
+        axis, size = stack[-1]
+        del prefix[size:]
+        pins = next(axis, None)
         if pins is None:
             stack.pop()
             continue
-        combination[len(stack) - 1] = pins
-        if len(stack) < len(rows):
-            stack.append(_count_choices(lex, *rows[len(stack)]))
+        prefix.extend(pins)
+        # Use the same validator for prefixes and complete combinations.
+        # Native pinning starts from the caller's declarations and skips
+        # taken positions. Later axes have distinct exact line text, so
+        # appending them cannot repair an invalid pin, an exceeded cap, or
+        # a conflict between accent decisions that are already present.
+        pinned = pin_readings(lex, prefix, "catalog exact count")
+        if pinned is None or not lh.accents_agree(
+                (lex, r["word"], r["phones"])
+                for r in pinned.pronunciations if r["line"] in line_texts):
             continue
-        pinned = pin_readings(lex, (p for line in combination for p in line),
-                              "catalog exact count")
-        if pinned is not None and lh.accents_agree(
-                (lex, r["word"], r["phones"]) for r in pinned.pronunciations if r["line"] in lines):
+        if len(stack) == len(rows):
             yield pinned
-
+        else:
+            stack.append((_count_choices(lex, *rows[len(stack)]), len(prefix)))
 
 def _reading(lex, text, *, caesura=False, syllable_rimes=False, alliteration=False):
     words = lh._meter_words(lex, text) or []
