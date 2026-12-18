@@ -1549,7 +1549,7 @@ test('a running operation is read again and never sent again; a dropped connecti
   );
   assert.ok(
     described.description.includes(
-      'When the host fails a call in transport (a 502 answer, a dropped connection), nothing says whether it was queued: send the same call again with the same session_id and arguments. A call that was queued is answered with that same operation and is never run twice.'
+      'If the reply to begin_lyrics was lost before you received a session_id, repeat begin_lyrics with the same phase. If a later call lost its reply, send the same call with the same session_id and arguments. A call that was queued is answered with that same operation and is never run twice.'
     ),
     described.description
   );
