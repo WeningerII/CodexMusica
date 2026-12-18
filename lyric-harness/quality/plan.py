@@ -5060,6 +5060,17 @@ def catalog_contract(plan):
     return ((plan.get("choices") or {}).get("drawn_shape") or {}).get("contract")
 
 
+def _want_limits(wants):
+    """-> {"maxLines": n, "maxSections": m} from the parsed wants' upper
+    bounds on lines and sections (`<=` or `=`), or None when they set none."""
+    limits = {}
+    for name, op, value in wants or ():
+        key = {"lines": "maxLines", "sections": "maxSections"}.get(name)
+        if key and op in ("<=", "="):
+            limits[key] = min(int(value), limits.get(key, int(value)))
+    return limits or None
+
+
 def _plan_drawn_shape(seed, **kw):
     """-> the plan for `seed` in the first catalog shape, in the seed's own
     order (`catalog_order.order`), that plans this request at this seed.
@@ -5077,6 +5088,7 @@ def _plan_drawn_shape(seed, **kw):
     from quality import catalog_order
     refused = []
     seed_only = False
+    limits = None
     # The settings that fit a requested length (3PO's review of #1063):
     # with none requested, every setting, as before.
     lines = kw.get("lines")
@@ -5095,13 +5107,18 @@ def _plan_drawn_shape(seed, **kw):
             # Replay the original setting, keeping the skipped shapes as evidence.
             refused = base["choices"]["drawn_shape"]["refused"]
             contracts = [contracts[len(refused)]]
+        else:
+            # The request's own bounds on lines and sections narrow the range
+            # each count is drawn over, so a draw does not land outside them.
+            limits = _want_limits(kw["wants"])
     for listed in contracts:
         # A setting with more than one count path takes counts drawn by this
         # seed (`catalog_order.drawn_counts`): the ready settings in the order
         # drawn, the first that plans. The record goes in the plan. A listed
         # setting keeps one entry in `refused` however many were tried, so a
         # sweep's replay above finds it by position.
-        drawn_settings, counts_draw = catalog_order.drawn_counts(listed, seed, lines)
+        drawn_settings, counts_draw = catalog_order.drawn_counts(
+            listed, seed, lines, limits)
         if not drawn_settings:
             seed_only = True
             refused.append({"id": listed["id"],

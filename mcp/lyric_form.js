@@ -427,12 +427,32 @@ function countInts(seed, id, variant) {
   return repeatInts(`counts:${seed}`, id, variant);
 }
 
-function drawCounts(variant, seed, lines) {
+// A request's own bounds on lines and sections (`limits`, from its stated
+// wants) narrow the creation limits for its draw; they never widen them.
+function boundsOf(limits) {
+  return {
+    maxLines: Math.min(CREATION_LIMITS.maxLines, limits?.maxLines ?? Infinity),
+    maxSections: Math.min(CREATION_LIMITS.maxSections, limits?.maxSections ?? Infinity),
+  };
+}
+
+function boundsText(limits) {
+  const said = [];
+  if (limits?.maxLines != null) said.push(`at most ${limits.maxLines} lines`);
+  if (limits?.maxSections != null) said.push(`at most ${limits.maxSections} sections`);
+  return said.length ? `, inside the request's bounds of ${said.join(' and ')}` : '';
+}
+
+function drawCounts(variant, seed, lines, limits = null) {
   const next = countInts(seed, variant.id, variant.variant);
   const fits = fitsLines(lines);
+  const { maxLines, maxSections } = boundsOf(limits);
+  const within = (size) => size.lines <= maxLines && size.sections <= maxSections;
+  const kept = (contract) =>
+    contract.sections.length <= maxSections && knownLines(contract) <= maxLines;
   if (lines != null) {
     variant.model ??= lengthModel(variant) ?? false;
-    if (variant.model) return drawLength(variant, lines, next, seed);
+    if (variant.model) return drawLength(variant, lines, next, seed, limits);
   }
   const { root, paths } = variant;
   const seen = new Set();
@@ -449,7 +469,7 @@ function drawCounts(variant, seed, lines) {
       const inside = (value) => {
         const counts = { ...selected, [path]: value };
         const size = extent(root, counts);
-        if (!withinExtent(size)) return false;
+        if (!within(size)) return false;
         return size.lines > 0 || Boolean(variant.project(counts));
       };
       let [low, cap] = [min, reach(bound)];
@@ -466,14 +486,16 @@ function drawCounts(variant, seed, lines) {
     if (seen.has(key)) continue;
     seen.add(key);
     const contract = variant.project(selected);
-    if (contract && fits(contract)) contracts.push(contract);
+    if (contract && fits(contract) && kept(contract)) contracts.push(contract);
   }
   return {
     contracts,
     drawn: {
       rule:
         'each count path, in a drawn order, takes a value with equal odds from its min to the ' +
-        'largest that keeps the song ready inside the creation limits; a vector that is not ready is drawn again' +
+        'largest that keeps the song ready inside the creation limits' +
+        boundsText(limits) +
+        '; a vector that is not ready is drawn again' +
         (lines == null ? '' : `, keeping those of ${lines} lines`),
       seed,
       projected,
@@ -481,9 +503,10 @@ function drawCounts(variant, seed, lines) {
   };
 }
 
-function drawLength(variant, lines, next, seed) {
+function drawLength(variant, lines, next, seed, limits = null) {
   const { model, root, paths } = variant;
-  const drawn = (rule, extra) => ({ rule, seed, lines, ...extra });
+  const { maxSections } = boundsOf(limits);
+  const drawn = (rule, extra) => ({ rule: rule + boundsText(limits), seed, lines, ...extra });
   const none = (outcome) => ({ contracts: [], drawn: drawn('no vector drawn', { outcome }) });
   if (((lines - model.k0) * model.dr) % model.dk) return none('infeasible');
   const target = model.r0 + ((lines - model.k0) * model.dr) / model.dk;
@@ -498,7 +521,12 @@ function drawLength(variant, lines, next, seed) {
   const ready = (vector) => {
     budget.projected--;
     const contract = variant.project(vector);
-    return contract && !openLength(contract) && knownLines(contract) === lines ? contract : null;
+    return contract &&
+      !openLength(contract) &&
+      knownLines(contract) === lines &&
+      contract.sections.length <= maxSections
+      ? contract
+      : null;
   };
   // The values of one path at which the measure meets the target.
   const atTarget = (selected, bound) => {
@@ -627,13 +655,14 @@ export function countsDrawOf(candidates, selection) {
 // seed, as the sweep draws them by its window's first seed. `variants` is
 // [[id, variant], ...]; each answer is { contracts, drawn }: the ready
 // settings in the order they were drawn (the planner takes the first that
-// plans), empty when no vector was drawn at this seed.
-export async function countsDrawsAt({ lines, seed, variants }) {
+// plans), empty when no vector was drawn at this seed. `limits`, when given,
+// holds the request's own { maxLines, maxSections }.
+export async function countsDrawsAt({ lines, seed, variants, limits }) {
   const table = (await automaticTable()).flat();
   return variants.map(([id, index]) => {
     const variant = table.find((v) => v.id === id && v.variant === index);
     if (!variant || variant.paths.length < 2) return { drawn: { outcome: 'not drawn' } };
-    const { contracts, drawn } = drawCounts(variant, seed, lines ?? null);
+    const { contracts, drawn } = drawCounts(variant, seed, lines ?? null, limits ?? null);
     return { contracts, drawn };
   });
 }

@@ -46,7 +46,7 @@ _SERVE = (
 )
 _SERVER = None
 _SERVER_PID = None
-#: (lines, seed, id, variant) -> (contract or None, record)
+#: (lines, seed, limits, id, variant) -> (contracts, record)
 _DRAWS = {}
 
 
@@ -158,25 +158,30 @@ def order(seed, lines=None):
     return [chosen[name] for name in ids]
 
 
-def drawn_counts(contract, seed, lines=None):
+def drawn_counts(contract, seed, lines=None, limits=None):
     """-> (the settings to plan, in the order they were drawn; the count
     draw's record or None).
 
     A setting of a variant with more than one count path comes back as the
     ready settings its counts drew by `seed` (fitted to `lines` when given),
     up to the draw's own limit; the planner takes the first that plans, and
-    the record says how they were drawn. When no vector is drawn at this
-    seed the list is empty. Any other setting comes back alone, as it is."""
+    the record says how they were drawn. `limits`, a request's own bounds
+    ({"maxLines": n, "maxSections": m}, either may be absent), narrows the
+    range each count is drawn over. When no vector is drawn at this seed
+    the list is empty. Any other setting comes back alone, as it is."""
     if lines is not None:
         lines = int(lines)
     table(lines)
     variant = (contract["id"], contract.get("variant", 0))
     if variant not in _DEFERRED[lines]:
         return [contract], None
-    key = (lines, str(seed)) + variant
+    limits = {k: int(v) for k, v in (limits or {}).items() if v is not None}
+    key = (lines, str(seed), tuple(sorted(limits.items()))) + variant
     if key not in _DRAWS:
-        answer, = _ask({"lines": lines, "seed": str(seed),
-                        "variants": [list(variant)]})
+        request = {"lines": lines, "seed": str(seed), "variants": [list(variant)]}
+        if limits:
+            request["limits"] = limits
+        answer, = _ask(request)
         _DRAWS[key] = (answer.get("contracts") or [], answer.get("drawn") or {})
     drawn, record = _DRAWS[key]
     return list(drawn), dict(record, drawn=bool(drawn))

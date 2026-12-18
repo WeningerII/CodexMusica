@@ -2452,7 +2452,7 @@ const titleField = z
   .regex(/^[^\u0000]*$/)
   .optional()
   .describe(
-    'The song\'s title, CARRIED into the blueprint and never inferred. Declaring one answers "is the title in the hook?" with the title you gave — and the answer can be NO: TITLE_NOT_IN_HOOK is a whole-draft FLAG (counted in whole_flags), so a title whose words are not a contiguous run inside the hook line (or the hook inside the title) keeps the draft from grading clean — lyric_grade exits 3 on it, or 2 when coverage is also incomplete. Containment is a normalised test of whole words as one unbroken run, in the same order, not a substring match. A title with more words than the hook can never be answered YES by any draft and is refused as TITLE_LONGER_THAN_HOOK rather than charged. Omit it and the title is DRAWN by the seed: the plan draws the line it comes from (the hook line when the plan declares one, since a title must be an unbroken run of that line\'s words; otherwise one of the sung lines), recorded in its choices, and grading draws an unbroken run of that line\'s words from the draft, recorded as `title_draw`; when that line is revised, the title is drawn again from its new words. A title is OPTIONAL. On a plan that declares no hook (the plan can omit one) a title only names the song — the question is not asked and nothing is held back for it.'
+    "The song's title, CARRIED into the blueprint and never inferred. Declaring one answers \"is the title in the hook?\" with the title you gave — and the answer can be NO: TITLE_NOT_IN_HOOK is a whole-draft FLAG (counted in whole_flags), so a title whose words are not a contiguous run inside the hook line (or the hook inside the title) keeps the draft from grading clean — lyric_grade exits 3 on it, or 2 when coverage is also incomplete. Containment is a normalised test of whole words as one unbroken run, in the same order, not a substring match. A title with more words than the hook can never be answered YES by any draft and is refused as TITLE_LONGER_THAN_HOOK rather than charged. Omit it and the title is DRAWN by the seed: the plan draws the line it comes from (the hook line when the plan declares one, since a title must be an unbroken run of that line's words; otherwise one of the sung lines), recorded in its choices, and grading draws an unbroken run of that line's words from the draft, recorded as `title_draw`; when that line is revised, the title is drawn again from its new words. A title is OPTIONAL. On a plan that declares no hook (the plan can omit one) a title only names the song — the question is not asked and nothing is held back for it."
   );
 
 // THE CLI GLOBALS THE CHAT SURFACE COULD NOT SPELL (M-189, 2026-09-01).
@@ -3411,7 +3411,7 @@ export function registerLyricTools(server, tool) {
         "title in the hook?' — and the answer can be NO, which is a FLAG, so write the hook line to contain the title's words as a " +
         'contiguous run. On a plan with no hook slot (the plan can omit one) a title only names the song and that ' +
         'question is not asked. Leave `title` out and the seed draws one: the plan records the line it comes from ' +
-        '(the hook line when there is a hook slot), and grading takes an unbroken run of that line\'s words from the draft. ' +
+        "(the hook line when there is a hook slot), and grading takes an unbroken run of that line's words from the draft. " +
         "The tool result's first text block is the plan report and writer brief: when showing the shape, " +
         'keep the bracket header rows exactly as written (they carry lines/bars/meter/start beat). A row that names an ' +
         "earlier section stands for that section's bracket header and every row under it. A section's own row that " +
@@ -5091,7 +5091,9 @@ export function registerLyricTools(server, tool) {
         takeLines(a, 'lines', 'lines_text', { preserveStructure: true });
         checkLines(a.lines);
         if (a.placements != null && !/^[A-Za-z0-9]+(,[A-Za-z0-9]+)*$/.test(a.placements))
-          throw refuse('placements must be placement names, comma-separated, letters and digits only');
+          throw refuse(
+            'placements must be placement names, comma-separated, letters and digits only'
+          );
         let selection;
         try {
           selection = await prepareFormReview(a);
@@ -5347,7 +5349,7 @@ export function lyricInstructions({ kitchen = false } = {}) {
     "returns a complete shape (sections, meter, each group's relation and placement, hook slot, verbatim returns) " +
     'and the brief to write to; lyric_screen reports the relations of word pairs, and a creation session requires ' +
     'one under the plan before its grade. A `title` is optional; on a plan with a hook slot a declared title that is not a ' +
-    'run of words inside the hook line is a FLAG, and on a plan with no hook slot it only names the song; left out, the seed draws one from the draft\'s words. lyric_grade takes the SAME seed ' +
+    "run of words inside the hook line is a FLAG, and on a plan with no hook slot it only names the song; left out, the seed draws one from the draft's words. lyric_grade takes the SAME seed " +
     `AND THE SAME PLAN DECLARATIONS (${PLAN_DECLARATIONS} — ` +
     (kitchen
       ? 'this chat restores every declaration its plan recorded and refuses one lyric_plan was not given) '
