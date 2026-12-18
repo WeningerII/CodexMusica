@@ -50,6 +50,7 @@ import {
   sessionOutcome,
   planChanged,
   sameDeclaration,
+  statementsOf,
   sweepRefusal,
   withOutcome,
 } from './lyric_workflow.js';
@@ -332,6 +333,29 @@ export function receiptOutcome(receipt, session, domain, args = null) {
       return editRecoveryCall(session, args);
     }
     if (receipt.tool === 'lyric_sweep') {
+      const reason = receipt.tool_result?.content?.[0]?.text;
+      if (
+        session.task.phase === 'create' &&
+        args?.form === undefined &&
+        !(
+          args?.catalog_form === undefined &&
+          (args?.catalog_variant !== undefined || args?.catalog_counts !== undefined)
+        ) &&
+        /^(?:Error: )?CREATION_STATEMENT:/.test(reason ?? '')
+      ) {
+        const { conflict } = statementsOf(args);
+        if (conflict.length) {
+          return {
+            kind: 'next_call',
+            by: 'writer',
+            call: {
+              tool: 'lyric_sweep',
+              args: { ...args, draw: args.draw.filter((field) => !conflict.includes(field)) },
+            },
+            conflict,
+          };
+        }
+      }
       const block = receipt.tool_result?.content?.[1];
       if (block?.type === 'text') {
         try {
@@ -457,7 +481,17 @@ function creationNote(receipt, outcome, routed = false) {
   const next = outcome.call?.tool;
   if (outcome.by !== 'writer' || !next) return;
   let move;
-  if (routed) move = `Follow outcome.call: ${next} with the args it names.`;
+  if (
+    tool === 'lyric_sweep' &&
+    next === tool &&
+    outcome.kind === 'next_call' &&
+    outcome.conflict?.length
+  ) {
+    move = outcome.conflict
+      .map((field) => `${field} has a value; its draw entry was removed.`)
+      .join(' ');
+    move += ' Call lyric_sweep with outcome.call.args.';
+  } else if (routed) move = `Follow outcome.call: ${next} with the args it names.`;
   else if (outcome.kind === 'unknown')
     move = `Follow outcome.call: ${next} with the args it names. It is a read. Do not send the work again.`;
   else if (next === 'lyric_grade')
