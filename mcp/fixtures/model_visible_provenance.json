@@ -383,10 +383,10 @@
         "lyric_revise input.properties.title.description"
       ],
       "contexts": [
-        "and never inferred. Declaring one answers \"is the title in the hook?\" instead of leaving it refused as TITLE_UNDECLARED"
+        "and never inferred. Declaring one answers \"is the title in the hook?\" with the title you gave"
       ],
-      "about": "refused",
-      "reason": "The engine's own TITLE_UNDECLARED / TITLE_NOT_IN_HOOK question, quoted so the model knows what declaring a title answers."
+      "about": "the title you gave",
+      "reason": "The engine's own TITLE_NOT_IN_HOOK question, quoted so the model knows what declaring a title answers."
     },
     {
       "literal": "is the title in the hook?",

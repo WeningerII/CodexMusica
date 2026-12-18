@@ -506,7 +506,7 @@ def recover(lines, raw_lines=None, lex=None, decl=None, placements=None,
               f"{len(placed_repeats)} recovered REPEAT edge(s) bind at a "
               f"PLACEMENT ({_shown}{_more}) and are not in the mandate "
               f"spelling. A placed return IS spellable — `returns` (on lyric_check and lyric_revise) takes "
-              f"members such as `1.head,3.head` — but this cover's REPEAT is "
+              f"members spelled `<line>.<placement>`, comma-separated — but this cover's REPEAT is "
               f"the same word as the lexicon reads it (so `You` ~ `you`), "
               f"while the placed-return judge compares the word as written "
               f"and charges `You`/`you` RETURN_NOT_VERBATIM; and a placed "
@@ -645,7 +645,7 @@ if __name__ == "__main__":
             rest.append(a)
     if len(rest) != 1:
         print("usage: python3 quality/recover.py LYRIC.txt "
-              "[--placements=end,head,T4]")
+              "[--placements=a,b,c]")
         print(f"       default placements: "
               f"{','.join(RECOVERABLE_PLACEMENTS)}")
         raise SystemExit(2)

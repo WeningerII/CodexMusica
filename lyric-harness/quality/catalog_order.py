@@ -1,10 +1,21 @@
-"""Catalog facts and the planner's seeded order for a request with no named shape."""
+"""Catalog facts and the planner's seeded order for a request with no named shape.
+
+A SETTING WITH MORE THAN ONE COUNT PATH HAS ITS COUNTS DRAWN BY THE PLAN'S
+OWN SEED (owner's ruling, 2026-12-14: anything not given is drawn by seed).
+The table is read once per length; for such a variant it lists the settings
+the connector used to offer (a fixed sample and the first vector fitted to
+the length), only so `order`'s stream is what it was. When the planner tries
+one, `drawn_counts` replaces its counts with those drawn by the plan's seed
+(`countsDrawsAt` in `mcp/lyric_form.js`, the connector's own draw), through
+one `node` kept for the process.
+"""
+import atexit
 import json
 import os
 import random
 import subprocess
 
-__all__ = ["table", "forms", "order"]
+__all__ = ["table", "forms", "order", "drawn_counts"]
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(os.path.dirname(_HERE))
@@ -14,12 +25,67 @@ _TABLE = None
 _DUMP = (
     "const m = await import(process.argv[1]);"
     "const previous = [];"
+    "const deferred = [];"
     "const all = await m.automaticFormCandidates("
-    "{ lines: JSON.parse(process.argv[2]) }, previous);"
-    "process.stdout.write(JSON.stringify([all, previous]));"
+    "{ lines: JSON.parse(process.argv[2]) }, previous, deferred);"
+    "process.stdout.write(JSON.stringify([all, previous, deferred]));"
 )
 _TABLES = {}
 _PREVIOUS = {}
+#: lines -> the (form id, variant) pairs whose counts each plan draws.
+_DEFERRED = {}
+#: One `node` for the per-seed count draws, kept for the process (one launch
+#: builds the catalog's settings; each draw after it is cheap). A forked
+#: child starts its own, since a pipe cannot be shared.
+_SERVE = (
+    "const m = await import(process.argv[1]);"
+    "const rl = (await import('node:readline')).createInterface("
+    "{ input: process.stdin });"
+    "for await (const line of rl) process.stdout.write("
+    "JSON.stringify(await m.countsDrawsAt(JSON.parse(line))) + '\\n');"
+)
+_SERVER = None
+_SERVER_PID = None
+#: (lines, seed, id, variant) -> (contract or None, record)
+_DRAWS = {}
+
+
+def _stop(server):
+    """Close the draw's `node` at exit (it ends when its input closes)."""
+    if os.getpid() != _SERVER_PID:
+        return
+    try:
+        server.stdin.close()
+        server.wait(timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        server.kill()
+    if server.stdout:
+        server.stdout.close()
+
+
+def _ask(request):
+    """-> `countsDrawsAt`'s answer to `request`."""
+    global _SERVER, _SERVER_PID
+    line = json.dumps(request) + "\n"
+    for _attempt in (0, 1):
+        if _SERVER is None or _SERVER_PID != os.getpid() \
+                or _SERVER.poll() is not None:
+            _SERVER = subprocess.Popen(
+                ["node", "--input-type=module", "-e", _SERVE,
+                 "file://" + _FORM_MODULE],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+            _SERVER_PID = os.getpid()
+            atexit.register(_stop, _SERVER)
+        try:
+            _SERVER.stdin.write(line)
+            _SERVER.stdin.flush()
+            answer = _SERVER.stdout.readline()
+            if answer:
+                return json.loads(answer)
+        except (BrokenPipeError, OSError, ValueError):
+            pass
+        _SERVER = None
+    raise RuntimeError("the count draw in mcp/lyric_form.js did not answer")
 
 
 def table(lines=None):
@@ -32,7 +98,8 @@ def table(lines=None):
             ["node", "--input-type=module", "-e", _DUMP,
              "file://" + _FORM_MODULE, json.dumps(lines)],
             capture_output=True, text=True, timeout=300, check=True)
-        rows, previous = json.loads(run.stdout)
+        rows, previous, deferred = json.loads(run.stdout)
+        _DEFERRED[lines] = {(name, variant) for name, variant in deferred}
         _PREVIOUS[lines] = {
             (name, variant): {json.dumps(c, sort_keys=True) for c in counts}
             for name, variant, counts in previous}
@@ -89,3 +156,25 @@ def order(seed, lines=None):
             repeat = random.Random(f"catalog-repeat:{seed}:{name}:{variant}")
             chosen[name] = repeat.choice(options)
     return [chosen[name] for name in ids]
+
+
+def drawn_counts(contract, seed, lines=None):
+    """-> (the setting to plan, the count draw's record or None).
+
+    A setting of a variant with more than one count path comes back with
+    its counts drawn by `seed` (and fitted to `lines` when given); the
+    record says how. When no vector is drawn at this seed the setting is
+    None and the record says why. Any other setting comes back as it is."""
+    if lines is not None:
+        lines = int(lines)
+    table(lines)
+    variant = (contract["id"], contract.get("variant", 0))
+    if variant not in _DEFERRED[lines]:
+        return contract, None
+    key = (lines, str(seed)) + variant
+    if key not in _DRAWS:
+        answer, = _ask({"lines": lines, "seed": str(seed),
+                        "variants": [list(variant)]})
+        _DRAWS[key] = (answer.get("contract"), answer.get("drawn") or {})
+    drawn, record = _DRAWS[key]
+    return drawn, dict(record, drawn=drawn is not None)

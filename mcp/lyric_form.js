@@ -52,8 +52,12 @@ function shuffled(values, next) {
   return result;
 }
 
-// The spread below still drives multi-path settings and the shared shuffle.
-// A single template path uses the full generated domain on its own stream.
+// THE SPREAD BELOW OFFERS NO SETTING ANY MORE (owner's ruling, 2026-12-14:
+// anything not given is drawn by seed). ~~It drove multi-path settings~~;
+// those are now drawn by the seed (`drawCounts`). What it keeps still fits
+// the length model and fills the shared shuffle, so the stream that orders
+// every other form is consumed as before. A single template path uses the
+// full generated domain on its own stream.
 // Each count path of a variant takes its own value. A variant offers:
 //   - the lockstep vectors: every path at min, at min+1, at min+2;
 //   - each path stepped alone from the anchor, the others held there: at
@@ -346,7 +350,7 @@ async function automaticTable() {
   return automaticForms;
 }
 
-export async function automaticFormCandidates({ lines, seed_from }, previous) {
+export async function automaticFormCandidates({ lines, seed_from }, previous, deferred) {
   const table = await automaticTable();
   // The order is drawn from the sweep's first seed, so the same request
   // over the same window tries the same settings in the same order.
@@ -355,26 +359,271 @@ export async function automaticFormCandidates({ lines, seed_from }, previous) {
   // Each form gets one place in the draw, however many variants or settings
   // it has.
   return shuffled(table, next).flatMap((variants) =>
-    shuffledSettings(variants, lines, next, start, previous)
+    shuffledSettings(variants, lines, next, start, previous, deferred)
   );
 }
 
-function shuffledSettings(variants, lines, next, seed, previous) {
+function shuffledSettings(variants, lines, next, seed, previous, deferred) {
   return shuffled(variants, next).flatMap((variant) => {
     const fitted = lines == null || !variant.paths.length ? null : fitLength(variant, lines);
-    const fits = (contract) => {
-      if (lines == null) return true;
-      const known = knownLines(contract);
-      return openLength(contract) ? known <= lines : known === lines;
-    };
+    const fits = fitsLines(lines);
     // Preserve every subsequent variant and multi-path shuffle in the shared stream.
     const prior = shuffled(
       [...variant.settings, ...(fitted?.contract ? [fitted.contract] : [])].filter(fits),
       next
     );
-    if (!variant.scalar) return prior;
-    previous?.push([variant.id, variant.variant, prior.map((contract) => contract.counts)]);
-    return shuffled(variant.scalar.filter(fits), repeatInts(seed, variant.id, variant.variant));
+    if (variant.scalar) {
+      previous?.push([variant.id, variant.variant, prior.map((contract) => contract.counts)]);
+      return shuffled(variant.scalar.filter(fits), repeatInts(seed, variant.id, variant.variant));
+    }
+    if (variant.paths.length < 2) return prior;
+    // MORE THAN ONE COUNT PATH: THE COUNTS ARE DRAWN BY THE SEED (owner's
+    // ruling, 2026-12-14: anything not given is drawn by seed). ~~`prior`,
+    // the SPREAD sample and the first vector the length search found~~ were
+    // fixed settings standing in for a draw. `prior` is still shuffled
+    // above, only so the shared stream is consumed as before and every other
+    // form's draw is unchanged. The planner, which reads this table once and
+    // draws by each plan's own seed, takes `prior` and draws the counts
+    // itself (`countsDrawsAt`).
+    if (deferred) {
+      deferred.push([variant.id, variant.variant]);
+      return prior;
+    }
+    const { contracts, drawn } = drawCounts(variant, seed, lines);
+    for (const contract of contracts) countsDraws.set(contract, drawn);
+    return contracts;
+  });
+}
+
+function fitsLines(lines) {
+  return (contract) => {
+    if (lines == null) return true;
+    const known = knownLines(contract);
+    return openLength(contract) ? known <= lines : known === lines;
+  };
+}
+
+// THE COUNT DRAW for a variant with more than one count path. A stream of
+// its own, keyed on the seed, the form and the variant, so no other draw
+// moves. Up to COUNT_DRAWS.kept ready settings are offered, in the order they
+// were drawn; a sweep tries them in that order and a plan takes the first.
+//   With no stated length: the paths in a drawn order, each taking a value
+//   with equal odds from its min to the largest value that keeps the song
+//   inside CREATION_LIMITS (the paths not yet drawn at their mins). A vector
+//   that does not project ready is drawn again, up to COUNT_DRAWS.projected
+//   projections.
+//   With a stated length and a length model: every vector whose length is
+//   the stated one is enumerated (up to LENGTH_FITS vectors and the counting
+//   budget), shuffled by the stream and projected in that order, which is
+//   equal odds over the ready ones. When there are more, a seeded random
+//   search: the paths in a drawn order, each path's values in a drawn order.
+//   With a stated length and no model: the draw with no length, keeping the
+//   vectors that fit it.
+const COUNT_DRAWS = { projected: 24, kept: 4 };
+const LENGTH_FITS = 256;
+const countsDraws = new WeakMap();
+
+function countInts(seed, id, variant) {
+  return repeatInts(`counts:${seed}`, id, variant);
+}
+
+function drawCounts(variant, seed, lines) {
+  const next = countInts(seed, variant.id, variant.variant);
+  const fits = fitsLines(lines);
+  if (lines != null) {
+    variant.model ??= lengthModel(variant) ?? false;
+    if (variant.model) return drawLength(variant, lines, next, seed);
+  }
+  const { root, paths } = variant;
+  const seen = new Set();
+  const contracts = [];
+  let projected = 0;
+  while (projected < COUNT_DRAWS.projected && contracts.length < COUNT_DRAWS.kept) {
+    const selected = Object.fromEntries(paths.map(({ path, min }) => [path, min]));
+    for (const bound of shuffled(paths, next)) {
+      const { path, min } = bound;
+      let [low, cap] = [min, reach(bound)];
+      if (!withinExtent(extent(root, { ...selected, [path]: low }))) break;
+      while (low < cap) {
+        const mid = Math.ceil((low + cap) / 2);
+        if (withinExtent(extent(root, { ...selected, [path]: mid }))) low = mid;
+        else cap = mid - 1;
+      }
+      selected[path] = min + next(low - min + 1);
+    }
+    projected++;
+    const key = JSON.stringify(selected);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const contract = variant.project(selected);
+    if (contract && fits(contract)) contracts.push(contract);
+  }
+  return {
+    contracts,
+    drawn: {
+      rule:
+        'each count path, in a drawn order, takes a value with equal odds from its min to the ' +
+        'largest that keeps the song inside the creation limits; a vector that is not ready is drawn again' +
+        (lines == null ? '' : `, keeping those of ${lines} lines`),
+      seed,
+      projected,
+    },
+  };
+}
+
+function drawLength(variant, lines, next, seed) {
+  const { model, root, paths } = variant;
+  const drawn = (rule, extra) => ({ rule, seed, lines, ...extra });
+  const none = (outcome) => ({ contracts: [], drawn: drawn('no vector drawn', { outcome }) });
+  if (((lines - model.k0) * model.dr) % model.dk) return none('infeasible');
+  const target = model.r0 + ((lines - model.k0) * model.dr) / model.dk;
+  let budget = { ...LENGTH_SEARCH };
+  const bottom = Object.fromEntries(paths.map(({ path, min }) => [path, min]));
+  const top = Object.fromEntries(paths.map((bound) => [bound.path, reach(bound)]));
+  const measured = (selected) => {
+    budget.counted--;
+    const size = extent(root, selected);
+    return withinExtent(size) ? model.measure(selected, size) : Infinity;
+  };
+  const ready = (vector) => {
+    budget.projected--;
+    const contract = variant.project(vector);
+    return contract && !openLength(contract) && knownLines(contract) === lines ? contract : null;
+  };
+  // The values of one path at which the measure meets the target.
+  const atTarget = (selected, bound) => {
+    const { path, min } = bound;
+    const high = reach(bound);
+    let [low, up] = [min, high];
+    while (low < up) {
+      const mid = Math.floor((low + up) / 2);
+      if (measured({ ...selected, [path]: mid }) >= target) up = mid;
+      else low = mid + 1;
+    }
+    const values = [];
+    for (let value = low; value <= high && budget.counted > 0; value++) {
+      if (measured({ ...selected, [path]: value }) !== target) break;
+      values.push(value);
+    }
+    return values;
+  };
+  const inRange = (selected) =>
+    measured({ ...bottom, ...selected }) <= target && measured({ ...top, ...selected }) >= target;
+  // 1. Enumerate.
+  const fitting = [];
+  let whole = true;
+  function enumerate(i, selected) {
+    if (!whole) return;
+    if (budget.counted <= 0) return void (whole = false);
+    if (!inRange(selected)) return;
+    const { path, min } = paths[i];
+    if (i < paths.length - 1) {
+      for (let value = min; value <= reach(paths[i]) && whole; value++) {
+        if (measured({ ...bottom, ...selected, [path]: value }) > target) break;
+        enumerate(i + 1, { ...selected, [path]: value });
+      }
+      return;
+    }
+    for (const value of atTarget(selected, paths[i])) {
+      if (fitting.length >= LENGTH_FITS) return void (whole = false);
+      fitting.push({ ...selected, [path]: value });
+    }
+    if (budget.counted <= 0) whole = false;
+  }
+  enumerate(0, {});
+  if (whole) {
+    // 2. Draw among them.
+    const contracts = [];
+    for (const vector of shuffled(fitting, next)) {
+      if (budget.projected <= 0 || contracts.length >= COUNT_DRAWS.kept) break;
+      const contract = ready(vector);
+      if (contract) contracts.push(contract);
+    }
+    return {
+      contracts,
+      drawn: drawn(
+        'equal odds over the count vectors whose length is the stated one, enumerated whole',
+        { vectors: fitting.length, cap: LENGTH_FITS }
+      ),
+    };
+  }
+  // 3. A seeded random search, with a budget of its own.
+  budget = { ...LENGTH_SEARCH };
+  const spent = () => budget.counted <= 0 || budget.projected <= 0;
+  const order = shuffled(paths, next);
+  function search(i, selected) {
+    if (spent()) return null;
+    if (!inRange(selected)) return null;
+    const bound = order[i];
+    if (i < order.length - 1) {
+      // Only the values that keep the target between the lowest and the
+      // highest vectors below them: both ends by bisection, since the
+      // measure only grows with a count.
+      const { path, min } = bound;
+      const at = (base, value) => measured({ ...base, ...selected, [path]: value });
+      let [lo, hi] = [min, reach(bound)];
+      for (let up = hi; lo < up; ) {
+        const mid = Math.floor((lo + up) / 2);
+        if (at(top, mid) >= target) up = mid;
+        else lo = mid + 1;
+      }
+      for (let low = lo; low < hi; ) {
+        const mid = Math.ceil((low + hi) / 2);
+        if (at(bottom, mid) <= target) low = mid;
+        else hi = mid - 1;
+      }
+      const values = [];
+      for (let value = lo; value <= hi; value++) values.push(value);
+      for (const value of shuffled(values, next)) {
+        const found = search(i + 1, { ...selected, [bound.path]: value });
+        if (found || spent()) return found;
+      }
+      return null;
+    }
+    for (const value of shuffled(atTarget(selected, bound), next)) {
+      if (spent()) return null;
+      const contract = ready({ ...selected, [bound.path]: value });
+      if (contract) return contract;
+    }
+    return null;
+  }
+  const contract = search(0, {});
+  return {
+    contracts: contract ? [contract] : [],
+    drawn: drawn(
+      `a seeded random search over path order and values (more than ${LENGTH_FITS} count vectors ` +
+        'fit, or the enumeration budget ran out)',
+      { cap: LENGTH_FITS }
+    ),
+  };
+}
+
+// The count draw that produced the selected setting, read off the candidate
+// itself: the sweep reports it beside the selection.
+export function countsDrawOf(candidates, selection) {
+  if (!selection) return null;
+  const contract = candidates.find(
+    (candidate) =>
+      countsDraws.has(candidate) &&
+      candidate.id === selection.id &&
+      candidate.variant === selection.variant &&
+      JSON.stringify(candidate.counts) === JSON.stringify(selection.counts)
+  );
+  return contract ? { counts: contract.counts, drawn: true, ...countsDraws.get(contract) } : null;
+}
+
+// THE PLANNER'S OWN COUNT DRAW. A plan that names no shape reads the table
+// once (`quality/catalog_order.py`) and draws a setting's counts by ITS OWN
+// seed, as the sweep draws them by its window's first seed. `variants` is
+// [[id, variant], ...]; each answer is { contract, drawn }, or { drawn }
+// alone when no vector was drawn at this seed.
+export async function countsDrawsAt({ lines, seed, variants }) {
+  const table = (await automaticTable()).flat();
+  return variants.map(([id, index]) => {
+    const variant = table.find((v) => v.id === id && v.variant === index);
+    if (!variant || variant.paths.length < 2) return { drawn: { outcome: 'not drawn' } };
+    const { contracts, drawn } = drawCounts(variant, seed, lines ?? null);
+    return contracts.length ? { contract: contracts[0], drawn } : { drawn };
   });
 }
 

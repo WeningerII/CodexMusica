@@ -57,8 +57,9 @@ The default seed is a **starting point, not the finished recipe.** Whatever you
 add — a mood, a piece of gear, a room, an era, an instrument that "doesn't belong"
 — becomes an edit on top. Nothing is off-limits: there are no period, region, or
 physical-plausibility walls, because a recipe is just words that drive audio
-generation. A sitar in a Norwegian black-metal chain, a shakuhachi through a
-guitar-amp — if you can say it, it renders.
+generation. An instrument from one tradition in another tradition's chain, an
+acoustic instrument through an amplifier built for another — if you can say it,
+it renders.
 
 ## The tools
 

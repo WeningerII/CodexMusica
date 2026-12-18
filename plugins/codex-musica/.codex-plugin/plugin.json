@@ -20,8 +20,8 @@
     "websiteURL": "https://codexmusica.com",
     "privacyPolicyURL": "https://github.com/WeningerII/CodexMusica/blob/main/mcp/PRIVACY.md",
     "defaultPrompt": [
-      "Blend delta blues with dream pop and give the voice a worn sound.",
-      "Plan and grade a new song with a verse, chorus and bridge.",
+      "Start a recording recipe from what I describe, keeping the catalog's stock cards for anything I leave open.",
+      "Plan and grade a new song, letting the tools draw its form, length and sections.",
       "Check the rhyme and meter of these existing lyrics."
     ]
   }

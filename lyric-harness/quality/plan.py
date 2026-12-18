@@ -146,7 +146,7 @@ length outside the envelope is refused naming the envelope. `ghazal` is
 refused BY NAME for the stated mechanical reason (the radif licence has no
 CLI flag).
 
-Run:  python3 lyric_harness.py plan --seed=N [--form=verse-chorus]
+Run:  python3 lyric_harness.py plan --seed=N [--form=NAME]
                                     [--lines=N] [--fill=DRAFT] [--out=PATH]
 Test: python3 quality/test_plan.py
 """
@@ -4687,12 +4687,13 @@ SWEEP_MEASURES = {
                  "sounds (two verses sharing a scheme SHAPE do not thereby "
                  "share their rhymes)",
                  lambda p: _sweep_coords(p).n_sounds),
-    "adjacencies": ("how many rhymes land on CONSECUTIVE lines (the AABB "
-                    "coordinate) — `adjacencies=0` asks for a shape whose "
+    "adjacencies": ("how many rhymes land on CONSECUTIVE lines "
+                    "— `adjacencies=0` asks for a shape whose "
                     "rhymes all reach across a line",
                     lambda p: _sweep_coords(p).adjacencies),
-    "crossings": ("how many pairs of rhyme blocks INTERLEAVE (the ABAB "
-                  "coordinate, against `nestings`' ABBA) — the coordinate "
+    "crossings": ("how many pairs of rhyme blocks INTERLEAVE (each "
+                  "block's lines falling between the other's, against "
+                  "`nestings`, one block inside the other) — the coordinate "
                   "that separates a shape a listener has heard ten thousand "
                   "times from one nobody has used",
                   lambda p: _sweep_coords(p).crossings),
@@ -5095,6 +5096,17 @@ def _plan_drawn_shape(seed, **kw):
             refused = base["choices"]["drawn_shape"]["refused"]
             contracts = [contracts[len(refused)]]
     for contract in contracts:
+        # A setting with more than one count path takes counts drawn by this
+        # seed (`catalog_order.drawn_counts`); the record goes in the plan.
+        listed = contract
+        contract, counts_draw = catalog_order.drawn_counts(contract, seed, lines)
+        if contract is None:
+            seed_only = True
+            refused.append({"id": listed["id"],
+                            "variant": listed.get("variant", 0),
+                            "reason": "no count vector of this setting was "
+                                      "drawn ready at this seed"})
+            continue
         try:
             plan = make_plan(seed, song_form=contract, **kw)
         except PlanRefused as exc:
@@ -5114,7 +5126,8 @@ def _plan_drawn_shape(seed, **kw):
                       + (f" of those that fit {lines} lines"
                          if lines is not None else "")
                       + "; the first that plans",
-            "refused": refused, "contract": drawn}
+            "refused": refused, "contract": drawn,
+            **({"counts_draw": counts_draw} if counts_draw else {})}
         return plan
     counts = Counter(r["reason"] for r in refused)
     said = "; ".join(f"{reason} ({n} shape{'' if n == 1 else 's'})"
@@ -5166,7 +5179,7 @@ def make_plan(seed, form=None, lines=None, relation=None,
             f"the shape sets at line ends draws a kind that rhymes at both "
             f"line ends; any other rhyme draws from every eligible kind. "
             f"Plan without a whole-song rhyme kind.")
-    if form is None and song_form is None:
+    if not form and song_form is None:
         # NO SHAPE NAMED: A CATALOG SHAPE DRAWN BY THE SEED (owner's ruling,
         # 2026-12-07, "Yes if one is not named pick with a seed"). ~~`form =
         # form or DEFAULT_FORM`, the built-in `open`~~ gave every such plan
@@ -5206,7 +5219,14 @@ def make_plan(seed, form=None, lines=None, relation=None,
     parsed = [parse_sweep_want(w) if isinstance(w, str) else
               parse_sweep_want("".join(w)) for w in wants]
     recurrence_wants = parsed if _recurrence_wants is None else _recurrence_wants
-    form = form or DEFAULT_FORM
+    # NO BUILT-IN FORM UNDER A CATALOG SHAPE (owner's ruling, 2026-12-14:
+    # anything not given is drawn by seed). ~~`form = form or DEFAULT_FORM`~~
+    # wrote one built-in name into every catalog plan that named none. The
+    # catalog shape, named or drawn by the seed, is the form; a built-in form
+    # adds requirements only when the request names one, so with none named
+    # the plan carries none (`request.form` is None: nobody said) and no
+    # built-in requirement is checked.
+    form = form or None
     if group_types:
         # THE REQUEST RECORDS WHAT WAS SENT. The plan is drawn from the
         # choices resolved into `relations`; the request also keeps
@@ -5535,7 +5555,7 @@ def catalog_exclusions(contracts, *, form=None, wants=(), lines=None, functions=
               for w in wants]
     relations = group_types_to_relations(group_types)
     relations, roster, recurrence, totals, minimum = _plan_declarations(
-        form if form is not None else DEFAULT_FORM, lines, functions, relations,
+        form or None, lines, functions, relations,
         parsed, None, generated=form is not None)
     max_sections, max_group = _mandate_limits(parsed)
     if melody is not None:
@@ -5547,7 +5567,7 @@ def catalog_exclusions(contracts, *, form=None, wants=(), lines=None, functions=
         try:
             facts = resolve_catalog_shape(
                 contract, None, totals=totals, lines=lines, functions=roster,
-                form=DEFAULT_FORM, minimum=minimum, check_only=True,
+                form=None, minimum=minimum, check_only=True,
                 melody_bars=melody["bars"] if melody is not None else None)
             _catalog_sections(facts, recurrence, max_sections)
             if melody is None and "bars_per_line" in facts:
@@ -5581,12 +5601,14 @@ def _plan_declarations(form, lines, functions, relations, _wants,
     if form in BLOCKED_FORMS:
         raise PlanRefused(f"the `form` given to lyric_plan, lyric_sweep or lyric_grade, {form}, is declared "
                           f"and BLOCKED: {BLOCKED_FORMS[form]}")
-    if form not in PLAN_FORMS:
+    if form is not None and form not in PLAN_FORMS:
         raise PlanRefused(
+            # NO SHAPE NAMED IN THE ANSWER (owner's ruling, 2026-12-14): a
+            # list of built-in names offered here was read as a menu to pick
+            # from. The refusal says what to do instead.
             f"the `form` given to lyric_plan, lyric_sweep or lyric_grade, {form!r}, is not a declared "
-            f"form. Declared: "
-            f"{', '.join(PLAN_FORMS)}; declared-but-blocked: "
-            f"{', '.join(sorted(BLOCKED_FORMS))}.")
+            f"built-in form. Leave `form` out and the planner draws a catalog "
+            f"shape by the seed, or name a catalog form with `catalog_form`.")
     t_lo, t_hi = ENVELOPE["total_lines"]
     if lines is not None and not t_lo <= lines <= t_hi:
         raise PlanRefused(
@@ -5729,7 +5751,8 @@ def _plan_declarations(form, lines, functions, relations, _wants,
         raise PlanRefused(
             "the declared line constraints have no feasible total: "
             + ("; ".join(_read) if _read else f"form={form} alone")
-            + f" leave(s) no line count the form {form!r} can be planned at")
+            + (f" leave(s) no line count the form {form!r} can be planned at"
+               if form else " leave(s) no line count a plan can carry"))
     _min_section = max([1] + [int(v) for n, op, v in _wants
                              if n == "lines_per_section" and op in (">=", "=")])
     return relations, roster, recurrence, _GRADEABLE, _min_section
@@ -5764,9 +5787,11 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
     ever built -- so the ONLY way to answer that question was to hand-patch
     the JSON after the planner wrote it. That is standing rule 3's own case:
     a step used in producing a delivered song, with no entrance the system
-    owns. It is carried, never inferred: guessing a title off the first line
-    is exactly the inference `TITLE_UNDECLARED` exists to refuse, so `None`
-    stays `""` and the finding stays.
+    owns. A given title is carried, never inferred. ~~`None` stays `""` and
+    the finding stays~~ (2026-12-14, owner's ruling that anything not given
+    is drawn by seed): with none given the plan draws the line the title
+    comes from (`choices.title`) and `fill_plan` draws an unbroken run of
+    that line's words, recorded as drawn (`draw_title`).
     """
     _called = dict(locals())
     if seed is None:
@@ -6244,7 +6269,7 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
         _sent = ([f"functions={','.join(roster)}"] if roster is not None
                  else []) + (
             [f"lines={lines}"] if lines is not None else []) + (
-            [f"form={form}"] if form != DEFAULT_FORM else []) + [
+            [f"form={form}"] if form and form != DEFAULT_FORM else []) + [
             f"want {n}{op}{v}" for n, op, v in _wants]
         # WHAT THE BUILT DRAW DID, AND NOTHING IT DID NOT (fix round): when
         # no pattern carries the counts at this length nothing was drawn,
@@ -6655,8 +6680,8 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
 
     total = line_no - 1
 
-    # The hook SLOT: the first line of the first instance of a function this
-    # plan actually DREW MORE THAN ONCE. The plan writes no words, so it
+    # The hook SLOT: a line of the first instance of a function this plan
+    # actually DREW MORE THAN ONCE, drawn by seed (see below). The plan writes no words, so it
     # declares a POSITION; fill_plan realises the text into the blueprint's
     # hooks list.
     #
@@ -6703,18 +6728,44 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
     else:
         asks = form_asks_return(form)
         pools = ({"hook"} & verbatim, verbatim, recurs)
-    _hook_rules = ("the first line of the first returning hook section",
-                   "the first line of the earliest sung section whose row "
-                   "returns word for word and that recurs",
-                   "the first line of the earliest sung section that recurs")
-    hook_rule = None
-    for rule, pool in zip(_hook_rules, pools if asks else ()):
+    # WHICH LINE OF THAT POOL IS THE HOOK IS DRAWN (owner's ruling,
+    # 2026-12-14: anything not given is drawn by seed). ~~The first line of
+    # the earliest section in the pool~~ was a fixed rule standing in for a
+    # draw. The POOL ORDER above is the vocabulary's meaning of "hook" and is
+    # kept; within the first pool that holds a sung line, the hook is drawn
+    # with equal odds over every sung line of the first occurrence of each
+    # function in it. Where the pool's sections return word for word, only a
+    # line that comes back (a planned return pair) is a candidate, since a
+    # hook is defined by RETURN; where none does, every line of those first
+    # occurrences is. A stream of its own, keyed on this candidate's seed, so
+    # every other draw of every seed is byte-identical either side of it.
+    _hook_rules = ("equal odds over the sung lines of the first returning "
+                   "hook section",
+                   "equal odds over the sung lines of the first occurrence of "
+                   "each sung function whose row returns word for word and "
+                   "that recurs",
+                   "equal odds over the sung lines of the first occurrence of "
+                   "each sung function that recurs")
+    _returning = {n for g in returns if len(g) > 1 for n in g}
+    hook_rule, hook_candidates = None, []
+    for i_rule, (rule, pool) in enumerate(
+            zip(_hook_rules, pools if asks else ())):
+        firsts = {}
         for s in line_slots:
             if s["function"] in pool:
-                hook_slot, hook_rule = s["line"], rule
-                break
-        if hook_slot:
-            break
+                firsts.setdefault(s["function"], s["section"])
+        heads = set(firsts.values())
+        lines_in = [s["line"] for s in line_slots if s["section"] in heads]
+        if not lines_in:
+            continue
+        back = [n for n in lines_in if n in _returning]
+        hook_candidates = back if (i_rule < 2 and back) else lines_in
+        hook_rule = rule + (
+            ", a line that comes back word for word"
+            if hook_candidates is back else "")
+        hook_slot = (hook_candidates[0] if len(hook_candidates) == 1 else
+                     random.Random(f"{seed}/hook").choice(hook_candidates))
+        break
     if hook_slot is None and song_form is not None:
         hook_refused = (
             f"the catalog form {song_form['id']!r} places no sung section that "
@@ -6914,9 +6965,9 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
         # it and so a reader of a stored plan can see what was asked for --
         # `""` and `[]` mean NOBODY SAID, never "the default was chosen".
         "relation": relation or "",
-        #: `""` means NOBODY DECLARED A TITLE, and `fill_plan` writes that
-        #: straight through so `TITLE_UNDECLARED` fires exactly as it did
-        #: before this coordinate existed.
+        #: `""` means NOBODY DECLARED A TITLE. ~~`fill_plan` writes that
+        #: straight through~~ (2026-12-14): `choices.title` then records the
+        #: title draw, and `fill_plan` draws the words from the draft.
         "title": title or "",
         "functions": list(roster) if roster else [],
         #: requested functions the sampled pattern did NOT use. A DISCLOSURE,
@@ -6970,7 +7021,34 @@ def _make_plan_candidate(seed, form=DEFAULT_FORM, lines=None, relation=None,
                 f"native meter draw conditioned on {bars} bars per line from the catalog section lengths")
     plan["choices"]["total_lines"] = {"value": total, "chosen_from": _length_from}
     if hook_rule:
-        plan["choices"]["hook"] = {"value": hook_slot, "chosen_from": hook_rule}
+        plan["choices"]["hook"] = {"value": hook_slot, "chosen_from": hook_rule,
+                                   "candidates": list(hook_candidates),
+                                   "drawn": len(hook_candidates) > 1}
+    # A TITLE NOBODY GAVE IS DRAWN (owner's ruling, 2026-12-14: anything not
+    # given is drawn by seed). ~~`None` stays `""` and TITLE_UNDECLARED
+    # stands~~ was a fixed fill standing in for a draw. The plan writes no
+    # words, so it draws the LINE the title will come from: the hook line
+    # when it declares one, since the grader's own rule asks a title to be an
+    # unbroken run of the hook line's words (`grid.hook_findings`); else a
+    # sung line with equal odds. `fill_plan` draws the run of that line's
+    # words once the draft exists (`draw_title`). A stream of its own, so
+    # every other draw is byte-identical either side. A given title is
+    # carried untouched and draws nothing.
+    if not title and line_slots:
+        _tstream = f"{seed}/title"
+        if hook_slot:
+            _tcands = [hook_slot]
+            _tfrom = ("the hook line: a title is graded as one unbroken run "
+                      "of the hook line's words")
+        else:
+            _tcands = [s["line"] for s in line_slots]
+            _tfrom = "equal odds over the sung lines"
+        _tline = (_tcands[0] if len(_tcands) == 1 else
+                  random.Random(_tstream).choice(_tcands))
+        plan["choices"]["title"] = {
+            "line": _tline, "chosen_from": _tfrom,
+            "candidates": _tcands, "stream": _tstream, "drawn": True,
+            "words": TITLE_WORDS_RULE}
     if _phrase_from:
         plan["choices"]["wordless_phrases"] = {
             fn: {"value": phrases[fn], "chosen_from": src} for fn, src in _phrase_from.items()}
@@ -7184,6 +7262,51 @@ _CANDIDATE_KEY = tuple(p for p in inspect.signature(
     _make_plan_candidate).parameters if p != "seed")
 
 
+#: How `draw_title` picks the words, said once for the plan and the blueprint.
+TITLE_WORDS_RULE = ("equal odds over the unbroken runs of that line's words, "
+                    "drawn from the draft's line, again whenever that line "
+                    "changes")
+
+
+def _title_spans(text):
+    """-> [(first, last, title)]: every unbroken run of `text`'s
+    whitespace words that starts and ends on a word holding a letter or
+    digit, and whose graded words (`grid.tokens`) are one unbroken run of the
+    line's own, edge punctuation trimmed. A mark standing alone (a dash) is
+    no title's edge, so no run is counted twice."""
+    from quality import grid as _GR
+    words = str(text).split()
+    whole = _GR.tokens(text)
+    worded = [bool(re.search(r"\w", w)) for w in words]
+    out = []
+    for i in range(len(words)):
+        for j in range(i, len(words)):
+            if not (worded[i] and worded[j]):
+                continue
+            t = re.sub(r"^[^\w]+|[^\w]+$", "", " ".join(words[i:j + 1]))
+            tk = _GR.tokens(t) if t else []
+            if tk and any(whole[k:k + len(tk)] == tk
+                          for k in range(len(whole) - len(tk) + 1)):
+                out.append((i, j, t))
+    return out
+
+
+def draw_title(draw, text):
+    """-> the drawn title's record for the line `text`, or None when the
+    line has no word. `draw` is the plan's `choices.title` (or a blueprint's
+    `title_draw`): its `stream` keys the draw, so the same line always gives
+    the same title and a changed line gives the title drawn from its new
+    words."""
+    spans = _title_spans(text)
+    if not spans:
+        return None
+    i, j, t = random.Random(f"{draw['stream']}/words").choice(spans)
+    return {"title": t, "line": draw["line"], "span": [i, j],
+            "stream": draw["stream"], "drawn": True,
+            "chosen_from": draw.get("chosen_from", ""),
+            "words": TITLE_WORDS_RULE}
+
+
 def fill_plan(plan, lines):
     """Plan + the writer's lines -> a complete blueprint dict.
 
@@ -7200,17 +7323,27 @@ def fill_plan(plan, lines):
     hooks = []
     if plan.get("hook_slot"):
         hooks = [got[plan["hook_slot"] - 1]]
+    # A TITLE NOBODY GAVE IS DRAWN FROM THE DRAFT'S OWN WORDS (2026-12-14):
+    # the plan drew the line (`choices.title`), and this draws the unbroken
+    # run of that line's words by the same stream. A given title is carried.
+    title, title_draw = plan.get("title") or "", None
+    _td = (plan.get("choices") or {}).get("title")
+    if not title and isinstance(_td, dict) and _td.get("line"):
+        title_draw = draw_title(_td, got[_td["line"] - 1])
+        if title_draw:
+            title = title_draw["title"]
     return {
         # CARRIED FROM THE PLAN, not re-derived and never guessed: this was
         # the literal `""` that made `TITLE_UNDECLARED` unanswerable through
-        # the verbs (see `make_plan`). A plan with no declared title still
-        # writes `""` here, so the finding is unchanged for anyone who does
-        # not declare one.
+        # the verbs (see `make_plan`). ~~A plan with no declared title still
+        # writes `""` here~~ (2026-12-14): it writes the title drawn above,
+        # and `title_draw` says it was drawn, from which line and words.
         **{k: deepcopy(plan[k]) for k in ("vocal_roster", "choir_roster") if k in plan},
         **({"melody": deepcopy(plan["melody"])} if "melody" in plan else {}),
         **({"song_form": deepcopy(catalog_contract(plan))}
            if catalog_contract(plan) else {}),
-        "title": plan.get("title") or "",
+        "title": title,
+        **({"title_draw": title_draw} if title_draw else {}),
         "hooks": hooks,
         # THE HOOK IS A SLOT, AND THE TEXT ABOVE IS WHAT THE SLOT HOLDS NOW
         # (`MISSING.md` M-212, 2026-09-03). `hooks` is a snapshot of the

@@ -8,6 +8,7 @@ import {
   catalogPopulation,
   namedFormCandidates,
   catalogReadingFlag,
+  countsDrawOf,
   prepareFormReview,
   reviewRecoveredForm,
 } from './lyric_form.js';
@@ -2427,7 +2428,7 @@ const functionsField = z
   .max(200)
   .optional()
   .describe(
-    "Comma-separated ALLOW-LIST of section functions this song may use, written F1,F2,…. Checked against each function's own definition BEFORE any shape is drawn: asking for a prechorus without a chorus REFUSES, because the word means before-the-chorus. A roster permits, it does not compel — functions the draw did not use are reported. Outside a new-song session, a call that leaves it out plans from the planner's whole roster. " +
+    "Comma-separated ALLOW-LIST of section functions this song may use, written F1,F2,…. Checked against each function's own definition BEFORE any shape is drawn: asking for a function whose definition names another function it comes before or after, without that other, REFUSES, because the word is defined by it. A roster permits, it does not compel — functions the draw did not use are reported. Outside a new-song session, a call that leaves it out plans from the planner's whole roster. " +
       sweepNeeds('functions')
   );
 
@@ -2440,7 +2441,9 @@ const functionsField = z
 // directions: the `TITLE_UNDECLARED` refusal goes away, and `TITLE_NOT_IN_HOOK`
 // becomes reachable, which has been a FLAG since 2026-08-23 (M-86). So this
 // field can take a grade from exit 0 to exit 3, and the description has to say
-// what containment means or a caller cannot tell why.
+// what containment means or a caller cannot tell why. ~~Omitting it left
+// TITLE_UNDECLARED~~ (2026-12-14): a seeded plan with no title draws one from
+// the draft's words (`plan.draw_title`), and the description says so.
 const titleField = z
   .string()
   .max(MAX_LINE_CHARS)
@@ -2449,7 +2452,7 @@ const titleField = z
   .regex(/^[^\u0000]*$/)
   .optional()
   .describe(
-    'The song\'s title, CARRIED into the blueprint and never inferred. Declaring one answers "is the title in the hook?" instead of leaving it refused as TITLE_UNDECLARED — and the answer can be NO: TITLE_NOT_IN_HOOK is a whole-draft FLAG (counted in whole_flags), so a title whose words are not a contiguous run inside the hook line (or the hook inside the title) keeps the draft from grading clean — lyric_grade exits 3 on it, or 2 when coverage is also incomplete. Containment is a normalised test of whole words as one unbroken run, in the same order, not a substring match. A title with more words than the hook can never be answered YES by any draft and is refused as TITLE_LONGER_THAN_HOOK rather than charged. Omit it and the question is reported as TITLE_UNDECLARED, not answered — which holds nothing back. A title is OPTIONAL. On a plan that declares no hook (the plan can omit one) a title only names the song — the question is not asked and nothing is held back for it.'
+    'The song\'s title, CARRIED into the blueprint and never inferred. Declaring one answers "is the title in the hook?" with the title you gave — and the answer can be NO: TITLE_NOT_IN_HOOK is a whole-draft FLAG (counted in whole_flags), so a title whose words are not a contiguous run inside the hook line (or the hook inside the title) keeps the draft from grading clean — lyric_grade exits 3 on it, or 2 when coverage is also incomplete. Containment is a normalised test of whole words as one unbroken run, in the same order, not a substring match. A title with more words than the hook can never be answered YES by any draft and is refused as TITLE_LONGER_THAN_HOOK rather than charged. Omit it and the title is DRAWN by the seed: the plan draws the line it comes from (the hook line when the plan declares one, since a title must be an unbroken run of that line\'s words; otherwise one of the sung lines), recorded in its choices, and grading draws an unbroken run of that line\'s words from the draft, recorded as `title_draw`; when that line is revised, the title is drawn again from its new words. A title is OPTIONAL. On a plan that declares no hook (the plan can omit one) a title only names the song — the question is not asked and nothing is held back for it.'
   );
 
 // THE CLI GLOBALS THE CHAT SURFACE COULD NOT SPELL (M-189, 2026-09-01).
@@ -2463,7 +2466,7 @@ const voicesField = z
   .boolean()
   .optional()
   .describe(
-    'Declare that parenthesised text is SUNG (a second voice, a call-and-response line) rather than a stage aside. Default off: a parenthetical is read as unsung, so a line that is ONLY a parenthetical has NO end word and its rhyme is refused, not judged. Set true when the parentheses are part of the lyric.'
+    'Declare that parenthesised text is SUNG (a second voice answering the first) rather than a stage aside. Default off: a parenthetical is read as unsung, so a line that is ONLY a parenthetical has NO end word and its rhyme is refused, not judged. Set true when the parentheses are part of the lyric.'
   );
 const fallbackField = z
   .enum(['high', 'low'])
@@ -2508,7 +2511,7 @@ const pronunciationField = z
           .min(1)
           .max(4000)
           .describe(
-            'Exact complete lyric line. Applies to every verbatim occurrence, including repeated choruses; any changed wording invalidates the binding.'
+            'Exact complete lyric line. Applies to every verbatim occurrence, including every section that returns word for word; any changed wording invalidates the binding.'
           ),
         token: z
           .number()
@@ -2595,7 +2598,7 @@ const blueprintField = z
     });
   })
   .describe(
-    'For a PASTED song only (a seeded run takes its blueprint off the plan and refuses this field): a DECLARED blueprint as JSON text — the bar grid the graders read: {"sections":[{"name","function","bars","start_bar","meter":{"beats","unit","groups":[…]}}],"lines":[{"text","bar","beat","duration"}], optional "title", "hooks"}. For a catalog vocal assignment, declare the score’s participant IDs in the top-level vocal_roster array and each section’s singing IDs in its performers array. Choral sections also use the top-level choir_roster array. With it the meter, song-function, hook and title layers are ASKED of the paste; without it only rhyme and the slop floor are (blueprint_declared says which). A meter written as a signature STRING ("4/4") is refused, not parsed. Pass `subdivision` with it.'
+    'For a PASTED song only (a seeded run takes its blueprint off the plan and refuses this field): a DECLARED blueprint as JSON text — the bar grid the graders read: {"sections":[{"name","function","bars","start_bar","meter":{"beats","unit","groups":[…]}}],"lines":[{"text","bar","beat","duration"}], optional "title", "hooks"}. For a catalog vocal assignment, declare the score’s participant IDs in the top-level vocal_roster array and each section’s singing IDs in its performers array. Choral sections also use the top-level choir_roster array. With it the meter, song-function, hook and title layers are ASKED of the paste; without it only rhyme and the slop floor are (blueprint_declared says which). A meter written as a time-signature STRING is refused, not parsed. Pass `subdivision` with it.'
   );
 const subdivisionField = z
   .number()
@@ -2604,7 +2607,7 @@ const subdivisionField = z
   .max(8)
   .optional()
   .describe(
-    'For a PASTED song only, with `blueprint`: the slot grid under the declared blueprint — units per beat (2 = eighths in x/4). REQUIRED with `blueprint` for the slot questions (SLOTS_EXCEEDED, the syllable ceiling); without it they REFUSE rather than assume a sixteenth-note grid.'
+    'For a PASTED song only, with `blueprint`: the slot grid under the declared blueprint — how many equal slots each beat divides into. REQUIRED with `blueprint` for the slot questions (SLOTS_EXCEEDED, the syllable ceiling); without it they REFUSE rather than assume a grid.'
   );
 
 // ONE READING FOR BOTH SPELLINGS: `draft` and `draft_text` drop the same
@@ -3005,7 +3008,7 @@ export const LYRIC_TOOL_SCHEMAS = {
       .max(MAX_WANTS)
       .optional()
       .describe(
-        "What you want the shape to be, as predicates: NAME<=N, NAME>=N, or NAME=VALUE. A FILTER over each seed's plan as drawn without these predicates — not lyric_plan's `wants`, which conditions the draw itself. The vocabulary is CLOSED and an undeclared name refuses BY NAME, printing the whole table. Function-specific counts: sections.F=N, min_lines.F=N, max_lines.F=N, for F any declared section function (absence reads zero). Counts (answer <=, >=, =): lines, sections, lines_per_section (smallest SUNG section), group (deepest rhyme group), n_sounds (how many DISTINCT rhyme sounds the drawn scheme asks the song to find), adjacencies (how many adjacent line pairs the scheme asks to share a sound), crossings (how many pairs INTERLEAVE — ABAB rather than the nested ABBA), bars_per_line, beats_per_line, slots_per_line, hook (line number, 0 if none), returns (how many verbatim-return classes), pins_per_line (most words any line is bound at), bound_words_per_line (the MEAN words bound per line, over every line — the DENSITY coordinate, and the one that answers a fraction: `pins_per_line` is a per-line CAP, so it asks whether EVERY line is under k and at song length nearly every draw puts some line at the ceiling), story_lineups (how many legal story line-ups the shape admits — story_lineups>=1 filters for shapes that can carry a story at all). Function-valued (answer '=' only, comma-separated names): uses=F,G means BOTH were drawn; before=F,G means the first F precedes the first G, and is FALSE rather than an error if either is absent. Omit entirely and every seed that plans is accepted; there is no default."
+        "What you want the shape to be, as predicates: NAME<=N, NAME>=N, or NAME=VALUE. A FILTER over each seed's plan as drawn without these predicates — not lyric_plan's `wants`, which conditions the draw itself. The vocabulary is CLOSED and an undeclared name refuses BY NAME, printing the whole table. Function-specific counts: sections.F=N, min_lines.F=N, max_lines.F=N, for F any declared section function (absence reads zero). Counts (answer <=, >=, =): lines, sections, lines_per_section (smallest SUNG section), group (deepest rhyme group), n_sounds (how many DISTINCT rhyme sounds the drawn scheme asks the song to find), adjacencies (how many adjacent line pairs the scheme asks to share a sound), crossings (how many pairs INTERLEAVE — each pair's lines falling between the other's, rather than one pair nested inside the other), bars_per_line, beats_per_line, slots_per_line, hook (line number, 0 if none), returns (how many verbatim-return classes), pins_per_line (most words any line is bound at), bound_words_per_line (the MEAN words bound per line, over every line — the DENSITY coordinate, and the one that answers a fraction: `pins_per_line` is a per-line CAP, so it asks whether EVERY line is under k and at song length nearly every draw puts some line at the ceiling), story_lineups (how many legal story line-ups the shape admits — story_lineups>=1 filters for shapes that can carry a story at all). Function-valued (answer '=' only, comma-separated names): uses=F,G means BOTH were drawn; before=F,G means the first F precedes the first G, and is FALSE rather than an error if either is absent. Omit entirely and every seed that plans is accepted; there is no default."
       ),
     form: formField,
     lines: linesField,
@@ -3089,7 +3092,7 @@ export const LYRIC_TOOL_SCHEMAS = {
       .max(MAX_LINES)
       .optional()
       .describe(
-        "The pasted song as printed, one string per row: a row that is only a bracketed [SECTION] marker declares a section, an EMPTY entry is a stanza break, and a '---' rule is set aside and listed in `set_aside`. A bracketed label ([Chorus], [Spoken]) is taken out of its row and the rest of the row is sung; a row of performance cues alone ([Spoken]) is set aside and never starts a section. Every other row is a sung line, a row beginning '#' or '[' included."
+        "The pasted song as printed, one string per row: a row that is only a bracketed [SECTION] marker declares a section, an EMPTY entry is a stanza break, and a '---' rule is set aside and listed in `set_aside`. A bracketed label (a section name or a performance cue in brackets) is taken out of its row and the rest of the row is sung; a row of bracketed performance cues alone is set aside and never starts a section. Every other row is a sung line, a row beginning '#' or '[' included."
       ),
     lines_text: z
       .string()
@@ -3407,7 +3410,9 @@ export function registerLyricTools(server, tool) {
         "appears only when the draw was conditioned. A `title` is optional. On a plan with a hook slot, declaring one answers 'is the " +
         "title in the hook?' — and the answer can be NO, which is a FLAG, so write the hook line to contain the title's words as a " +
         'contiguous run. On a plan with no hook slot (the plan can omit one) a title only names the song and that ' +
-        "question is not asked. The tool result's first text block is the plan report and writer brief: when showing the shape, " +
+        'question is not asked. Leave `title` out and the seed draws one: the plan records the line it comes from ' +
+        '(the hook line when there is a hook slot), and grading takes an unbroken run of that line\'s words from the draft. ' +
+        "The tool result's first text block is the plan report and writer brief: when showing the shape, " +
         'keep the bracket header rows exactly as written (they carry lines/bars/meter/start beat). A row that names an ' +
         "earlier section stands for that section's bracket header and every row under it. A section's own row that " +
         'names only the bracket, or the bracket and score label, of the first section of its name stands for those, ' +
@@ -4884,11 +4889,12 @@ export function registerLyricTools(server, tool) {
       const conflict = statementConflict(statementsOf(a).conflict, 'STATEMENT_CONFLICT');
       if (conflict) return refusedSweep(original, conflict, []);
       const { contract, candidates: named } = setting;
+      let candidates = [];
       const r = await withTempDir(async (dir) => {
         const failure = await checkSweep(dir, original, a, args);
         if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
         if (automatic || named) {
-          const candidates = named ?? (await automaticFormCandidates(a));
+          candidates = named ?? (await automaticFormCandidates(a));
           if (!candidates.length)
             throw refuse('No setting in the automatic catalog draw fits the supplied length.');
           const file = path.join(dir, 'form-candidates.json');
@@ -4902,6 +4908,10 @@ export function registerLyricTools(server, tool) {
       if ((automatic || named) && selected && v.exit_code === 0) {
         v.catalog_selection = catalogSelection({ song_form: selected });
         Object.assign(a, v.catalog_selection);
+        // A setting whose counts were DRAWN by the sweep's seed says which
+        // vector and how (a variant with more than one count path).
+        const countsDraw = countsDrawOf(candidates, selected);
+        if (countsDraw) v.catalog_counts_draw = countsDraw;
       }
       if (!automatic && v.exit_code === 0) {
         const setting =
@@ -5058,8 +5068,8 @@ export function registerLyricTools(server, tool) {
         'THE FIRST STEP FOR LYRICS A HUMAN PASTES, before lyric_check: STRUCTURE the paste. The harness reads the paste as printed: a row that is ' +
         'only a [SECTION] marker declares a section, a blank row is a stanza break (as an empty entry in `lines`, ' +
         'or a blank row in `lines_text`; with neither marks nor breaks the sectioning is refused), and a ' +
-        "'---' rule is set aside and listed in `set_aside`; a bracketed label ([Chorus], [Spoken]) is taken out of its " +
-        'row and the rest of the row is sung, a row of performance cues alone ([Spoken]) is set aside and never starts ' +
+        "'---' rule is set aside and listed in `set_aside`; a bracketed label (a section name or a performance cue in " +
+        'brackets) is taken out of its row and the rest of the row is sung, a row of bracketed performance cues alone is set aside and never starts ' +
         "a section, and every other row is sung, a row beginning '#' or '[' included. It " +
         'counts the sung lines and the syllables per line and RECOVERS the rhyme web as a cover over places in each ' +
         'line — every coordinate stamped with how it was obtained (counted / declared / derived / REFUSED). The ' +
@@ -5081,7 +5091,7 @@ export function registerLyricTools(server, tool) {
         takeLines(a, 'lines', 'lines_text', { preserveStructure: true });
         checkLines(a.lines);
         if (a.placements != null && !/^[A-Za-z0-9]+(,[A-Za-z0-9]+)*$/.test(a.placements))
-          throw refuse("placements must be names like 'end,head,T4', comma-separated");
+          throw refuse('placements must be placement names, comma-separated, letters and digits only');
         let selection;
         try {
           selection = await prepareFormReview(a);
@@ -5337,7 +5347,7 @@ export function lyricInstructions({ kitchen = false } = {}) {
     "returns a complete shape (sections, meter, each group's relation and placement, hook slot, verbatim returns) " +
     'and the brief to write to; lyric_screen reports the relations of word pairs, and a creation session requires ' +
     'one under the plan before its grade. A `title` is optional; on a plan with a hook slot a declared title that is not a ' +
-    'run of words inside the hook line is a FLAG, and on a plan with no hook slot it only names the song. lyric_grade takes the SAME seed ' +
+    'run of words inside the hook line is a FLAG, and on a plan with no hook slot it only names the song; left out, the seed draws one from the draft\'s words. lyric_grade takes the SAME seed ' +
     `AND THE SAME PLAN DECLARATIONS (${PLAN_DECLARATIONS} — ` +
     (kitchen
       ? 'this chat restores every declaration its plan recorded and refuses one lyric_plan was not given) '
@@ -5374,7 +5384,7 @@ export function lyricInstructions({ kitchen = false } = {}) {
     'pronunciation, read pronunciation_options from grade/check (it lists the lines a refused obligation names; ' +
     'total counts every ambiguous word), select the intended dictionary reading or ' +
     "supply ARPABET with its source in pronunciations, then regrade. Copy each option's numbering marker unchanged with its token; never invent one for held unmarked choices. Choices bind exact line text and " +
-    'token position, including every verbatim chorus return. A ' +
+    'token position, including every verbatim return. A ' +
     'revision can remove an original occurrence; its reading is retained as retired and never applied to ' +
     'changed text. New text is graded independently. Supplying new readings during revision requires regrading ' +
     'and a new run.'

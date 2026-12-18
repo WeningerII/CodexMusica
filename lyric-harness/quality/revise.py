@@ -3949,6 +3949,27 @@ class Reviser:
         return hs if isinstance(hs, int) and not isinstance(hs, bool) else None
 
     @staticmethod
+    def _blueprint_title_draw(blueprint):
+        """-> the blueprint's `title_draw` (a title `plan.fill_plan` drew
+        because none was given), else None. `blueprint` is a dict or a path,
+        as for `_blueprint_hook_slot`."""
+        import json
+        bp = blueprint
+        if not isinstance(bp, dict):
+            try:
+                with open(bp, encoding="utf-8") as fh:
+                    bp = json.load(fh)
+            except (OSError, ValueError, TypeError):
+                return None
+        td = bp.get("title_draw") if isinstance(bp, dict) else None
+        if (isinstance(td, dict) and td.get("drawn") and
+                isinstance(td.get("stream"), str) and
+                isinstance(td.get("line"), int) and
+                not isinstance(td.get("line"), bool)):
+            return td
+        return None
+
+    @staticmethod
     def _blueprint_hook_declined(blueprint):
         """-> the PLAN'S OWN REASON for declaring no hook, else "".
 
@@ -4201,6 +4222,16 @@ class Reviser:
         _hs = self._blueprint_hook_slot(blueprint)
         if _hs is not None and 1 <= _hs <= len(lines):
             hooks = [lines[_hs - 1]]
+        # A DRAWN TITLE IS READ FROM THIS DRAFT TOO (2026-12-14), for the
+        # hook's reason above: `fill_plan` drew it from the words its line
+        # held then, and a revision of that line would leave it naming words
+        # the draft no longer sings. The same stream draws it again from the
+        # line as it stands. A given title has no `title_draw` and is kept.
+        _td = self._blueprint_title_draw(blueprint)
+        if _td is not None and 1 <= _td["line"] <= len(lines):
+            from quality import plan as _PLN
+            _now = _PLN.draw_title(_td, lines[_td["line"] - 1])
+            song.title = _now["title"] if _now else ""
         classes, hook_in_class = None, False
         if mandate is not None and self._blueprint_planned(blueprint):
             dealt = tuple(frozenset(r) for r in mandate.returns

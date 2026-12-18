@@ -17,7 +17,7 @@ proposal per type is groups / |eligible|; `spread` reports the delivered
 max/min ratio and a chi-square statistic against equal delivery.
 
 Run: python3 quality/type_draw_count.py [--plans=1000] [--lines=N] [--jobs=N]
-     [--form=open|verse-chorus]
+     [--form=NAME]
 """
 
 import json
@@ -71,7 +71,10 @@ def count(plans=1000, lines=None, jobs=None, first_seed=1, form=None):
     lo = min(delivered[t] for t in eligible) if eligible else 0
     hi = max(delivered[t] for t in eligible) if eligible else 0
     return {"plans": plans, "lines": lines,
-            "form": form or PL.DEFAULT_FORM, "refused_plans": len(refused),
+            # No form named: each plan drew a catalog shape by its own seed
+            # (`plan.make_plan`), so no one form name is true of the run.
+            "form": form or "drawn by each plan's seed",
+            "refused_plans": len(refused),
             "groups": groups, "eligible": n,
             "expected_per_type": round(exp, 2),
             "per_type": {t: {"proposed": proposed[t], "first_draw": first[t],

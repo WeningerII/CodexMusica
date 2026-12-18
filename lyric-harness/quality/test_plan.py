@@ -1955,14 +1955,21 @@ def test_the_measure():
                     and n.value.id == "catalog_order":
                 _co_users.add(_fn.name)
                 _co_attrs.add(n.attr)
+    # ...and its count draw (2026-12-14): a setting with more than one count
+    # path takes counts drawn by the plan's seed, through the connector's own
+    # draw (`countsDrawsAt`) in one `node` kept for the process.
     check("...and the catalog order it reads is the catalog's shape table "
-          "alone: plan.py calls only its `order`, in `_plan_drawn_shape`, and "
-          "the module imports nothing from quality, opens no file, and runs "
-          "only the connector's listing of catalog settings",
-          _co_users == {"_plan_drawn_shape"} and _co_attrs == {"order"}
+          "alone: plan.py calls only its `order` and `drawn_counts`, in "
+          "`_plan_drawn_shape`, and the module imports nothing from quality, "
+          "opens no file, and runs only the connector's listing of catalog "
+          "settings and its count draw",
+          _co_users == {"_plan_drawn_shape"}
+          and _co_attrs == {"order", "drawn_counts"}
           and not _co_from_quality and _co_opens == 0
           and _co_text.count("subprocess.run(") == 1
-          and "automaticFormCandidates" in _co_text,
+          and _co_text.count("subprocess.Popen(") == 1
+          and "automaticFormCandidates" in _co_text
+          and "countsDrawsAt" in _co_text,
           f"used in {sorted(_co_users)} as {sorted(_co_attrs)}; quality "
           f"imports {sorted(_co_from_quality)}; open() calls {_co_opens}")
     wp_alias = {a.asname or a.name for n in ast.walk(tree)
@@ -2506,14 +2513,30 @@ def test_the_writers_declaration():
     # entrance the system owns, which is standing rule 3's own case.
     import quality.grid as G
 
-    check("a plan with NO declared title carries `''`, and `fill_plan` writes "
-          "that straight through -- the finding is UNCHANGED for anyone who "
-          "does not declare one",
-          base["title"] == ""
-          and P.fill_plan(base, _drawn_filler("test_plan/writers declaration",
-                                              base["total_lines"]))["title"]
-          == "",
-          repr(base["title"]))
+    # ~~`fill_plan` writes `''` straight through~~ (2026-12-14, owner's
+    # ruling that anything not given is drawn by seed): the plan records the
+    # LINE the title comes from, and `fill_plan` draws an unbroken run of
+    # that line's words, marked as drawn.
+    _base_lines = _drawn_filler("test_plan/writers declaration",
+                                base["total_lines"])
+    _base_bp = P.fill_plan(base, _base_lines)
+    _td = base["choices"].get("title") or {}
+    _drawn_title = _base_bp.get("title_draw") or {}
+    _from = _base_lines[_td["line"] - 1] if _td.get("line") else ""
+    _tk, _lk = G.tokens(_base_bp["title"]), G.tokens(_from)
+    check("a plan with NO declared title carries `''` and records the line "
+          "its title is drawn from; `fill_plan` draws an unbroken run of that "
+          "line's words and marks it drawn",
+          base["title"] == "" and _td.get("drawn") is True
+          and _td.get("line") in _td.get("candidates", ())
+          and (_td["line"] == base["hook_slot"] if base.get("hook_slot")
+               else True)
+          and _drawn_title.get("drawn") is True
+          and _drawn_title.get("line") == _td.get("line")
+          and bool(_tk) and any(_lk[k:k + len(_tk)] == _tk
+                                for k in range(len(_lk) - len(_tk) + 1)),
+          f"seed {base['request']['seed']}: choices.title={_td!r} "
+          f"title={_base_bp['title']!r} line={_from!r}")
 
     # Under `verse-chorus`, which the subprocess below declares (#671: the
     # CLI no longer has a default form of its own).

@@ -1850,7 +1850,7 @@ export function typedStopReply({ line, text, typed }) {
         `the lines were reordered, repeated or one was left out. `
       : `Line ${line} was sent as "${typedQuote(text)}", which you did not type. `) +
     'Send the lyrics again exactly as you want them checked. A section name in square brackets, ' +
-    'like [Chorus], on a line of its own is not read as a line.'
+    'on a line of its own, is not read as a line.'
   );
 }
 
