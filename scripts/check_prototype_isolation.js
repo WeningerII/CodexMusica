@@ -42,7 +42,8 @@
 //      are at least 44 px; Back returns to the previous route; a reload
 //      restores the last route; there is no horizontal scroll at 320 px, at
 //      200% zoom, or with the browser's default font size doubled (and the
-//      text does grow then); reduced motion leaves no animation or
+//      text does grow then), nor at 320 px while the Library lane's own
+//      stylesheet has not arrived; reduced motion leaves no animation or
 //      transition; a storage failure and a catalog failure each leave a
 //      working page with an honest message.
 //   5. CHECKLIST. prototype/workflows.json holds the six spec §3 workflows,
@@ -974,6 +975,96 @@ async function zoomAndText(browser, url) {
     expect(false, `zoom/text: touched non-prototype storage: ${r}`);
 }
 
+// A lane adds its stylesheet together with its content and does not wait for
+// it, so for a moment the content is laid out without it. Main's scheduled run
+// on 2026-12-18 failed "@320: horizontal scroll on library (wider than the
+// viewport: img)" in that moment, on a commit that had passed the night
+// before. This holds the Library lane's stylesheet back until a cover wider
+// than the window has loaded, and measures then, so the moment is no longer
+// left to timing. The control lifts that cover's width cap and requires the
+// page to scroll sideways: a measurement that cannot see the fault fails here.
+async function lateLaneStyles(browser, url) {
+  const at = 'late lane stylesheet @320';
+  const context = await browser.newContext({ viewport: { width: 320, height: 800 } });
+  let release;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  let asked = false;
+  await context.route('**/prototype/features/library/explore.css', async (route) => {
+    asked = true;
+    await held;
+    await route.continue();
+  });
+  const page = await context.newPage();
+  try {
+    // The held stylesheet would hold the load event back too.
+    await page.goto(`${url}/prototype/#library`, { waitUntil: 'domcontentloaded' });
+    // Covers load lazily, so bring each one that has not loaded into view.
+    const wide = await page
+      .waitForFunction(
+        () => {
+          // Only the lane's own covers: the credits below it show pictures too,
+          // at a fixed size that no stylesheet's absence can widen.
+          const covers = [...document.querySelectorAll('.library-prototype-card img')];
+          const waiting = covers.filter((img) => !img.naturalWidth);
+          if (waiting.length)
+            waiting[Math.floor(Date.now() / 250) % waiting.length].scrollIntoView();
+          // Every other stylesheet is in, so only the held one is missing.
+          const others = [...document.querySelectorAll('link[rel="stylesheet"]')].every(
+            (link) => link.sheet || link.href.endsWith('/prototype/features/library/explore.css')
+          );
+          return (
+            others && covers.some((img) => img.naturalWidth > document.documentElement.clientWidth)
+          );
+        },
+        null,
+        { timeout: 15000 }
+      )
+      .then(() => true)
+      .catch(() => false);
+    expect(
+      asked && wide,
+      `${at}: no Library cover wider than the window loaded, with every other stylesheet in, while the lane's own was held, so this gate proved nothing`
+    );
+    await expectNoHScroll(page, `${at}: horizontal scroll on library before its stylesheet`);
+    const control = await page.evaluate(() => {
+      const doc = document.documentElement;
+      // The state before the cap existed: no loaded cover is held to its card.
+      const covers = [...document.querySelectorAll('.library-prototype-card img')].filter(
+        (img) => img.naturalWidth > doc.clientWidth
+      );
+      const kept = covers.map((img) => img.style.maxWidth);
+      for (const img of covers) img.style.maxWidth = 'none';
+      const scrolls = doc.scrollWidth > doc.clientWidth;
+      covers.forEach((img, i) => {
+        img.style.maxWidth = kept[i];
+      });
+      return scrolls;
+    });
+    expect(
+      control,
+      `${at}: control: an uncapped cover did not scroll the page sideways, so this gate cannot see the fault`
+    );
+  } finally {
+    release();
+  }
+  const styled = await page
+    .waitForFunction(
+      () =>
+        [...document.styleSheets].some((sheet) =>
+          (sheet.href || '').endsWith('/prototype/features/library/explore.css')
+        ),
+      null,
+      { timeout: 15000 }
+    )
+    .then(() => true)
+    .catch(() => false);
+  expect(styled, `${at}: the held stylesheet never arrived after its release`);
+  await expectNoHScroll(page, `${at}: horizontal scroll on library after its stylesheet`);
+  await context.close();
+}
+
 async function reducedMotion(browser, url) {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 800 },
@@ -1079,6 +1170,7 @@ async function fixtures(browser, url) {
   try {
     for (const w of WIDTHS) await sweep(browser, srv.url, w);
     await zoomAndText(browser, srv.url);
+    await lateLaneStyles(browser, srv.url);
     await reducedMotion(browser, srv.url);
     await failures(browser, srv.url);
     await fixtures(browser, srv.url);

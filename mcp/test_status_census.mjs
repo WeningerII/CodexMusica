@@ -22,7 +22,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { drawBatch } from './corpus_lines.mjs';
-import { SONG_SCOPE, songScopeOf } from './song_scope.js';
+import { SONG_IDLE_MS, SONG_SCOPE, songScopeOf } from './song_scope.js';
 import { JobStore } from './job_store.js';
 import { WorkflowSessions, executeNative, receiptOutcome, verdictOf } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
@@ -1425,12 +1425,13 @@ function withoutSong(session) {
   return fields;
 }
 
-async function sessionClient(t, sessions) {
+async function sessionClient(t, sessions, fault) {
   const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'census-sessions', version: '1' }, { capabilities: {} });
   await server.connect(a);
   await client.connect(b);
+  fault?.(b, a);
   t.after(async () => {
     await client.close();
     await server.close();
@@ -1479,7 +1480,136 @@ print(json.dumps({key: rng.randint(*span) for key, span in bounds.items()}))
   );
 }
 
+async function checkLostSessionReplies(t) {
+  const dropOnce = (transport, matches) => {
+    const transmit = transport.send.bind(transport);
+    let dropped;
+    const lost = new Promise((resolve) => {
+      dropped = resolve;
+    });
+    let removed = false;
+    transport.send = async (message, options) => {
+      if (!removed && matches(message)) {
+        removed = true;
+        dropped(message);
+        return;
+      }
+      return transmit(message, options);
+    };
+    return lost;
+  };
+  const noReply = async (client, tool, args, lost) => {
+    const result = assert.rejects(client.callTool({ name: tool, arguments: args }), /closed/i);
+    const message = await lost;
+    await client.close();
+    await result;
+    return message;
+  };
+  const isResult = (message) => Object.hasOwn(message, 'result');
+  await t.test(
+    'a completed opening reply is lost before the song has ever been used',
+    async (u) => {
+      let now = Date.now();
+      const { store, directory } = storeFor(u, { now: () => now });
+      const execute = u.mock.fn(executeNative);
+      const drawSweepStart = u.mock.fn(() => recoverySweep(u.name).seed_from);
+      const drawSweepCount = u.mock.fn(sweepCount);
+      const sessions = new WorkflowSessions({ store, execute, drawSweepStart, drawSweepCount });
+      let lost;
+      const first = await sessionClient(u, sessions, (_fromClient, fromServer) => {
+        lost = dropOnce(fromServer, isResult);
+      });
+      const opening = await noReply(first, 'begin_lyrics', {}, lost);
+      const unusedId = receiptOf(opening.result).operation_id;
+      // Read the durable bytes before retry, not merely the server's hidden response.
+      const unused = JSON.parse(readFileSync(join(directory, `${unusedId}.json`), 'utf8'));
+      assert.equal(unused.state, 'completed');
+      assert.equal(unused.successor_id ?? null, null);
+      assert.deepEqual(
+        withoutSong(unused.response.body.session),
+        withoutSong(sessions.fresh('lyrics'))
+      );
+      assert.equal(execute.mock.callCount(), 0);
+      assert.equal(drawSweepStart.mock.callCount(), 0);
+      assert.equal(drawSweepCount.mock.callCount(), 0);
+      now += 1;
+      const retry = await sessionClient(u, sessions);
+      const fresh = await send(retry, 'begin_lyrics', {});
+      assert.notEqual(fresh.session_id, unusedId);
+      const newer = store.get(fresh.operation_id);
+      assert.notEqual(
+        songScopeOf(unused.response.body.session),
+        songScopeOf(newer.response.body.session)
+      );
+      now += SONG_IDLE_MS - 1;
+      store.prune();
+      assert.equal(store.get(unusedId), null);
+      assert.throws(() => readFileSync(join(directory, `${unusedId}.json`)), { code: 'ENOENT' });
+      assert.equal(store.get(fresh.operation_id).state, 'completed');
+      const sweep = await send(retry, 'lyric_sweep', { session_id: fresh.session_id });
+      await sessions.wait(sweep.operation_id);
+      const verified = await send(retry, 'get_operation', { operation_id: sweep.operation_id });
+      assert.equal(verified.status, 'completed');
+      assert.ok(verified.session_id);
+      assert.equal(verdictOf(verified.tool_result).exit_code, 0);
+      const outcome = verified.outcome ?? verdictOf(verified.tool_result).outcome;
+      assert.equal(outcome.call.tool, 'lyric_plan');
+      const plan = receiptOf(await follow(retry, { ...verified, outcome }));
+      await sessions.wait(plan.operation_id);
+      const planned = await send(retry, 'get_operation', { operation_id: plan.operation_id });
+      assert.equal(planned.status, 'completed');
+      assert.equal(verdictOf(planned.tool_result).exit_code, 0);
+      assert.equal(execute.mock.callCount(), 2);
+      assert.equal(drawSweepStart.mock.callCount(), 1);
+      assert.equal(drawSweepCount.mock.callCount(), 1);
+    }
+  );
+  await t.test(
+    'known-session retry crosses a lost request and a lost response without replaying work',
+    async (u) => {
+      const { store } = storeFor(u);
+      const execute = u.mock.fn(async (session, name) => ({ session, result: done(name) }));
+      const sessions = new WorkflowSessions({ store, execute });
+      const start = await sessionClient(u, sessions);
+      const opened = await send(start, 'begin_lyrics', {});
+      const args = { session_id: opened.session_id, ...recoverySweep(u.name) };
+      let lostRequest;
+      const before = await sessionClient(u, sessions, (fromClient) => {
+        lostRequest = dropOnce(fromClient, (message) => message.method === 'tools/call');
+      });
+      await noReply(before, 'lyric_sweep', args, lostRequest);
+      assert.equal(store.get(opened.operation_id).successor_id ?? null, null);
+      assert.equal(execute.mock.callCount(), 0);
+
+      let lostResponse;
+      const after = await sessionClient(u, sessions, (_fromClient, fromServer) => {
+        lostResponse = dropOnce(fromServer, isResult);
+      });
+      const response = await noReply(after, 'lyric_sweep', args, lostResponse);
+      const successor = store.get(opened.operation_id).successor_id;
+      assert.equal(receiptOf(response.result).operation_id, successor);
+      await sessions.wait(successor);
+
+      const retry = await sessionClient(u, sessions);
+      for (let i = 0; i < 2; i++)
+        assert.equal((await send(retry, 'lyric_sweep', args)).operation_id, successor);
+      const conflicting = await retry.callTool({
+        name: 'lyric_sweep',
+        arguments: { ...args, seed_from: nextSweepStart(args.seed_from + 1) },
+      });
+      assert.equal(conflicting.isError, true);
+      assert.match(conflicting.content.map((block) => block.text).join(' '), /STALE_SESSION/);
+      assert.equal(
+        (await send(retry, 'get_operation', { operation_id: successor })).status,
+        'completed'
+      );
+      assert.equal(execute.mock.callCount(), 1);
+    }
+  );
+}
+
 test('a running operation is read again and never sent again; a dropped connection reads it too', async (t) => {
+  await checkLostSessionReplies(t);
   let release;
   const gate = new Promise((resolve) => {
     release = resolve;
@@ -2333,8 +2463,8 @@ test('a retired id is followed to its successor, or the workflow is opened again
   assert.equal(receiptOf(successor).operation_id, child.operation_id);
 });
 
-// A named form can proceed without a decision. Explicit conflicts still stop it.
-test('a new-song sweep refused for its statements is a decision, with the rows or fields as data', async (t) => {
+// A sweep can advance its window or recover from a duplicate draw declaration.
+test('a new-song sweep advances and an explicit value takes precedence over its draw entry', async (t) => {
   const sessions = new WorkflowSessions({ store: storeFor(t).store });
   const client = await sessionClient(t, sessions);
   const settled = async (receipt) => {
@@ -2436,31 +2566,33 @@ test('a new-song sweep refused for its statements is a decision, with the rows o
   assert.equal(legacy.tool, 'lyric_sweep');
   assert.deepEqual(legacy.outcome, { kind: 'decision', by: 'writer' });
   assert.ok(legacy.tool_result.content[0].text.startsWith(CREATION_FORM), legacy.tool_result);
+  const twiceArgs = {
+    ...stated({ seed_from: 0, count: 1 }),
+    lines: FORM_ROWS[0].min_lines,
+  };
   const twice = await settled(
-    await send(client, 'lyric_sweep', {
-      session_id: legacy.session_id,
-      ...stated({ seed_from: 0, count: 1 }),
-      lines: FORM_ROWS[0].min_lines,
-    })
+    await send(client, 'lyric_sweep', { session_id: legacy.session_id, ...twiceArgs })
   );
   assert.equal(twice.tool_error, true);
   assert.equal(twice.tool, 'lyric_sweep');
-  assert.equal(twice.note, undefined);
+  const conflict = ['lines'];
+  assert.equal(
+    twice.note,
+    'Refused, not finished. lines has a value; its draw entry was removed. Call lyric_sweep with outcome.call.args. Show only after lyric_revise returns finished_clean, exit_code 0 and certified true.'
+  );
   assert.deepEqual(twice.outcome, {
-    kind: 'decision',
+    kind: 'next_call',
     by: 'writer',
-    conflict: ['lines'],
+    call: call('lyric_sweep', {
+      ...twiceArgs,
+      draw: twiceArgs.draw.filter((field) => !conflict.includes(field)),
+    }),
+    conflict,
   });
   for (const kind of [twice.outcome.kind, left.outcome.kind, legacy.outcome.kind])
     assert.ok(OUTCOME_KINDS.includes(kind));
-  // Followed with every listed row stated: the gate admits it (it queues).
-  const next = await client.callTool({
-    name: twice.tool,
-    arguments: {
-      session_id: twice.session_id,
-      ...stated({ seed_from: legacyArgs.seed_from, count: legacyArgs.count }),
-    },
-  });
+  // Send the corrected call unchanged. The gate admits this exact successor.
+  const next = await follow(client, twice);
   assert.notEqual(next.isError, true);
   assert.equal(receiptOf(next).status, 'pending');
   const swept = await settled(receiptOf(next));
