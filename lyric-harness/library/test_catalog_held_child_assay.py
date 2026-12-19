@@ -38,7 +38,7 @@ sys.exit(sent)
 NODE = r"""
 import assert from 'node:assert/strict';
 import {randomInt,createHash} from 'node:crypto';
-import {readFileSync,writeFileSync,cpSync} from 'node:fs';
+import {readFileSync,writeFileSync,cpSync,chmodSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {JobStore} from './mcp/job_store.js';
@@ -72,6 +72,7 @@ async function host(dir,seed){
   const q=await send(tool,{...args,session_id:sessionId});
   await sessions.wait(q.operation_id);
   const r=await send('get_operation',{operation_id:q.operation_id,...(details?{detail:'full'}:{})});
+  emit('operation',{mode:readFileSync(process.env.CAT_ASSAY_PHASE,'utf8').trim(),tool,status:r.status,exit:verdictOf(r.tool_result)?.exit_code??null});
   assert.equal(r.status,'completed',tool);
   return {r,v:verdictOf(r.tool_result),rec:store.get(r.operation_id)};
  },async close(){await client.close();await server.close();}};
@@ -83,7 +84,7 @@ const min=Math.min(...frame.filter(c=>c.sections.every(s=>Number.isInteger(s.lin
 const setting=frame.find(c=>c.sections.every(s=>Number.isInteger(s.lines))&&count(c)===min);
 assert(setting&&min>0);
 const form=catalogSelection({song_form:setting});
-emit('draw',{draw,wordDraw,lines:min,setting:form});
+emit('seed',{draw,wordDraw,lines:min,setting:form,selection:'shortest-setting-of-one-drawn-frame'});
 const src=await host(prepare,draw);
 let grade,plan,draft,draftSeed,sweep;
 try {
@@ -104,6 +105,7 @@ try {
  grade=await src.go(checked.r.session_id,'lyric_grade',{seed:draftSeed,draft},true);
  assert.equal(digest(grade.v),digest(plan.v));
  assert.deepEqual(grade.v.final_draft,draft);
+ emit('draw',{draw,wordDraw,lines:min,setting:form,selection:'shortest-setting-of-one-drawn-frame',gradeExit:grade.v.exit_code,gradeStatus:grade.r.status});
 }finally{await src.close();}
 function countLog(){return readFileSync(process.env.CAT_ASSAY_LOG,'utf8').trim().split('\n').filter(Boolean).map(JSON.parse)}
 function journal(rec){
@@ -114,6 +116,7 @@ function journal(rec){
 }
 for(const mode of ['healthy','child','parser']){
  const dir=path.join(root,mode);cpSync(prepare,dir,{recursive:true});
+ chmodSync(dir,0o700); // cp's directory mode is not the private JobStore contract.
  const h=await host(dir,draw);
  try{
   const before=h.store.get(grade.r.operation_id), at=countLog().length;
@@ -130,6 +133,8 @@ for(const mode of ['healthy','child','parser']){
    sameDraft:isDeepStrictEqualLocal(end.v?.final_draft,draft),
    held:catalog?.checks?.filter(x=>x.kind==='catalog-runtime').map(x=>({kind:x.kind,reason:x.reason}))??[],
    tool:next(end.r)?.tool??null,writer:journalSummary(journal(end.rec)),
+   beforeWriter:journalSummary(journal(before)),
+   afterOldWriter:journalSummary(journal(kept)),
    preexistingReceiptJournalUnchanged:true});
  }finally{await h.close();}
 }
