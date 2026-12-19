@@ -5666,6 +5666,8 @@ await check('validation: actionable errors', () => {
         'test helper: the drawn rhyme, meter and word-role words the catalog song-form tests set in their drafts',
       'mcp/test_creation_attempts.mjs':
         'offline regressions for refusals after a screen or grade that left no receipt',
+      'mcp/test_sweep_pass.mjs':
+        'connector CI verifies durable sweep cuts and resumption; this test is not runtime code',
       'mcp/test_status_census.mjs':
         'status census: every lyric result says who acts next, as a table and on the real raw engine',
       'mcp/test_refusal_promise.mjs':

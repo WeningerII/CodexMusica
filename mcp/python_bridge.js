@@ -1,3 +1,4 @@
+import { toolDeliveryReserveMs } from './budget.js';
 // Serial harness execution with one deadline from admission to result. The
 // transport streams control records so a killed Python process cannot erase
 // its last accepted checkpoint or turn unknown provider usage into zero.
@@ -144,6 +145,8 @@ function capture(maxBytes, context = {}, controlToken) {
         unknownAtQuestionStart = proposer_record?.unknown_attempts || 0;
         context.onCheckpoint?.(record);
       } else if (prefix === RESULT) {
+        if (record.version === 1 && record.sweep_interval?.version === 1)
+          context.onSweepSaveStart?.();
         lyric_result = record;
         stage = 'result_recorded';
       } else {
@@ -458,9 +461,7 @@ export function createPythonBridge({
     const external = Math.min(deadline(options), deadline(context));
     // Leave response serialization/SDK delivery headroom when an upstream
     // deadline exists. A short test or caller deadline gets proportional room.
-    const reserve = Number.isFinite(external)
-      ? Math.min(1000, Math.max(0, (external - at) * 0.05))
-      : 0;
+    const reserve = Number.isFinite(external) ? toolDeliveryReserveMs(external - at) : 0;
     const signals = [...new Set([options?.signal, context.signal].filter(Boolean))];
     const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
     const callTimeoutMs =

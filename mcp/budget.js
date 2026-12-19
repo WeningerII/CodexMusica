@@ -35,6 +35,12 @@ export const DEFAULT_TOOL_BUDGET_MS = 600_000;
 const env = Number(process.env.CHAT_TOOL_TIMEOUT_MS);
 export const TOOL_BUDGET_MS = Number.isFinite(env) && env > 0 ? env : DEFAULT_TOOL_BUDGET_MS;
 
+// The bridge's existing policy for response delivery. Sweep save tuning can
+// reuse its numerical rule as a starting floor, not its delivery allowance.
+export function toolDeliveryReserveMs(remainingMs) {
+  return Math.min(1000, Math.max(0, remainingMs * 0.05));
+}
+
 // Network/SDK readers must retain the worker's final result through bounded cleanup.
 // This is delivery patience, never additional compute time.
 export const TOOL_DELIVERY_MARGIN_MS = 30_000;

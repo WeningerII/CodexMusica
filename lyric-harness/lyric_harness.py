@@ -9243,6 +9243,17 @@ def _lexicon_kw():
                   "reader_scheme": resolve_reader_scheme(None)})
 
 
+def _sweep_work_cutoff(deadline_ms, wall_ms, monotonic_ms, reserve_ms, whole_unit_ms):
+    """Translate the bridge wall deadline into one monotonic work cutoff (ms).
+
+    The bridge already removed its delivery allowance. Keep at most this
+    path's save reserve, without consuming the allocation for one whole unit.
+    """
+    remaining_ms = max(0, deadline_ms - wall_ms)
+    allowance_ms = min(reserve_ms, max(0, remaining_ms - whole_unit_ms))
+    return monotonic_ms + remaining_ms - allowance_ms, allowance_ms
+
+
 def _lyric_result(**record):
     """Emit one authenticated machine record; report prose is never status."""
     import json
@@ -14007,8 +14018,15 @@ def main():
         if sweep_raw is not None and os.environ.get("LYRIC_CONTROL_TOKEN"):
             check_path = _flag_value(rest, "--catalog-check")
             rest = _strip_flag(rest, "--catalog-check")
+        b2_path = (_flag_value(rest, "--sweep-b2")
+                   if os.environ.get("LYRIC_CONTROL_TOKEN") else None)
+        if b2_path is not None:
+            rest = _strip_flag(rest, "--sweep-b2")
+        b2 = None
         candidates_path = _flag_value(rest, "--catalog-candidates")
         rest = _strip_flag(rest, "--catalog-candidates")
+        if b2_path is not None and candidates_path is None:
+            _refuse("A private sweep continuation requires catalog candidates.")
         if candidates_path is not None and (
                 sweep_raw is None or catalog_form is not None or _flag_value(rest, "--form") is not None):
             _refuse("catalog candidates require an automatic sweep")
@@ -14147,7 +14165,37 @@ def main():
                     # vanish into one generic sentence, so a caller could not
                     # tell a request fault from a narrow window.
                     tried = []
-                    for candidate in candidates:
+                    if b2_path is not None:
+                        import time as b2_clock
+                        with open(b2_path, encoding="utf-8") as source:
+                            b2_input = json.load(source)
+                        b2_start = b2_input["index"]
+                        cutoff_ms, _ = _sweep_work_cutoff(
+                            float(os.environ["LYRIC_REQUEST_DEADLINE_MS"]),
+                            b2_clock.time() * 1000, b2_clock.monotonic() * 1000,
+                            b2_input["reserve_ms"], b2_input["whole_unit_ms"],
+                        )
+                        b2_cutoff = cutoff_ms / 1000
+                        # Only the internal test fixture can put this bit in
+                        # the private file (served server_http.js:555–561 has
+                        # no fixture). Exercise the SAME monotonic check.
+                        if b2_input.get("test_clock_expired") is True:
+                            b2_cutoff = b2_clock.monotonic()
+                        if type(b2_start) is not int or not 0 <= b2_start < len(candidates):
+                            _refuse("The private sweep continuation has no next setting.")
+                        b2 = {"version": 1, "scope": b2_input["scope"],
+                              "first": b2_start, "rows": []}
+                    else:
+                        b2_start = 0
+                    for candidate in candidates[b2_start:]:
+                        if b2 is not None and (
+                            b2_clock.monotonic() >= b2_cutoff
+                            # Test-only boundary from the same private file.
+                            or b2_start < b2_input.get("test_cut_after", 0)
+                               == b2_start + len(b2["rows"])
+                        ):
+                            _lyric_result(status="sweep_cut", exit=4, sweep_interval=b2)
+                            sys.exit(4)
                         candidate_kw = {**plan_kw, "form": None, "song_form": candidate}
                         res = PLN.sweep((lo,), wants=wants, **candidate_kw)
                         # A setting the planner refuses as a REQUEST on the first
@@ -14156,6 +14204,16 @@ def main():
                             item["scope"] == "request" for item in res["refusals"])
                         if not request_only and hi > lo + 1:
                             res = PLN.sweep(range(lo, hi), wants=wants, **candidate_kw)
+                        if b2 is not None:
+                            width = hi - lo
+                            if (res["seeds"] != (1 if request_only else width)
+                                    or res["planned"] + res["refused"] != res["seeds"]
+                                    or not 0 <= len(res["accepted"]) <= res["planned"]
+                                    or not 1 <= width <= 255):
+                                raise RuntimeError("Invalid native sweep disposition.")
+                            b2["rows"].append([1 if request_only else 2,
+                                               0 if request_only else width,
+                                               res["planned"], len(res["accepted"])])
                         if res["accepted"]:
                             catalog_form = candidate
                             form_label = candidate["id"]
@@ -14167,6 +14225,9 @@ def main():
                         tried.append((f"{candidate.get('id', '?')}:{candidate.get('variant', 0)}",
                                       res))
                     else:
+                        if b2 is not None:
+                            _lyric_result(status="sweep_empty", exit=2, sweep_interval=b2)
+                            sys.exit(2)
                         # ONE ENTRY PER DISTINCT REASON. The catalog holds about
                         # a thousand settings and they mostly fail for the same
                         # reason, so a record per setting would repeat one
@@ -14385,6 +14446,7 @@ def main():
                       ("melody", melody_raw), ("want", want_raw))
                       if v is not None))
             _lyric_result(status="swept", exit=0,
+                          **({"sweep_interval": b2} if b2 is not None else {}),
                           sweep={**record, "outcome": "accepted",
                                  **({"catalog_selection": _contract_selector(catalog_form)}
                                     if candidates_path is not None else {})})
