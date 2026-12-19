@@ -9237,6 +9237,17 @@ def _lexicon_kw():
                   "reader_scheme": resolve_reader_scheme(None)})
 
 
+def _sweep_work_cutoff(deadline_ms, wall_ms, monotonic_ms, reserve_ms, whole_unit_ms):
+    """Translate the bridge wall deadline into one monotonic work cutoff (ms).
+
+    The bridge already removed its delivery allowance. Keep at most this
+    path's save reserve, without consuming the allocation for one whole unit.
+    """
+    remaining_ms = max(0, deadline_ms - wall_ms)
+    allowance_ms = min(reserve_ms, max(0, remaining_ms - whole_unit_ms))
+    return monotonic_ms + remaining_ms - allowance_ms, allowance_ms
+
+
 def _lyric_result(**record):
     """Emit one authenticated machine record; report prose is never status."""
     import json
@@ -14115,11 +14126,12 @@ def main():
                         with open(b2_path, encoding="utf-8") as source:
                             b2_input = json.load(source)
                         b2_start = b2_input["index"]
-                        remaining_ms = max(0, float(os.environ["LYRIC_REQUEST_DEADLINE_MS"])
-                                           - b2_clock.time() * 1000)
-                        allowance_ms = min(b2_input["reserve_ms"],
-                                           max(0, remaining_ms - b2_input["whole_unit_ms"]))
-                        b2_cutoff = b2_clock.monotonic() + (remaining_ms - allowance_ms) / 1000
+                        cutoff_ms, _ = _sweep_work_cutoff(
+                            float(os.environ["LYRIC_REQUEST_DEADLINE_MS"]),
+                            b2_clock.time() * 1000, b2_clock.monotonic() * 1000,
+                            b2_input["reserve_ms"], b2_input["whole_unit_ms"],
+                        )
+                        b2_cutoff = cutoff_ms / 1000
                         # Only the internal test fixture can put this bit in
                         # the private file (served server_http.js:555–561 has
                         # no fixture). Exercise the SAME monotonic check.

@@ -6,9 +6,10 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { randomBytes, randomInt } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { TOOL_BUDGET_MS, toolDeliveryReserveMs } from './budget.js';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -25,11 +26,11 @@ import { automaticFormCandidates, sweepCount } from './lyric_form.js';
 import { SESSION_STORE_LIMITS, WorkflowSessions, executeNative, sweepWholeUnitMs, verdictOf } from './workflow_sessions.js';
 import { requestContext, withExecutionContext } from './execution_context.js';
 import {
-  SWEEP_EPISODE_MAX_WINDOWS,
   applyNativeSweepRows,
   createSweepSaveReserve,
   sweepMissedCommitRoute,
 } from './sweep_pass_primitives.js';
+import { buildWorkflowServer } from './workflow_tools.js';
 import { sweepCompletionBody } from './sweep_save_payload.js';
 import { sweepPassEvidenceSizing } from './sweep_pass_evidence_sizing.js';
 
@@ -98,6 +99,7 @@ test('B2 native cut/status/reopen is identical to independently uncut program-dr
   const request = {};
   let virtualTime = 0;
   let simulatedSlowSave = false;
+  let dispatches = 0;
   const saveClock = createSweepSaveReserve({floorMs:toolDeliveryReserveMs(TOOL_BUDGET_MS),now:()=>virtualTime});
   function sessionsFor(dir, forcedCut) {
     const store = new JobStore(dir);
@@ -112,6 +114,10 @@ test('B2 native cut/status/reopen is identical to independently uncut program-dr
     };
     return new WorkflowSessions({
       store, sweepSaveClock:saveClock,
+      execute: (...args) => {
+        dispatches += 1;
+        return executeNative(...args);
+      },
       drawSweepStart:()=>seed,
       sweepPassFixture:()=>({length,cutAfter:forcedCut,induceNoHit:true}),
     });
@@ -138,6 +144,22 @@ test('B2 native cut/status/reopen is identical to independently uncut program-dr
     sliced = sessionsFor(cutDir,cut);
     const read = sliced.status(first.operation_id,'lyrics',{deliver:true});
     assert.deepEqual(read.outcome,first.outcome);
+    // Same width as the prior draw, but sending it now changes provenance.
+    const seenBeforeWrongRequest = dispatches;
+    const savedBeforeWrongRequest = sliced.store.get(read.operation_id);
+    const recordCount = sliced.store.records.size;
+    const wrong = sliced.submit(read.session_id, 'lyrics', read.outcome.call.tool, {
+      ...read.outcome.call.args,
+      count: width,
+    });
+    assert.equal(wrong.operation_id, read.operation_id);
+    assert.deepEqual(wrong.outcome.call, read.outcome.call);
+    assert.match(wrong.note, /did not run/i);
+    assert.equal(sliced.store.records.size, recordCount);
+    assert.deepEqual(sliced.store.get(read.operation_id), savedBeforeWrongRequest);
+    assert.equal(sliced.store.get(read.operation_id).successor_id ?? null, null);
+    assert.equal(sliced.active.size, 0);
+    assert.equal(dispatches, seenBeforeWrongRequest);
     const ended = await submit(sliced,read.session_id,read.outcome.call.args);
     const left = verdictOf(ended.tool_result);
     assert.equal(left?.sweep_pass, 'empty', receiptReport(ended));
@@ -161,16 +183,15 @@ test('B2 expired native clock names the clean opener without crediting a setting
   const seed = randomInt(MAX_SWEEP_START + 1);
   const width = sweepCount(seed, LYRIC_TOOL_SCHEMAS.lyric_sweep.count);
   const dir = mkdtempSync(path.join(tmpdir(), 'b2-expired-native-clock-'));
-  console.log(JSON.stringify({ sweep_clock_seed: seed, width }));
+  const fixtureMinimum = 2; // The private panel validator requires at least two settings.
+  console.log(JSON.stringify({ sweep_clock_seed: seed, width, fixtureMinimum }));
   try {
     const store = new JobStore(dir);
     const sessions = new WorkflowSessions({
       store,
       drawSweepStart: () => seed,
-      sweepPassFixture: ({ size }) => ({
-        // At least two settings exist in this panel; it is a clock test,
-        // not a forced cut_after test or a measurement of search costs.
-        length: Math.min(size, SWEEP_EPISODE_MAX_WINDOWS),
+      sweepPassFixture: () => ({
+        length: fixtureMinimum,
         cutAfter: null,
         expireClock: true,
       }),
@@ -251,13 +272,43 @@ test('served MCP does not accept the private sweep test controls from arguments,
     }));
     const opening = await client.callTool({ name: 'begin_lyrics', arguments: { phase: 'create' } });
     assert(!opening.isError, JSON.stringify(opening));
-    const request = await client.callTool({ name: 'lyric_sweep', arguments: {
-      session_id: opening.structuredContent.session_id,
+    const sessionId = opening.structuredContent.session_id;
+    const sessionDirectory = path.join(dir, 'sessions');
+    const openingPath = path.join(sessionDirectory, sessionId + '.json');
+    const operationFiles = () => readdirSync(sessionDirectory)
+      .filter((name) => /^[a-f0-9]{64}\.json$/.test(name)).sort();
+    const operationsBefore = operationFiles();
+    assert(operationsBefore.includes(sessionId + '.json'));
+    const openingBefore = readFileSync(openingPath, 'utf8');
+    const injectedArguments = {
       sweepPassFixture: fixture,
       test_cut_after: fixture.cutAfter,
       expireClock: true,
       induceNoHit: true,
-    }, _meta: { sweepPassFixture: fixture } });
+    };
+    const metadata = { sweepPassFixture: fixture };
+    const rejected = await client.callTool({
+      name: 'lyric_sweep',
+      arguments: { session_id: sessionId, ...injectedArguments },
+      _meta: metadata,
+    });
+    assert.equal(rejected.isError, true, JSON.stringify(rejected));
+    assert.equal(rejected.structuredContent, undefined);
+    const refusedText = rejected.content.find((item) => item.type === 'text')?.text ?? '';
+    const unknown = /^Unknown argument\(s\) for lyric_sweep: ([^.]+)\./.exec(refusedText);
+    assert(unknown, refusedText);
+    assert.deepEqual(unknown[1].split(', ').sort(), Object.keys(injectedArguments).sort());
+    assert.match(refusedText, /Nothing was run\.$/);
+    assert.deepEqual(operationFiles(), operationsBefore);
+    assert.equal(readFileSync(openingPath, 'utf8'), openingBefore);
+
+    // The tool-argument gate is separate from the actual served run: the
+    // same headers, environment and metadata still accompany this clean call.
+    const request = await client.callTool({
+      name: 'lyric_sweep',
+      arguments: { session_id: sessionId },
+      _meta: metadata,
+    });
     assert(!request.isError, JSON.stringify(request));
     const id = request.structuredContent.operation_id;
     let receipt = request.structuredContent;
@@ -344,10 +395,33 @@ test('B2 repeated injected commit misses name a clean opener without redispatch'
     assert.equal(done.retry_after_seconds, undefined);
     assert.equal(done.resumable, false);
     assert.equal(done.session_id, undefined);
+    const countBeforeBlockedResume = sessions.store.records.size;
+    const stoppedBeforeBlockedResume = sessions.store.get(done.operation_id);
     const stillStopped = sessions.resume(done.operation_id, 'lyrics');
     assert.equal(stillStopped.operation_id, done.operation_id);
     assert.deepEqual(stillStopped.outcome.call, opener);
     assert.equal(stillStopped.resumable, false);
+    const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+    const [serverLink, clientLink] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'b2-blocked-resume', version: '1' });
+    try {
+      await server.connect(serverLink);
+      await client.connect(clientLink);
+      const attempt = await client.callTool({
+        name: 'resume_operation',
+        arguments: { operation_id: done.operation_id },
+      });
+      assert(!attempt.isError, JSON.stringify(attempt));
+      assert.equal(attempt.structuredContent.operation_id, done.operation_id);
+      assert.deepEqual(attempt.structuredContent.outcome.call, opener);
+      assert.equal(attempt.structuredContent.resumable, false);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+    assert.equal(sessions.store.records.size, countBeforeBlockedResume);
+    assert.deepEqual(sessions.store.get(done.operation_id), stoppedBeforeBlockedResume);
+    assert.equal(seen.length, 2);
     const fresh = sessions.open('lyrics', opener.args);
     const saved = sessions.store.get(fresh.operation_id).response.body.session;
     assert.notEqual(saved.song, oldSong);
