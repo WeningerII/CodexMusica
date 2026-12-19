@@ -33,7 +33,13 @@ import { LEXICON_MANIFEST } from './lexicon_basis.js';
 import { _verdictInternals, MAX_WRITE_LINES, LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { legacySession, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
+import {
+  completeEmptySweep,
+  legacySession,
+  legacyStated,
+  legacySweep,
+  stated,
+} from './statement_fixture.mjs';
 import { automaticFormCandidates, sweepCount } from './lyric_form.js';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
 import {
@@ -1568,7 +1574,10 @@ async function checkLostSessionReplies(t) {
     'known-session retry crosses a lost request and a lost response without replaying work',
     async (u) => {
       const { store } = storeFor(u);
-      const execute = u.mock.fn(async (session, name) => ({ session, result: done(name) }));
+      const execute = u.mock.fn(async (session, _name, args) => ({
+        session,
+        result: completeEmptySweep(session.native.task, args),
+      }));
       const sessions = new WorkflowSessions({ store, execute });
       const start = await sessionClient(u, sessions);
       const opened = await send(start, 'begin_lyrics', {});
@@ -1742,7 +1751,10 @@ test('an interrupted operation is resumed only when that is safe', async (t) => 
   );
   sessions = new WorkflowSessions({
     store: new JobStore(directory),
-    execute: async (session, name) => ({ session, result: done(name) }),
+    execute: async (session, _name, args) => ({
+      session,
+      result: completeEmptySweep(session.native.task, args),
+    }),
   });
   let client = await sessionClient(t, sessions);
   const safe = await send(client, 'get_operation', { operation_id: cut });
@@ -2672,7 +2684,10 @@ test('a retired id is followed to its successor, or the workflow is opened again
   const store = storeFor(t, { maxPayloadRecords: 2 }).store;
   const sessions = new WorkflowSessions({
     store,
-    execute: async (session, name) => ({ session, result: done(name) }),
+    execute: async (session, _name, args) => ({
+      session,
+      result: completeEmptySweep(session.native.task, args),
+    }),
   });
   const client = await sessionClient(t, sessions);
   // No successor: three sessions opened, the store keeps two.

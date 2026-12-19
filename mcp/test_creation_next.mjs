@@ -43,7 +43,13 @@ import { buildServer } from './tools.js';
 import { JobStore } from './job_store.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { WorkflowSessions, executeNative, verdictOf, receiptOutcome } from './workflow_sessions.js';
-import { legacySession, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
+import {
+  completeEmptySweep,
+  legacySession,
+  legacyStated,
+  legacySweep,
+  stated,
+} from './statement_fixture.mjs';
 import { drawLines } from './corpus_lines.mjs';
 
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
@@ -2809,7 +2815,7 @@ test('a duplicate value and draw returns the exact next same-session sweep throu
       const refused = creationRefusal(session.native.task, name, args);
       if (refused) return executeNative(session, name, args);
       dispatched.push([name, args]);
-      return { session, result: { content: [] } };
+      return { session, result: completeEmptySweep(session.native.task, args) };
     },
   });
   const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
