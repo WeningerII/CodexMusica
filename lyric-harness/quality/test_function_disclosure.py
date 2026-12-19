@@ -440,15 +440,31 @@ class PlanReceiptTests(unittest.TestCase):
             returning = {f for f, n in count.items() if n > 1 and f not in P.WORDLESS_FUNCTIONS
                          and G.SECTION_FUNCTIONS[f].returns_as == 'verbatim'}
             pool = ({'hook'} & returning) or returning
-            want = next(s['line'] for s in built['line_slots'] if s['function'] in pool)
-            self.assertEqual(built['hook_slot'], want)
+            # WHICH LINE IS DRAWN (2026-12-14): equal odds over the sung lines
+            # of the first occurrence of each function in the pool, those
+            # that come back word for word when any do.
+            heads = {}
+            for slot in built['line_slots']:
+                if slot['function'] in pool:
+                    heads.setdefault(slot['function'], slot['section'])
+            lines_in = [s['line'] for s in built['line_slots']
+                        if s['section'] in set(heads.values())]
+            back_lines = {int(n) for g in built['returns'].split(';') if g
+                          for n in g.split(',') if len(g.split(',')) > 1}
+            back = [n for n in lines_in if n in back_lines]
+            candidates = back or lines_in
+            self.assertIn(built['hook_slot'], candidates)
             receipt = built['choices']['hook']
-            self.assertEqual(receipt['value'], want)
+            self.assertEqual(receipt['value'], built['hook_slot'])
+            self.assertEqual(receipt['candidates'], candidates)
+            self.assertEqual(receipt['drawn'], len(candidates) > 1)
             self.assertEqual(receipt['chosen_from'], (
-                'the first line of the first returning hook section' if 'hook' in pool else
-                'the first line of the earliest sung section whose row returns word for word '
-                'and that recurs'))
-            fn = next(s['function'] for s in built['line_slots'] if s['line'] == want)
+                'equal odds over the sung lines of the first returning hook section'
+                if 'hook' in pool else
+                'equal odds over the sung lines of the first occurrence of each '
+                'sung function whose row returns word for word and that recurs')
+                + (', a line that comes back word for word' if back else ''))
+            fn = next(s['function'] for s in built['line_slots'] if s['line'] == built['hook_slot'])
             rules.add(fn == 'chorus')
         self.assertEqual(rules, {True, False})
         self.assertNotIn('hook', P.make_plan(3, form='open')['choices'])
