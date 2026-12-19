@@ -130,8 +130,9 @@ def _ask(request):
     A child that has died since the last draw is started again once, so two
     tries: the first may meet the dead child, the second meets a fresh one.
     When neither answers inside `_wait_seconds()`, or `node` cannot start,
-    the plan is REFUSED with its next step (`CountDrawUnread`, which the
-    planner turns into its refusal), never a traceback (owner's
+    the plan is REFUSED (`CountDrawUnread`, which the planner turns into
+    its refusal of kind "repeat", whose scope names the next call), never a
+    traceback (owner's
     ruling, 2026-12-14: every stop ends in a call, at exit 0). Passing over
     the shapes whose counts are drawn would tilt the draw toward the others,
     so the whole request is refused and sent again."""

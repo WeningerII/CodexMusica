@@ -1337,29 +1337,57 @@ class CountDrawChildTests(unittest.TestCase):
 class RefusedWindowTests(unittest.TestCase):
     """A sweep window in which no seed planned (review of #1126): seeds that
     met a tool with no answer were never judged, so they count toward no
-    bound, and a window of only those names the next sweep."""
+    bound, and a window of only those names the next sweep. Every window,
+    count and split comes from the seed and the program."""
+
+    @classmethod
+    def setUpClass(cls):
+        import os
+        import random
+        import re
+        from quality import corpus_lines
+        root = os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))
+        with open(os.path.join(root, "mcp", "lyric_tools.js"),
+                  encoding="utf-8") as f:
+            widest = int(re.search(r"^const MAX_SWEEP_SEEDS = (\d+);$",
+                                   f.read(), re.M).group(1))
+        cls.start = corpus_lines.seed()
+        stream = random.Random(f"refused-window:{cls.start}")
+        # The connector's own widest window bounds the draw; a window needs
+        # a judged and an unjudged seed for the mixed case.
+        cls.count = stream.randint(2, widest)
+        cls.unjudged = stream.randint(1, cls.count - 1)
+        cls.said = (f"seed {cls.start}, window {cls.count}, "
+                    f"{cls.unjudged} unjudged in the mixed window")
+
+    def seeds(self, offset, size):
+        return list(range(self.start + offset, self.start + offset + size))
 
     def test_a_window_of_unjudged_seeds_names_the_next_sweep_and_no_bound(self):
         import lyric_harness as LH
         way_on, bound, unjudged = LH._refused_window(
-            [{"scope": "repeat", "seeds": [0, 1, 2]}], 3)
-        self.assertEqual((bound, unjudged), (None, 3))
+            [{"scope": "repeat", "seeds": self.seeds(0, self.count)}],
+            self.count)
+        self.assertEqual((bound, unjudged), (None, self.count), self.said)
         self.assertIn("sweep the next window", way_on)
         self.assertNotIn("request-scope", way_on)
 
     def test_a_mixed_window_bounds_only_its_judged_seeds(self):
         import lyric_harness as LH
+        judged = self.count - self.unjudged
         way_on, bound, unjudged = LH._refused_window(
-            [{"scope": "seed", "seeds": [0, 1]},
-             {"scope": "repeat", "seeds": [2, 3, 4]}], 5)
-        self.assertEqual(unjudged, 3)
-        self.assertAlmostEqual(bound, 1.0 - 0.05 ** (1.0 / 2))
-        self.assertIn("none of the 2 seed(s) judged planned", way_on)
+            [{"scope": "seed", "seeds": self.seeds(0, judged)},
+             {"scope": "repeat", "seeds": self.seeds(judged, self.unjudged)}],
+            self.count)
+        self.assertEqual(unjudged, self.unjudged, self.said)
+        self.assertAlmostEqual(bound, 1.0 - 0.05 ** (1.0 / judged))
+        self.assertIn(f"none of the {judged} seed(s) judged planned", way_on)
         # ...and with no unjudged seed, the line is as before.
         way_on, bound, unjudged = LH._refused_window(
-            [{"scope": "seed", "seeds": [0, 1]}], 2)
-        self.assertEqual(unjudged, 0)
-        self.assertIn("none of the 2 seed(s) planned", way_on)
+            [{"scope": "seed", "seeds": self.seeds(0, judged)}], judged)
+        self.assertEqual(unjudged, 0, self.said)
+        self.assertIn(f"none of the {judged} seed(s) planned", way_on)
 
     def test_a_sweep_with_no_node_records_its_seeds_as_unjudged(self):
         # The command line, with no `node` on the path: every seed meets
@@ -1372,15 +1400,16 @@ class RefusedWindowTests(unittest.TestCase):
         path = os.pathsep.join(
             d for d in os.environ.get("PATH", "").split(os.pathsep)
             if not os.path.exists(os.path.join(d, "node")))
+        window = f"--sweep={self.start}-{self.start + self.count}"
         out = subprocess.run(
-            [sys.executable, "lyric_harness.py", "plan", "--sweep=0-3"],
+            [sys.executable, "lyric_harness.py", "plan", window],
             cwd=root, capture_output=True, text=True, timeout=600,
             env={**os.environ, "PATH": path}).stdout
         line = [ln for ln in out.splitlines() if "lyric result:" in ln]
-        self.assertTrue(line, out[-2000:])
+        self.assertTrue(line, f"{self.said}: {out[-2000:]}")
         sweep = json.loads(line[-1].split("lyric result:", 1)[1])["sweep"]
         self.assertEqual(sweep["outcome"], "planner refused every seed")
-        self.assertEqual(sweep["unjudged"], 3)
+        self.assertEqual(sweep["unjudged"], self.count, self.said)
         self.assertNotIn("plan_share_bound", sweep)
         self.assertIn("sweep the next window", out)
 
