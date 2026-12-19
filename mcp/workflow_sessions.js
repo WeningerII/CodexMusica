@@ -73,8 +73,6 @@ const sweepSaveReserve = createSweepSaveReserve({
 // published maximum sweep width partitions the normal compute call budget.
 export const sweepWholeUnitMs = TOOL_BUDGET_MS / LYRIC_TOOL_SCHEMAS.lyric_sweep.count.maxValue;
 function sweepResumeStopped(record) {
-  if (record.intent.sweep_pass_admission &&
-      record.interruption === 'sweep_capacity_not_saved') return true;
   const misses = record.progress?.sweep_missed_commits;
   return Number.isSafeInteger(misses) && misses > 0 && sweepMissedCommitRoute({
     previousMisses: misses - 1, operationId: record.request_id,
@@ -177,10 +175,12 @@ function privateSweepPass(session, next, input) {
         return { result:sweepPassReceipt('custody',4,'No search setting was dispatched.',
           {tool:'get_operation',args:{operation_id:context.jobId}}) };
       if (pass.blocked === 'capacity') {
-        keep(priorCursor, original, { stopped:true, branch:'capacity' });
-        return { result:sweepPassReceipt('capacity',4,
-          'Insufficient recovery-store capacity for this operation; no setting was dispatched.',
-          {tool:'get_operation',args:{operation_id:context.jobId}}) };
+        // The maximum-manifest sizing assertion in test_sweep_pass.mjs
+        // proves this is a guard at the served store limits.
+        keep(priorCursor, original, { stopped:true, branch:'fault' });
+        return { result:sweepPassReceipt('fault',4,
+          'Insufficient recovery-store capacity for this operation; no setting was dispatched. ' +
+          restartStep('lyrics'), {tool:'begin_lyrics',args:{phase:'create'}}) };
       }
       if (pass.invalid === 'reset_from_admission') {
         keep(null, original, { resetUsed: true, branch:'reset',
@@ -1424,9 +1424,8 @@ export class WorkflowSessions {
     };
   }
 
-  admitOpening(domain, options, checkOnly = false) {
+  open(domain, options = {}) {
     const session = this.fresh(domain, options);
-    const body = {session, result:{content:[]}};
     const id = capability();
     try {
       this.store.begin(
@@ -1436,36 +1435,13 @@ export class WorkflowSessions {
         {
           session,
         },
-        {
-          idleMs: this.idleOf(domain), songScope: songScopeOf(session),
-          ...(checkOnly ? {checkFreshCompletion:{status:200,body}} : {}),
-        }
+        { idleMs: this.idleOf(domain), songScope: songScopeOf(session) }
       );
     } catch (error) {
       throw storeAdmissionRefusal(error, this.store.maxRecords, domain, 'open');
     }
-    return {id,body};
-  }
-
-  open(domain, options = {}) {
-    const {id,body} = this.admitOpening(domain, options);
-    this.store.complete(id, 200, body);
+    this.store.complete(id, 200, { session, result: { content: [] } });
     return this.status(id, domain);
-  }
-
-  sweepCleanOpeningAvailability() {
-    try {
-      this.admitOpening('lyrics', {phase:'create'}, true);
-      return { admitted: true };
-    } catch (error) {
-      const wait = error?.receipt?.retry_after_seconds;
-      const expiry = error?.retry_at ?? Date.parse(error?.receipt?.retry_at);
-      if (Number.isFinite(wait) && wait > 0) return { wait };
-      const now = this.now();
-      if (Number.isFinite(expiry) && expiry > now)
-        return { wait: Math.ceil((expiry - now) / 1000) };
-      return { permanent: error?.message?.startsWith('SESSION_RECORD_TOO_LARGE:') === true };
-    }
   }
 
   // Lyric continuations are bound to the scorer that produced them; a recipe
@@ -2000,14 +1976,6 @@ export class WorkflowSessions {
     } catch (error) {
       try {
         const accountingError = closeBudget(budget);
-        if (verdictOf(out?.result)?.sweep_pass === 'capacity' && !this.store.failure &&
-            this.store.get(id)?.state === 'pending' &&
-            ['JOB_CAPACITY', 'JOB_PAYLOAD_TOO_LARGE'].includes(error?.code)) {
-          // A fixed-size refusal is not a retryable sweep. If its small
-          // result cannot be completed, retain the inherited durable state.
-          this.store.interrupt(id, 'sweep_capacity_not_saved');
-          return;
-        }
         // Tool refusals from the maintained client occur before dispatch.
         // Once a provider/checkpoint was recorded, preserve that journal and
         // uncertainty instead of replacing it with an ordinary error response.
@@ -2086,7 +2054,7 @@ export class WorkflowSessions {
           previousMisses: record.progress.sweep_missed_commits - 1,
           operationId: record.request_id,
         });
-        if (route.blocked) return session; // Both admission and the probe stop before this.
+        if (route.blocked) return session; // Resume admission stops before this.
         const original = record.intent.action.arguments;
         session.sweep_pass = {
           ...(session.sweep_pass ?? {
@@ -2374,27 +2342,6 @@ export class WorkflowSessions {
         return { ...receipt, outcome:act('unknown','get_operation',{operation_id:id}),
           retry_after_seconds:PENDING_POLL_SECONDS,
           note:'The operation store cannot accept work right now. Read this same operation with get_operation after the retry interval; do not resend the write.' };
-      }
-      if ((record.state === 'completed' && sweepPass?.operation === id && sweepPass.branch === 'capacity') ||
-          (record.state === 'interrupted' && record.interruption === 'sweep_capacity_not_saved')) {
-        delete receipt.session_id;
-        receipt.resumable = false;
-        const opening = this.sweepCleanOpeningAvailability();
-        const outcome = opening.admitted
-          ? reopen('create')
-          : act('unknown', 'get_operation', { operation_id: id });
-        const report = 'Insufficient recovery-store capacity for this operation; no setting was dispatched.';
-        const toolResult = verdictOf(result)?.sweep_pass === 'capacity'
-          ? withOutcome('lyric_sweep', receipt.tool_result, {}, () => outcome)
-          : undefined;
-        const next = opening.admitted
-          ? restartStep('lyrics')
-          : opening.wait
-            ? 'Read this same operation with get_operation after the retry interval; do not resend the write.'
-            : (opening.permanent ? 'A clean opening also exceeds this store’s per-record limit. ' : '') +
-              'The saved receipt can be read with get_operation. Do not resend or poll this stopped search.';
-        return { ...receipt, tool_result: toolResult, outcome, note: report + ' ' + next,
-          ...(opening.wait ? { retry_after_seconds: opening.wait } : {}) };
       }
     }
     if (!receipt.successor_id && record.state === 'completed' &&

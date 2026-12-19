@@ -178,29 +178,6 @@ export function loadChatSecret(env = process.env) {
   return secret;
 }
 
-function completedJobRecord(record, status, body, headers, now) {
-  // A chat exchange can finish after a tool lost its final response. Until
-  // a successful signed tool result supersedes its journal, completion must
-  // keep those accepted words and direct the caller to explicit recovery.
-  const unfinished = !!(
-    record.progress &&
-    Array.isArray(record.checkpoint?.history) &&
-    typeof record.checkpoint?.sig === 'string'
-  );
-  return {
-    ...(unfinished ? interruptedRecord(record, 'worker_result_unavailable', now()) : record),
-    state: unfinished ? 'interrupted' : 'completed',
-    checkpoint: unfinished ? record.checkpoint : null,
-    progress: unfinished ? record.progress : null,
-    updated_at: now(),
-    response: {
-      status,
-      body: copy(body),
-      ...(Object.keys(headers).length ? { headers: copy(headers) } : {}),
-    },
-  };
-}
-
 export class JobStore {
   constructor(
     directory = null,
@@ -570,11 +547,9 @@ export class JobStore {
     body,
     build = {},
     inheritedCheckpoint = null,
-    { adopt = null, idleMs = null, songScope = null, checkFreshCompletion = null } = {}
+    { adopt = null, idleMs = null, songScope = null } = {}
   ) {
     this.assertHealthy();
-    if (checkFreshCompletion && (adopt || body.continuation_id != null))
-      throw new TypeError('Only fresh admission can be checked without writing.');
     if (!ID.test(id))
       throw Object.assign(
         new Error(
@@ -584,7 +559,7 @@ export class JobStore {
       );
     boundedPayload(body, INTENT_BYTES, 'Request intent');
     const digest = requestDigest(body);
-    const previous = checkFreshCompletion ? this.records.get(id) : this.get(id);
+    const previous = this.get(id);
     if (previous) {
       if (previous.digest !== digest)
         throw Object.assign(new Error('request_id already belongs to different input'), {
@@ -667,14 +642,6 @@ export class JobStore {
       this.pendingReserve();
     const kept = parent ? [id, parent.request_id] : [id];
     if (!this.reclamationPlan(kept, needed, 1 + (adopting ? 1 : 0))) throw this.capacityRefusal();
-    if (checkFreshCompletion) {
-      const { status, body: response, headers = {} } = checkFreshCompletion;
-      boundedPayload(response, RESPONSE_BYTES, 'Response');
-      const completed = completedJobRecord(record, status, response, headers, () => this.now());
-      if (Buffer.byteLength(JSON.stringify(completed)) > this.maxRecordBytes)
-        throw this.capacityRefusal({ oversize: true });
-      return { created: false, record: copy(record) };
-    }
     if (adopting) this.write(copy(adopting), { protect: [id] });
     const saved = this.write(record, { protect: kept });
     // Persist a single successor before dispatch. If either disk write fails,
@@ -741,7 +708,26 @@ export class JobStore {
     boundedPayload(body, RESPONSE_BYTES, 'Response');
     const record = this.records.get(id);
     if (!record || record.state !== 'pending') throw new Error('Cannot complete an inactive job');
-    return this.write(completedJobRecord(record, status, body, headers, () => this.now()));
+    // A chat exchange can finish after a tool lost its final response. Until
+    // a successful signed tool result supersedes its journal, completion must
+    // keep those accepted words and direct the caller to explicit recovery.
+    const unfinished = !!(
+      record.progress &&
+      Array.isArray(record.checkpoint?.history) &&
+      typeof record.checkpoint?.sig === 'string'
+    );
+    return this.write({
+      ...(unfinished ? interruptedRecord(record, 'worker_result_unavailable', this.now()) : record),
+      state: unfinished ? 'interrupted' : 'completed',
+      checkpoint: unfinished ? record.checkpoint : null,
+      progress: unfinished ? record.progress : null,
+      updated_at: this.now(),
+      response: {
+        status,
+        body: copy(body),
+        ...(Object.keys(headers).length ? { headers: copy(headers) } : {}),
+      },
+    });
   }
 
   failedCompletion(id, error) {
