@@ -1269,11 +1269,14 @@ class CountDrawChildTests(unittest.TestCase):
     def test_both_tries_end_inside_the_calls_own_deadline(self):
         # A call through the connector carries its deadline; a child that
         # never answers is refused before it, with the delivery reserve the
-        # connector keeps, however long `_ANSWER_SECONDS` is.
+        # connector keeps, however long `_ANSWER_SECONDS` is. Twenty seconds
+        # left gives the reserve a real call has (one second, the most the
+        # connector keeps), which covers starting and stopping the child; at
+        # three seconds the reserve was 0.15 s and a slow runner spent 0.16 s.
         import os
         import time
         self._deferred_setting()  # the catalog table, read before the clock
-        left = 3.0
+        left = 20.0
         with patch.dict(os.environ, {"LYRIC_REQUEST_DEADLINE_MS":
                                      str((time.time() + left) * 1000)}):
             began = time.monotonic()
