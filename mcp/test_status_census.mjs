@@ -33,7 +33,13 @@ import { LEXICON_MANIFEST } from './lexicon_basis.js';
 import { _verdictInternals, MAX_WRITE_LINES, LYRIC_TOOL_SCHEMAS } from './lyric_tools.js';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { legacySession, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
+import {
+  completeEmptySweep,
+  legacySession,
+  legacyStated,
+  legacySweep,
+  stated,
+} from './statement_fixture.mjs';
 import { automaticFormCandidates, sweepCount } from './lyric_form.js';
 import groupRegistry from '../scripts/ci_node_test_groups.js';
 import {
@@ -1673,7 +1679,10 @@ async function checkLostSessionReplies(t) {
     'known-session retry crosses a lost request and a lost response without replaying work',
     async (u) => {
       const { store } = storeFor(u);
-      const execute = u.mock.fn(async (session, name) => ({ session, result: done(name) }));
+      const execute = u.mock.fn(async (session, _name, args) => ({
+        session,
+        result: completeEmptySweep(session.native.task, args),
+      }));
       const sessions = new WorkflowSessions({ store, execute });
       const start = await sessionClient(u, sessions);
       const opened = await send(start, 'begin_lyrics', {});
@@ -1720,8 +1729,10 @@ test('a running operation is read again and never sent again; a dropped connecti
     release = resolve;
   });
   let dispatched = 0;
+  const drawnReplacement = recoverySweep(t.name + '/replacement').seed_from;
   const sessions = new WorkflowSessions({
     store: storeFor(t).store,
+    drawSweepReplacementStart: () => drawnReplacement,
     execute: async (session, name) => {
       dispatched++;
       await gate;
@@ -1762,7 +1773,16 @@ test('a running operation is read again and never sent again; a dropped connecti
   const finished = receiptOf(await follow(client, queued));
   assert.equal(finished.status, 'completed');
   assert.equal(finished.session_id, queued.operation_id);
-  assert.deepEqual(finished.outcome, { kind: 'unknown', by: 'writer' });
+  const old = sessions.store.get(queued.operation_id);
+  const end = sweep.seed_from + sweep.count;
+  const replacementFrom =
+    drawnReplacement < end && sweep.seed_from < drawnReplacement + sweep.count
+      ? nextSweepStart(end)
+      : drawnReplacement;
+  const replacementArgs = { seed_from: replacementFrom, count: sweep.count };
+  assert.deepEqual(finished.outcome, nextCall(call('lyric_sweep', replacementArgs)));
+  assert.equal(finished.tool_result, undefined);
+  assert(replacementFrom >= end || replacementFrom + sweep.count <= sweep.seed_from);
   assert.equal(dispatched, 1, 'the work ran once');
   // WHEN THE HOST FAILS A CALL the server cannot speak, so the step is in what
   // an agent has already read: the description of the tool that reads an
@@ -1795,6 +1815,18 @@ test('a running operation is read again and never sent again; a dropped connecti
   assert.deepEqual(recovered.outcome, poll);
   assert.deepEqual(receiptOf(await follow(client, recovered)), finished);
   assert.equal(dispatched, 1, 'the work still ran once');
+
+  // The lost result, not the lost connection, admits one separately bound
+  // window. Nothing above dispatches it while reading the original receipt.
+  const replacement = receiptOf(await follow(client, finished));
+  assert.notEqual(replacement.operation_id, queued.operation_id);
+  const admitted = sessions.store.get(replacement.operation_id);
+  assert.equal(admitted.intent.continuation_id, queued.operation_id);
+  assert.equal(admitted.intent.sweep_replaces, old.digest);
+  assert.equal(admitted.intent.effective_seed_from, replacementFrom);
+  assert.equal(admitted.intent.effective_count, sweep.count);
+  await sessions.wait(replacement.operation_id);
+  assert.equal(dispatched, 2, 'the new window ran once after the original was read');
 });
 
 test('an interrupted operation is resumed only when that is safe', async (t) => {
@@ -1824,7 +1856,10 @@ test('an interrupted operation is resumed only when that is safe', async (t) => 
   );
   sessions = new WorkflowSessions({
     store: new JobStore(directory),
-    execute: async (session, name) => ({ session, result: done(name) }),
+    execute: async (session, _name, args) => ({
+      session,
+      result: completeEmptySweep(session.native.task, args),
+    }),
   });
   let client = await sessionClient(t, sessions);
   const safe = await send(client, 'get_operation', { operation_id: cut });
@@ -2618,7 +2653,23 @@ test('a resumable operation stays with the writer through repeated process resta
   cpSync(directory, completion.directory, { recursive: true });
   const finishing = new WorkflowSessions({
     store: new JobStore(completion.directory),
-    execute: async (session, name) => ({ session, result: done(name) }),
+    execute: async (session, name, args) => {
+      const { seed_from, count } = args;
+      const verdict = {
+        exit_code: 2,
+        sweep_outcome: 'planner refused every seed',
+        window: { seed_from, count, next_seed_from: nextSweepStart(seed_from + count) },
+        ...emptyTally(count),
+      };
+      const result = withSessionOutcome(
+        session.native.task,
+        name,
+        { content: [{ type: 'text', text: JSON.stringify(verdict) }] },
+        null,
+        args
+      );
+      return { session, result };
+    },
   });
   const completing = await sessionClient(t, finishing);
   const admitted = receiptOf(await follow(completing, twice));
@@ -2627,7 +2678,20 @@ test('a resumable operation stays with the writer through repeated process resta
   const finished = await send(completing, 'get_operation', { operation_id: admitted.operation_id });
   assert.equal(finished.status, 'completed');
   assert.equal(finished.restarts_in_a_row, undefined);
-  assert.equal(finished.tool_result.content[0].text, done('lyric_sweep').content[0].text);
+  const completedSweep = JSON.parse(finished.tool_result.content[0].text);
+  const effective = finishing.store.get(admitted.operation_id).intent;
+  const from = effective.effective_seed_from;
+  const count = effective.effective_count;
+  assert.equal(completedSweep.exit_code, 2);
+  assert.equal(completedSweep.sweep_outcome, 'planner refused every seed');
+  assert.deepEqual(completedSweep.window, {
+    seed_from: from,
+    count,
+    next_seed_from: nextSweepStart(from + count),
+  });
+  assert.equal(completedSweep.swept, count);
+  assert.equal(completedSweep.planner_refused, count);
+  assert.equal(completedSweep.accepted_count, 0);
 
   const third = receiptOf(await follow(client, twice));
   assert.equal(third.status, 'pending');
@@ -2725,7 +2789,10 @@ test('a retired id is followed to its successor, or the workflow is opened again
   const store = storeFor(t, { maxPayloadRecords: 2 }).store;
   const sessions = new WorkflowSessions({
     store,
-    execute: async (session, name) => ({ session, result: done(name) }),
+    execute: async (session, _name, args) => ({
+      session,
+      result: completeEmptySweep(session.native.task, args),
+    }),
   });
   const client = await sessionClient(t, sessions);
   // No successor: three sessions opened, the store keeps two.

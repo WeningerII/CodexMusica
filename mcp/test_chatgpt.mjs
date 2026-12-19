@@ -18,7 +18,7 @@ import { buildWorkflowServer } from './workflow_tools.js';
 import { LYRIC_TOOL_SCHEMAS, _verdictInternals, readerPythonBridge } from './lyric_tools.js';
 import { automaticFormCandidates, sweepCount } from './lyric_form.js';
 import { catalogSelection, sessionOutcome } from './lyric_workflow.js';
-import { legacyStated, legacySweep, stated } from './statement_fixture.mjs';
+import { completeEmptySweep, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
 import { startRecipe, editRecipe, renderRecipe } from './engine.js';
 import { requestContext } from './execution_context.js';
@@ -198,13 +198,15 @@ test('lyrics run independently of the submitting MCP connection', async (t) => {
   const gate = new Promise((resolve) => {
     release = resolve;
   });
+  let exactResult;
   const sessions = new WorkflowSessions({
     store,
-    execute: async (session) => {
+    execute: async (session, _name, args) => {
       await gate;
       assert.equal(requestContext().signal.aborted, false);
       assert(requestContext().budget);
-      return { session, result: { content: [{ type: 'text', text: 'exact result' }] } };
+      exactResult = completeEmptySweep(session.native.task, args);
+      return { session, result: exactResult };
     },
   });
   const client = await connect(t, 'lyrics', sessions);
@@ -227,7 +229,8 @@ test('lyrics run independently of the submitting MCP connection', async (t) => {
     await call(reconnected, 'get_operation', { operation_id: queued.operation_id })
   );
   assert.equal(completed.status, 'completed');
-  assert.equal(completed.tool_result.content[0].text, 'exact result');
+  assert(exactResult);
+  assert.deepEqual(completed.tool_result, exactResult);
 });
 
 test('creation receipts cannot be fabricated through MCP input or skipped', async (t) => {
@@ -1251,7 +1254,11 @@ test('a session an engine change stopped says so in plain words and names calls 
     execute: async (session, name, args) => {
       executions++;
       ran.push([name, args]);
-      return { session, result: { content: [] } };
+      return {
+        session,
+        result:
+          name === 'lyric_sweep' ? completeEmptySweep(session.native.task, args) : { content: [] },
+      };
     },
   });
   const refusedWith = (id, tool, args, message) => {
@@ -1470,9 +1477,13 @@ test('the lyric queue limit does not hold back recipe calls', async (t) => {
   const sessions = new WorkflowSessions({
     store: storeFor(t).store,
     maxActive: 1,
-    execute: async (session, name) => {
+    execute: async (session, name, args) => {
       if (name.startsWith('lyric_')) await gate;
-      return { session, result: { content: [{ type: 'text', text: '{}' }] } };
+      const result =
+        name === 'lyric_sweep'
+          ? completeEmptySweep(session.native.task, args)
+          : { content: [{ type: 'text', text: '{}' }] };
+      return { session, result };
     },
   });
   const lyrics = sessions.open('lyrics');
