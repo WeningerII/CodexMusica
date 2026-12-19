@@ -686,6 +686,10 @@
           "group": "remaining"
         },
         {
+          "name": "seeds that met a tool with no answer count toward no bound and no refused-in-a-row tally",
+          "group": "remaining"
+        },
+        {
           "name": "a session states the seeds refused in a row beside the outcome it worked out from them",
           "group": "remaining"
         },

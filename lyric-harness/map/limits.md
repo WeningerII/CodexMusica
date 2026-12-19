@@ -13,6 +13,7 @@ Numeric caps and budgets: module-level constants in the harness files that ran f
 | JOURNAL_BYTES | 1,114,112 (1,088 KB) | `lyric_harness.py` |
 | JOURNAL_LINE_CHARS | 200 | `lyric_harness.py` |
 | LINE_CHARS | 512 | `lyric_harness.py` |
+| _ANSWER_SECONDS | 300 | `quality/catalog_order.py` |
 | MATTR_WINDOW | 50 | `quality/features.py` |
 | LOCK_WAIT_SECONDS | 30 | `quality/field_store.py` |
 | MAX_COST_PER_LETTER | 7.5 | `quality/letter_sound.py` |

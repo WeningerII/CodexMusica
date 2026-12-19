@@ -87,10 +87,10 @@ for time budgets, paid-work accounting, run recovery and deployment requirements
 | Tool | What it does |
 |---|---|
 | `lyric_screen` | Screen 2–12 words you mean to pair: every pair judged by the song grader itself — each relation it stands in, none, or the grader's own refusal. Use BEFORE writing. |
-| `lyric_plan` | A declared integer seed → a complete, reproducible song shape: sections with bars/meter/start beat, each group's relation and placement, verbatim returns, hook slot, and a writer brief. Writes no words. Optional declarations — `relation`, `group_types` (one registry type index per group), `functions`, `title` — are CARRIED, never sampled. |
+| `lyric_plan` | A declared integer seed → a complete, reproducible song shape: sections with bars/meter/start beat, each group's relation and placement, verbatim returns, hook slot, and a writer brief. Writes no words. Optional declarations — `relation`, `group_types` (one registry type index per group), `functions`, `title` — are CARRIED, never sampled; a plan given no `title` draws one by its seed from the draft's words. |
 | `lyric_grade` | The whole-song verdict: re-derives the plan from the same seed AND the same declarations (without a session, a declaration dropped here grades a different plan; a session, and the website chat, restore every one the plan recorded and refuse one `lyric_plan` was not given), fills it with the draft, grades rhyme/returns/meter/functions/floor, and returns the rendered song (performance order, bracket headers) + the report. |
 | `lyric_check` | Grade pasted lyrics without a plan: declare a letter scheme (one letter per line) or line-number groups (`N,N;N,N`), optional verbatim-return classes, an optional `relation`, an optional `group_types` (one registry type index per group, judging that group by that type alone), and an optional per-group `structures` declaration (`LABEL:NAME`) whose uncalibrated disclosure rides in the verdict. |
-| `lyric_sweep` | Find seeds whose shape matches a declared want (`uses=bridge`, `before=verse,chorus`; declare a target length in `lines`) over a bounded window of consecutive seeds. Returns seeds in SEED ORDER and does not rank; its counts (swept, planned, planner-refused, accepted) are never summed; windows compose, so continue from `next_seed_from`. Pass its `want` list to `lyric_plan` as `wants`. |
+| `lyric_sweep` | Find seeds whose shape matches a declared want (`uses=<function>`, `before=<function>,<function>`; declare a target length in `lines`) over a bounded window of consecutive seeds. Returns seeds in SEED ORDER and does not rank; its counts (swept, planned, planner-refused, accepted) are never summed; windows compose, so continue from `next_seed_from`. Pass its `want` list to `lyric_plan` as `wants`. |
 | `lyric_revise` | Revise a draft under its declared plan or mandate. The loop asks the caller one question per call; answer with `answer`/`answers`. A session carries the run; without one, retain the returned `run_id` + `run_revision` (or `state`); a seed is not a run capability. |
 | `lyric_recover` | The first step for pasted lyrics: counts sung lines and syllables, reads sections, and recovers the rhyme groups and returns the text carries as a `mandate` for `lyric_check` / `lyric_revise`; names the coordinates the caller must declare (always the meter). |
 | `lyric_verify` | Did this revision earn it? Hand it a draft BEFORE and AFTER under the same mandate and it reports what the change FIXED and INTRODUCED, including bans it introduced. Read `accepted`, not `exit_code` — both verdicts exit 0. A DIFF, not a grade: it says nothing about defects the change left untouched. |
@@ -315,17 +315,18 @@ request against the retained snapshot as well as the current catalog.
 English dictionary, with exact line text, one-based sung-token positions,
 pronunciations, syllable counts, stress, and all matching line numbers. Select
 what the word means in the lyric.
-For example, the noun *record* in this chorus is declared as:
+A choice copies one entry of `pronunciation_options` and says why; its
+shape, with each value taken from that entry, is:
 
 ```json
 {
   "pronunciations": [{
-    "line": "Cut that record; let the bass shake glass",
-    "token": 3,
-    "word": "record",
-    "phones": ["R", "EH1", "K", "ER0", "D"],
+    "line": "<the line's exact text>",
+    "token": "<the word's one-based sung-token position, as a number>",
+    "word": "<the word as written>",
+    "phones": ["<each phone of the chosen dictionary reading>"],
     "basis": "dictionary",
-    "source": "Writer: record means the disc being played."
+    "source": "<who chose it, and what the word means in the lyric>"
   }]
 }
 ```
@@ -335,7 +336,7 @@ Gemini workflow restore omitted graded pronunciation/fallback/voices settings.
 A conflicting setting requires another grade.
 
 A choice applies to every verbatim occurrence of its exact line, including
-chorus returns. It never becomes a global dictionary entry. Editing the line
+returns of that line. It never becomes a global dictionary entry. Editing the line
 removes that binding; an unused declaration is reported as stale and prevents
 certification. For independently performed variants of an identical line, this
 API requires different line text; it does not offer separate repeat-instance

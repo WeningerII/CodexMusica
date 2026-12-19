@@ -1293,6 +1293,12 @@ function verifiedPlan(v) {
     p.sections.length > 0
   );
 }
+// The seeds of a refused window that the planner judged: all of them, less
+// those that met a tool with no answer (`unjudged`, review of #1126).
+function judgedSeeds(v) {
+  if (!Number.isInteger(v?.swept)) return null;
+  return v.swept - (Number.isInteger(v.unjudged) && v.unjudged > 0 ? v.unjudged : 0);
+}
 export function recordCreation(task, name, args, verdict, isError = false, proof = null) {
   if (isRecoveryOnly(name, args) || neverStarted(verdict)) return;
   const w = workflowFor(task);
@@ -1311,12 +1317,17 @@ export function recordCreation(task, name, args, verdict, isError = false, proof
     )
       return;
     const request = sweepRequest(args);
-    if (verdict.sweep_outcome === 'planner refused every seed' && Number.isInteger(verdict.swept))
-      w.refused_sweep = {
-        request,
-        seeds: (w.refused_sweep?.request === request ? w.refused_sweep.seeds : 0) + verdict.swept,
-      };
-    else delete w.refused_sweep;
+    // Only judged seeds count: a seed that met a tool with no answer says
+    // nothing about the request (review of #1126), so a window of those
+    // adds nothing and breaks no run of refused windows.
+    const judged = judgedSeeds(verdict);
+    if (verdict.sweep_outcome === 'planner refused every seed' && Number.isInteger(judged)) {
+      if (judged > 0)
+        w.refused_sweep = {
+          request,
+          seeds: (w.refused_sweep?.request === request ? w.refused_sweep.seeds : 0) + judged,
+        };
+    } else delete w.refused_sweep;
     // The same count for windows that planned and kept no seed.
     if (verdict.sweep_outcome === 'no seed kept' && Number.isInteger(verdict.swept))
       w.unkept_sweep = {
@@ -1882,7 +1893,11 @@ export function outcomeOf(tool, v, args = {}) {
         callOf('lyric_grade', { seed: request.seed, ...catalogSelection(v.plan_request) })
       );
     }
-    if (code !== 2 || !['request', 'seed'].includes(v.plan_refusal?.scope)) return fault();
+    if (code !== 2 || !['request', 'seed', 'repeat'].includes(v.plan_refusal?.scope))
+      return fault();
+    // Refused because a tool the planner reads gave no answer: nothing was
+    // decided about the seed or the request, so the same call goes again.
+    if (v.plan_refusal.scope === 'repeat') return takeOn(callOf('lyric_plan', args));
     // Refused for what this seed drew: the sweep finds another seed. Refused
     // for the request: the declaration is the person's to change.
     return v.plan_refusal?.scope === 'seed'
@@ -2114,6 +2129,8 @@ function withRefusedInARow(task, name, result, args = {}) {
       };
     }
     if (!refused || v.sweep_outcome !== 'planner refused every seed') return block;
+    // A window with no judged seed adds nothing to the run of refused ones.
+    if (!(judgedSeeds(v) > 0)) return block;
     changed = true;
     const bound = Math.round(planShareBound(refused.seeds) * 1e4) / 1e4;
     const { next_call, next, ...rest } = v;
@@ -2121,7 +2138,7 @@ function withRefusedInARow(task, name, result, args = {}) {
       ...block,
       text: JSON.stringify({
         ...rest,
-        ...(refused.seeds > v.swept && typeof v.window_meaning === 'string'
+        ...(refused.seeds > judgedSeeds(v) && typeof v.window_meaning === 'string'
           ? {
               window_meaning:
                 v.window_meaning +
@@ -2281,12 +2298,18 @@ export function planNext(call, lines) {
   return formatNextCall({ ...call, lines }).replace(/^NEXT: /, 'Call ');
 }
 // A REFUSED PLAN'S NEXT STEP (writer plan, stage 2). The planner records
-// whether it refused what this seed drew or the request itself
-// (`plan_refusal.scope`, the exception's class). "Another seed" is said only
+// whether it refused what this seed drew, the request itself, or neither
+// because a tool it reads gave no answer (`plan_refusal.scope`, the
+// exception's class; "repeat" since the review of #1126). "Another seed" is said only
 // for the first: a fault in the request is refused the same way on every
 // seed. The second sentence states the gate's own rule for what a changed
 // request needs (the plan repeats the sweep's SWEEP_COORDINATES and `want`).
 export function planRefusedNext(scope) {
+  if (scope === 'repeat')
+    return (
+      'This refusal is about neither this seed nor the request: a tool the planner reads gave no ' +
+      'answer, and nothing was planned. Call lyric_plan again with the same arguments.'
+    );
   return scope === 'seed'
     ? 'This refusal is about what this seed drew, not about the request: another seed under the ' +
         'same declarations may plan. Call lyric_sweep for further seeds, then lyric_plan with one ' +

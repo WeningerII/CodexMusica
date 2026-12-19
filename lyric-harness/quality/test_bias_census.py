@@ -344,10 +344,18 @@ class FormDefaults(unittest.TestCase):
             contract = P.catalog_contract(plan)
             drawn = plan["choices"]["drawn_shape"]
             self.assertEqual(plan["total_lines"], 21, seed)
-            self.assertIn(key(contract), fits, seed)
-            self.assertEqual(
-                key(CO.order(seed, lines=21)[len(drawn["refused"])]),
-                key(contract), seed)
+            listed = CO.order(seed, lines=21)[len(drawn["refused"])]
+            self.assertEqual((listed["id"], listed.get("variant", 0)),
+                             (contract["id"], contract.get("variant", 0)), seed)
+            if "counts_draw" in drawn:
+                # A setting with more than one count path is planned at the
+                # counts this seed drew (`catalog_order.drawn_counts`), so
+                # the table's entry names its form and variant only.
+                self.assertIn(contract, CO.drawn_counts(listed, seed, 21)[0],
+                              seed)
+            else:
+                self.assertIn(key(contract), fits, seed)
+                self.assertEqual(key(listed), key(contract), seed)
             if key(contract) not in null:
                 fitted_only.append(seed)
         self.assertTrue(fitted_only, "no seed in 1-40 planned 21 lines in a "

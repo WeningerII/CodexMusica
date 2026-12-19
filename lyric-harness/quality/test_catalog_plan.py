@@ -1229,5 +1229,266 @@ class MelodyScopeTests(unittest.TestCase):
                                  ("request", [seed, seed + 1], reason))
 
 
+class CountDrawChildTests(unittest.TestCase):
+    """The planner's count draw asks a `node` child (`catalog_order._ask`).
+    A child that never answers, dies mid-draw, or cannot start ends the plan
+    in a refusal that names its next step, never a traceback (owner's ruling,
+    2026-12-14: every stop ends in a call, at exit 0)."""
+
+    def _deferred_setting(self):
+        from quality import catalog_order, corpus_lines
+        seed = corpus_lines.seed()
+        catalog_order.table(None)
+        deferred = catalog_order._DEFERRED[None]
+        listed = [c for c in catalog_order.order(seed)
+                  if (c["id"], c.get("variant", 0)) in deferred]
+        self.assertTrue(listed, "PREMISE: the catalog has a setting whose "
+                                "counts each plan draws")
+        return listed[0], seed
+
+    def _refused(self, **patches):
+        from quality import catalog_order
+        contract, seed = self._deferred_setting()
+        catalog_order._drop()
+        try:
+            with patch.dict(catalog_order._DRAWS, clear=True), \
+                    patch.multiple(catalog_order, **patches):
+                with self.assertRaises(catalog_order.CountDrawUnread) as caught:
+                    catalog_order.drawn_counts(contract, seed)
+            self.assertIn("nothing was decided", str(caught.exception))
+            return str(caught.exception)
+        finally:
+            catalog_order._drop()
+
+    def test_a_child_that_never_answers_is_refused_inside_the_bound(self):
+        said = self._refused(
+            _SERVE="process.stdin.on('data', () => {});",
+            _ANSWER_SECONDS=1)
+        self.assertIn("did not answer within 2 seconds", said)
+
+    def test_both_tries_end_inside_the_calls_own_deadline(self):
+        # A call through the connector carries its deadline; a child that
+        # never answers is refused a reserve before it, however long
+        # `_ANSWER_SECONDS` is. The reserve is worked out once per ask (the
+        # connector's own: 5% of the time left, at most one second), so both
+        # tries together keep all of it. Twenty seconds left gives a real
+        # call's reserve, one second; the test asks for half of it still to
+        # be there when the refusal is raised, the other half being room to
+        # start and stop the child.
+        import os
+        import time
+        self._deferred_setting()  # the catalog table, read before the clock
+        left = 20.0
+        reserve = min(1.0, left * 0.05)
+        with patch.dict(os.environ, {"LYRIC_REQUEST_DEADLINE_MS":
+                                     str((time.time() + left) * 1000)}):
+            began = time.monotonic()
+            self._refused(_SERVE="process.stdin.on('data', () => {});",
+                          _ANSWER_SECONDS=300)
+            took = time.monotonic() - began
+        self.assertLess(took, left - reserve / 2,
+                        f"refused after {took:.3f}s, less than half of the "
+                        f"{reserve}s reserve before the {left}s deadline")
+
+    def test_a_child_killed_mid_draw_is_refused(self):
+        said = self._refused(
+            _SERVE="process.stdin.once('data', () => process.exit(0));")
+        self.assertIn("stopped without answering", said)
+
+    def test_a_missing_node_is_refused(self):
+        from quality import catalog_order
+
+        def missing(*_args, **_kw):
+            raise FileNotFoundError("node")
+        with patch.object(catalog_order.subprocess, "Popen", missing):
+            said = self._refused(_ANSWER_SECONDS=catalog_order._ANSWER_SECONDS)
+        self.assertIn("could not be started", said)
+
+    def test_the_next_draw_after_a_refusal_answers(self):
+        from quality import catalog_order
+        self._refused(_SERVE="process.stdin.once('data', () => process.exit(0));")
+        contract, seed = self._deferred_setting()
+        with patch.dict(catalog_order._DRAWS, clear=True):
+            settings, record = catalog_order.drawn_counts(contract, seed)
+        self.assertIsInstance(settings, list)
+        self.assertIn("rule", record)
+
+
+    def test_the_planner_refuses_with_the_next_call_when_the_child_gives_none(self):
+        from quality import catalog_order, corpus_lines
+
+        def unread(*_args, **_kw):
+            raise catalog_order.CountDrawUnread(
+                "the count draw in mcp/lyric_form.js could not be read: it "
+                "stopped without answering. Nothing was planned, and nothing "
+                "was decided about the seed or the request.")
+        seed = corpus_lines.seed()
+        for name in ("order", "drawn_counts"):
+            with self.subTest(call=name), \
+                    patch.object(catalog_order, name, unread), \
+                    self.assertRaises(plan.PlanRefused) as caught:
+                plan._plan_drawn_shape(seed)
+            self.assertIsInstance(caught.exception, plan.ToolUnanswered)
+            self.assertNotIsInstance(caught.exception, plan.SeedRefused)
+            self.assertIn("nothing was decided", str(caught.exception))
+        # ...and a sweep records it as neither the seed's nor the request's
+        # refusal, so the server names the same call again.
+        with patch.object(catalog_order, "order", unread):
+            _seed, kind, _held, why = plan._sweep_one((seed, [], {}))
+        self.assertEqual((kind, why[0]), ("refused", "repeat"))
+
+
+class RefusedWindowTests(unittest.TestCase):
+    """A sweep window in which no seed planned (review of #1126): seeds that
+    met a tool with no answer were never judged, so they count toward no
+    bound, and a window of only those names the next sweep. Every window,
+    count and split comes from the seed and the program."""
+
+    @classmethod
+    def setUpClass(cls):
+        import os
+        import random
+        import re
+        from quality import corpus_lines
+        root = os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))
+        with open(os.path.join(root, "mcp", "lyric_tools.js"),
+                  encoding="utf-8") as f:
+            widest = int(re.search(r"^const MAX_SWEEP_SEEDS = (\d+);$",
+                                   f.read(), re.M).group(1))
+        cls.start = corpus_lines.seed()
+        stream = random.Random(f"refused-window:{cls.start}")
+        # The connector's own widest window bounds the draw; a window needs
+        # a judged and an unjudged seed for the mixed case.
+        cls.count = stream.randint(2, widest)
+        cls.unjudged = stream.randint(1, cls.count - 1)
+        cls.said = (f"seed {cls.start}, window {cls.count}, "
+                    f"{cls.unjudged} unjudged in the mixed window")
+
+    def seeds(self, offset, size):
+        return list(range(self.start + offset, self.start + offset + size))
+
+    def test_a_window_of_unjudged_seeds_names_the_next_sweep_and_no_bound(self):
+        import lyric_harness as LH
+        way_on, bound, unjudged = LH._refused_window(
+            [{"scope": "repeat", "seeds": self.seeds(0, self.count)}],
+            self.count)
+        self.assertEqual((bound, unjudged), (None, self.count), self.said)
+        self.assertIn("sweep the next window", way_on)
+        self.assertNotIn("request-scope", way_on)
+
+    def test_a_mixed_window_bounds_only_its_judged_seeds(self):
+        import lyric_harness as LH
+        judged = self.count - self.unjudged
+        way_on, bound, unjudged = LH._refused_window(
+            [{"scope": "seed", "seeds": self.seeds(0, judged)},
+             {"scope": "repeat", "seeds": self.seeds(judged, self.unjudged)}],
+            self.count)
+        self.assertEqual(unjudged, self.unjudged, self.said)
+        self.assertAlmostEqual(bound, 1.0 - 0.05 ** (1.0 / judged))
+        self.assertIn(f"none of the {judged} seed(s) judged planned", way_on)
+        # ...and with no unjudged seed, the line is as before.
+        way_on, bound, unjudged = LH._refused_window(
+            [{"scope": "seed", "seeds": self.seeds(0, judged)}], judged)
+        self.assertEqual(unjudged, 0, self.said)
+        self.assertIn(f"none of the {judged} seed(s) planned", way_on)
+
+    def test_a_sweep_with_no_node_records_its_seeds_as_unjudged(self):
+        # The command line, with no `node` on the path: every seed meets
+        # the catalog tool with no answer.
+        import json
+        import os
+        import subprocess
+        import sys
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.pathsep.join(
+            d for d in os.environ.get("PATH", "").split(os.pathsep)
+            if not os.path.exists(os.path.join(d, "node")))
+        window = f"--sweep={self.start}-{self.start + self.count}"
+        out = subprocess.run(
+            [sys.executable, "lyric_harness.py", "plan", window],
+            cwd=root, capture_output=True, text=True, timeout=600,
+            env={**os.environ, "PATH": path}).stdout
+        line = [ln for ln in out.splitlines() if "lyric result:" in ln]
+        self.assertTrue(line, f"{self.said}: {out[-2000:]}")
+        sweep = json.loads(line[-1].split("lyric result:", 1)[1])["sweep"]
+        self.assertEqual(sweep["outcome"], "planner refused every seed")
+        self.assertEqual(sweep["unjudged"], self.count, self.said)
+        self.assertNotIn("plan_share_bound", sweep)
+        self.assertIn("sweep the next window", out)
+
+
+class StatedLengthDrawTests(unittest.TestCase):
+    """A stated length a setting served before counts were drawn by seed is
+    still served (review of #1126): for every setting the length filter
+    keeps at that length, the seed's count draw offers a ready setting."""
+
+    def test_every_kept_length_draws_a_ready_setting(self):
+        import random
+        from quality import catalog_order, corpus_lines
+        seed = corpus_lines.seed()
+
+        def known(contract):
+            return sum(s.get("lines") or 0 for s in contract["sections"])
+        # The lengths drawn from those the catalog's own settings carry.
+        lengths = sorted({known(c) for c in catalog_order.table(None)} - {0})
+        drawn = random.Random(f"stated-length:{seed}").sample(
+            lengths, min(4, len(lengths)))
+        checked = 0
+        for lines in drawn:
+            catalog_order.table(lines)
+            deferred = catalog_order._DEFERRED[lines]
+            for contract in catalog_order.table(lines):
+                if (contract["id"], contract.get("variant", 0)) not in deferred:
+                    continue
+                settings, record = catalog_order.drawn_counts(
+                    contract, seed, lines)
+                checked += 1
+                self.assertTrue(settings, f"{lines} lines, seed {seed}: "
+                                          f"{contract['id']} drew nothing "
+                                          f"({record})")
+        print(f"stated lengths {drawn}: {checked} kept settings each drew "
+              "a ready one")
+        self.assertGreater(checked, 0, "PREMISE: a drawn length keeps a "
+                                       "setting whose counts are drawn")
+
+
+class ReplayUnderWantsTests(unittest.TestCase):
+    """A sweep accepts a seed's plan drawn with no wants, then plans it again
+    conditioned on them. The second plan lands on the same drawn shape AND
+    the same drawn count setting (review of #1126, finding 16)."""
+
+    def test_conditioned_plan_keeps_the_accepted_count_setting(self):
+        import random
+        from quality import corpus_lines
+        stream = random.Random(f"replay-under-wants:{corpus_lines.seed()}")
+        found = 0
+        for _ in range(40):
+            seed = stream.randrange(2 ** 31)
+            try:
+                base = plan.make_plan(seed)
+            except plan.PlanRefused:
+                continue
+            shape = base["choices"].get("drawn_shape") or {}
+            if not shape.get("counts_draw"):
+                continue
+            # Wants the base already meets, read off the base itself.
+            wants = [f"lines={base['total_lines']}",
+                     f"sections={len(base['sections'])}"]
+            again = plan.make_plan(seed, wants=wants)
+            shape2 = again["choices"]["drawn_shape"]
+            self.assertEqual((shape2["id"], shape2["variant"]),
+                             (shape["id"], shape["variant"]), f"seed {seed}")
+            self.assertEqual(shape2["contract"]["counts"],
+                             shape["contract"]["counts"], f"seed {seed}")
+            self.assertEqual(shape2["counts_draw"]["tried"],
+                             shape["counts_draw"]["tried"], f"seed {seed}")
+            found += 1
+            if found >= 3:
+                break
+        self.assertGreater(found, 0, "PREMISE: a drawn seed lands on a shape "
+                                     "whose counts are drawn")
+
+
 if __name__ == "__main__":
     unittest.main()

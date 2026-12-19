@@ -8520,9 +8520,9 @@ USAGE = """--input-format=literal|source|pasted (default: literal):
   Draft files retain every nonblank line, including #, [ and --- prefixes.
   Use source explicitly for printed apparatus and section headers; mandate
   coordinates then refer to the extracted sung lines. Use pasted for lyrics a
-  person pasted: a row that is one whole bracket ([Chorus], [Verse 2]) or a
-  --- rule is set aside, a label ([Spoken], or a section name in front of
-  words) is not sung and the rest of its row is read, and every other row,
+  person pasted: a row that is one whole bracketed label or a --- rule is
+  set aside, a label (a bracketed performance cue, or a section name in front
+  of words) is not sung and the rest of its row is read, and every other row,
   # and [ rows included, is sung. MCP drafts are literal; the connector's recover
   reads a paste as pasted and returns its sung lines.
 
@@ -8576,7 +8576,7 @@ commands (the fifteen spine verbs):
   score  W1 -- W2         graded pair score with sub-scores
   candidates W [n]        ranked rhyme candidates
   meter  'template' L... [--strict[=initial_inversion]]  meter check ('/'=strong, any other character weak; strong slots only, with each reading's source); --strict also compares every position, weak ones included (quality/meter_strict.py)
-  scheme SCHEME L1 L2 ... scheme check, e.g. AABB
+  scheme SCHEME L1 L2 ... scheme check, one letter per line
                           [--profile full|assonance|rawi] (or --profile=,
                           either position) REBINDS THE CHANNEL WEIGHTS every
                           score is computed under, so it is printed in the
@@ -8621,7 +8621,7 @@ the quality layer (each says which module answered):
   types  W1 -- W2 [--lang=] [--preset=] [--position=]
                           full rhyme-type coordinate: 9 axes, per-member
                           anchor, traditional names
-  recover LYRIC.txt [--placements=end,head,T4] [--form-reading[=lines]]
+  recover LYRIC.txt [--placements=a,b,c] [--form-reading[=lines]]
                           STRUCTURE A PASTED SONG — the second door into
                           the pipeline (M-72, M-195): counts the lines
                           and the syllables per line, reads [SECTION]
@@ -8690,22 +8690,26 @@ the quality layer (each says which module answered):
                           subdivision is a DECLARED coordinate with no
                           default; without it the slot questions refuse
   function BLUEPRINT [--function=SECTION:FN,...] [--title=T] [--hook=H]
-                          section FUNCTION, not section name: does the chorus
-                          return in the same slot, does the bridge contrast,
-                          is the title in the hook. An undeclared function
-                          REFUSES rather than reading 'chorus' out of a name
+                          section FUNCTION, not section name: does a
+                          returning function return in the same slot, does a
+                          contrasting one contrast, is the title in the hook.
+                          An undeclared function REFUSES rather than reading
+                          a function out of a section's name
   refrain NOTATION|FORM [FILE]
                           the A-1 notation (capital = VERBATIM return,
-                          lowercase = rhyme only): villanelle, triolet,
-                          rondel, ballade... and, given a lyric, whether the
-                          refrains actually came back
+                          lowercase = rhyme only), or a named form from the
+                          verb's own table (`refrain` alone lists them), and,
+                          given a lyric, whether the refrains actually came
+                          back
   brief  FILE [MANDATE] [--blueprint=B] [--subdivision N] [--isochronous]
                           what to revise, and what is FORBIDDEN.
-                          MANDATE is a letter scheme (ABAB; X = free),
-                          --groups=1,3;2,4 (1-based, may OVERLAP), --returns=
-                          11,19,27;12,20,28 (same syntax, but each group is a
+                          MANDATE is a letter scheme (one letter per line;
+                          X = free), --groups=<line>,<line>;<line>,<line>
+                          (1-based, may OVERLAP), --returns=<line>,<line>;...
+                          (same syntax, but each group is a
                           RETURN CLASS -- REPEAT is the REQUIREMENT, not a
-                          violation; use this for a verbatim chorus/refrain,
+                          violation; use this for a section that returns
+                          word for word,
                           NOT --groups=, which defaults every pair to
                           REQUIRE_RHYME and would charge an identical return
                           --structures=LABEL:NAME,... declares which catalog
@@ -8762,7 +8766,7 @@ the quality layer (each says which module answered):
                           --subdivision does, and every failure to meet the
                           contract is a printed refusal, never a traceback
                           and never a silent downgrade to the stub
-  plan --seed=N [--form=verse-chorus] [--lines=N] [--group-types=JSON]
+  plan --seed=N [--form=NAME] [--lines=N] [--group-types=JSON]
        [--functions=a,b,c] [--title=TEXT] [--melody=JSON] [--fill=DRAFT]
        [--want=PRED;PRED] [--out=PATH]
        [--catalog-form=ID [--catalog-variant=N] [--catalog-counts=JSON]]
@@ -8778,12 +8782,14 @@ the quality layer (each says which module answered):
                           completes the blueprint from a finished draft
                           (count mismatch REFUSED, never zipped).
                           --title=TEXT is CARRIED, never sampled (M-93): it
-                          is the only thing `grid.hook_findings` reads to
-                          ask "is the title in the hook?", and without it
-                          that question comes back TITLE_UNDECLARED rather
-                          than guessing one off the first line. Unknown
+                          is what `grid.hook_findings` reads to ask "is the
+                          title in the hook?". Without it the title is
+                          DRAWN: the plan draws its line by the seed (the
+                          hook line when one is declared) and --fill draws
+                          an unbroken run of that line's words, recorded
+                          as `title_draw` in the blueprint. Unknown
                           forms, blocked forms and unattainable lengths
-                          refuse by name with the alternatives listed.
+                          refuse by name, saying what works instead.
                           --want conditions the plan on the existing closed
                           sweep predicates; all candidate outcomes are disclosed.
   plan --sweep=LO-HI [--want=PRED;PRED] [the same declarations]
@@ -8831,7 +8837,7 @@ the quality layer (each says which module answered):
                           asked without it once a state on the ledger has
                           moved past the file, this REFUSES and names the
                           state (M-303)
-  finish DRAFT --seed=N [--form=verse-chorus] [--lines=N] [--group-types=JSON]
+  finish DRAFT --seed=N [--form=NAME] [--lines=N] [--group-types=JSON]
          [--functions=a,b,c] [--title=TEXT] [--narrative=...]
          [--propose=stub|replay:PATH|defer:PATH|call:MODULE:FACTORY]
          [--pursue=CODE,CODE] [--profile=NAME]
@@ -9416,7 +9422,7 @@ def _subdivision_or_refuse(FT, raw, source):
         _refuse(f"`subdivision` wants a positive whole number of slots per "
                 f"pulse; got {raw!r} ({e}). It is a DECLARED coordinate with "
                 f"no default -- omit it entirely and the slot questions "
-                f"refuse rather than assume a sixteenth-note grid.")
+                f"refuse rather than assume a grid.")
 
 
 def _number_or_refuse(raw, cast, role, usage, extra=""):
@@ -12357,6 +12363,42 @@ def _report_inspector(rv):
     return inspect_for_report
 
 
+def _refused_window(refusals, seeds):
+    """-> (the line that says the way on, the 95% bound or None, the count
+    of unjudged seeds) for a sweep window in which no seed planned.
+
+    `refusals` are the sweep's reason groups, each with its "scope" and its
+    "seeds". A seed whose scope is "repeat" met a tool that gave no answer
+    (review of #1126): nothing was judged about it, so it counts toward no
+    bound, and a window of only those says to sweep the next window. With no
+    plan in N judged seeds, the share of seeds that plan is below
+    1 - 0.05**(1/N) at 95% confidence (the exact one-sided bound)."""
+    scopes = {g["scope"] for g in refusals}
+    unjudged = sum(len(g["seeds"]) for g in refusals
+                   if g["scope"] == "repeat")
+    judged = seeds - unjudged
+    bound = (1.0 - 0.05 ** (1.0 / judged)) if judged > 0 else None
+    odds = (f"none of the {judged} seed(s) "
+            f"{'judged ' if unjudged else ''}planned, so at most "
+            f"{100.0 * bound:.1f}% of seeds plan under this request "
+            f"(95% bound)") if bound is not None else ""
+    judged_scopes = scopes - {"repeat"}
+    every = "judged " if unjudged else ""
+    way_on = (
+        "every seed above met a tool that gave no answer: nothing about the "
+        "seeds or the request was decided; sweep the next window"
+        if not judged_scopes else
+        f"every {every}reason above is about the request: change what it "
+        "names; other seeds are refused the same way"
+        if judged_scopes == {"request"} else
+        f"every {every}reason above is about that seed's own draw: another "
+        f"seed may plan; {odds}"
+        if judged_scopes == {"seed"} else
+        "change what a request-scope reason names; a seed-scope reason is "
+        f"about that seed's own draw, and another seed may plan; {odds}")
+    return way_on, bound, unjudged
+
+
 @_request_scoped_memos
 @_request_scoped_reader_scheme
 def main():
@@ -13943,8 +13985,10 @@ def main():
         # `fill_plan` hardcoded `""`, so answering it meant editing the
         # blueprint JSON by hand after the planner wrote it -- a step in
         # producing a delivered song with no entrance the system owns
-        # (standing rule 3). Carried, never inferred: no flag leaves `""`
-        # and TITLE_UNDECLARED stands.
+        # (standing rule 3). A given title is carried, never inferred.
+        # ~~No flag leaves `""` and TITLE_UNDECLARED stands~~ (2026-12-14):
+        # with no flag the plan draws the title's line by the seed and
+        # `fill_plan` draws an unbroken run of that line's words.
         title = _flag_value(rest, "--title")
         # THE SEED SWEEP, A VERB SINCE 2026-08-23 (`MISSING.md` M-82, owner's
         # ruling "make it a verb"). It was the last instrument standing rule 3
@@ -13982,7 +14026,7 @@ def main():
         rest = _strip_flag(rest, "--out")
         if rest:
             _refuse(f"plan does not take {rest[0]!r}",
-                    detail=["usage: plan --seed=N [--form=verse-chorus] "
+                    detail=["usage: plan --seed=N [--form=NAME] "
                             "[--lines=N] "
                             "[--group-types=JSON] "
                             "[--functions=a,b,c] [--title=TEXT] "
@@ -14035,8 +14079,8 @@ def main():
                 lo, hi = int(lo_hi[0]), int(lo_hi[-1])
             except (ValueError, IndexError):
                 _refuse(f"--sweep={sweep_raw!r} is not a range",
-                        detail=["--sweep=LO-HI over integer seeds, e.g. "
-                                "--sweep=0-600"],
+                        detail=["--sweep=LO-HI over integer seeds: LO is the "
+                                "first seed planned, HI the first one not"],
                         machine={"sweep": {"version": 1, "outcome": "arguments refused"}})
             if hi <= lo:
                 # HI is exclusive (`range(lo, hi)`): an equal pair names no
@@ -14276,21 +14320,10 @@ def main():
                 # that plan is below 1 - 0.05**(1/N) at 95% confidence (the
                 # exact one-sided bound; about 3/N). It is printed and
                 # recorded, so "sweep again" is weighed and not assumed.
-                scopes = {g["scope"] for g in res["refusals"]}
-                bound = 1.0 - 0.05 ** (1.0 / res["seeds"])
-                odds = (f"none of the {res['seeds']} seed(s) planned, so at "
-                        f"most {100.0 * bound:.1f}% of seeds plan under this "
-                        f"request (95% bound)")
-                way_on = (
-                    "every reason above is about the request: change what "
-                    "it names; other seeds are refused the same way"
-                    if scopes == {"request"} else
-                    "every reason above is about that seed's own draw: "
-                    f"another seed may plan; {odds}"
-                    if scopes == {"seed"} else
-                    "change what a request-scope reason names; a seed-scope "
-                    "reason is about that seed's own draw, and another seed "
-                    f"may plan; {odds}")
+                way_on, bound, unjudged = _refused_window(
+                    res["refusals"], res["seeds"])
+                if unjudged:
+                    record["unjudged"] = unjudged
                 _refuse(
                     f"the planner refused every seed in {lo}..{hi - 1}",
                     detail=["no seed planned, so no predicate ran; the "
@@ -14298,7 +14331,8 @@ def main():
                             "seed was refused",
                             way_on],
                     machine={"sweep": {**record,
-                                       "plan_share_bound": round(bound, 4),
+                                       **({"plan_share_bound": round(bound, 4)}
+                                          if bound is not None else {}),
                                        "outcome": "planner refused every seed"}})
             if not res["accepted"]:
                 # WHAT "NONE KEPT" SAYS ABOUT THE NEXT WINDOW (writer plan,
@@ -14376,6 +14410,8 @@ def main():
             # per-line findings ride with it.
             record = {"version": 1,
                       "scope": ("seed" if isinstance(e, PLN.SeedRefused)
+                                else "repeat"
+                                if isinstance(e, PLN.ToolUnanswered)
                                 else "request")}
             if getattr(e, "codes", ()):
                 record["codes"] = list(e.codes)
@@ -15060,6 +15096,7 @@ def main():
         title = _flag_value(args, "--title", eq_only=True)
         if title:
             bp["title"] = title
+            bp.pop("title_draw", None)   # a given title is not a drawn one
             decls.append("title declared on the command line")
         hooks = list(bp.get("hooks", ()))
         for a in args[2:]:
@@ -15343,7 +15380,7 @@ def main():
                         "mandate's one statement, and a plan is a pure "
                         "function of its seed",
                         detail=["usage: finish DRAFT --seed=N "
-                                "[--form=verse-chorus] [--lines=N] "
+                                "[--form=NAME] [--lines=N] "
                                 "[--group-types=JSON] "
                                 "[--functions=a,b,c] [--title=TEXT] "
                                 "[--narrative=off|ATOM,ATOM/JUNCTION,...] "

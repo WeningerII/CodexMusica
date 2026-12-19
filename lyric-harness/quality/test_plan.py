@@ -293,8 +293,11 @@ def test_refusals():
              "a declared seed is a hidden coordinate"),
             (dict(seed=1, form="ghazal"), "BLOCKED", "declared-but-blocked "
              "is a different answer from unknown (doctrine 28)"),
-            (dict(seed=1, form="madrigal"), "not a declared form",
-             "unknown is refused by name with the declared set listed"),
+            # REPINNED 2026-12-18 from ~~"not a declared form" ... "with the
+            # declared set listed"~~: the refusal names no form of its own
+            # and says how the seed draws a catalog shape instead.
+            (dict(seed=1, form="madrigal"), "not a declared built-in form",
+             "unknown is refused by name, pointing to the catalog draw"),
             (dict(seed=1, lines=t_lo - 1), "outside the planner's envelope",
              "below the envelope is refused naming the envelope"),
             (dict(seed=1, lines=t_hi + 1), "outside the planner's envelope",
@@ -1666,7 +1669,12 @@ def test_the_measure():
     ALLOWED_FROM_GRID = {"SECTION_FUNCTIONS", "FunctionSpec", "as_function",
                          "placement_findings",
                          "specialisation_of", "UnknownFunction",
-                         "severity_of", "asked_comparisons", "part_groups"}
+                         "severity_of", "asked_comparisons", "part_groups",
+                         # `tokens` JOINED 2026-12-18: the title check reads
+                         # a declared title's graded words with the grader's
+                         # own normalisation (`grid.normalise_line`), which
+                         # reads no corpus and opens no file.
+                         "tokens"}
     # `floor` JOINED THE ALLOW-LIST 2026-08-23, ON THE SAME ARGUMENT AS
     # `meter_bands` AND WITH THE SAME RE-TIGHTENING AS `grid`. The owner's
     # standing rule is that no hard number may sit in the generator, and the
@@ -1955,14 +1963,23 @@ def test_the_measure():
                     and n.value.id == "catalog_order":
                 _co_users.add(_fn.name)
                 _co_attrs.add(n.attr)
+    # ...and its count draw (2026-12-14): a setting with more than one count
+    # path takes counts drawn by the plan's seed, through the connector's own
+    # draw (`countsDrawsAt`) in one `node` kept for the process.
     check("...and the catalog order it reads is the catalog's shape table "
-          "alone: plan.py calls only its `order`, in `_plan_drawn_shape`, and "
-          "the module imports nothing from quality, opens no file, and runs "
-          "only the connector's listing of catalog settings",
-          _co_users == {"_plan_drawn_shape"} and _co_attrs == {"order"}
+          "alone: plan.py calls only its `order` and `drawn_counts`, in "
+          "`_plan_drawn_shape`, naming besides only the error its `node` "
+          "child raises when it gives no answer, and the module imports "
+          "nothing from quality, opens no file, and runs one `node` child "
+          "that answers the connector's listing of catalog settings and its "
+          "count draw",
+          _co_users == {"_plan_drawn_shape"}
+          and _co_attrs == {"order", "drawn_counts", "CountDrawUnread"}
           and not _co_from_quality and _co_opens == 0
-          and _co_text.count("subprocess.run(") == 1
-          and "automaticFormCandidates" in _co_text,
+          and _co_text.count("subprocess.run(") == 0
+          and _co_text.count("subprocess.Popen(") == 1
+          and "automaticFormCandidates" in _co_text
+          and "countsDrawsAt" in _co_text,
           f"used in {sorted(_co_users)} as {sorted(_co_attrs)}; quality "
           f"imports {sorted(_co_from_quality)}; open() calls {_co_opens}")
     wp_alias = {a.asname or a.name for n in ast.walk(tree)
@@ -2506,14 +2523,31 @@ def test_the_writers_declaration():
     # entrance the system owns, which is standing rule 3's own case.
     import quality.grid as G
 
-    check("a plan with NO declared title carries `''`, and `fill_plan` writes "
-          "that straight through -- the finding is UNCHANGED for anyone who "
-          "does not declare one",
+    # ~~`fill_plan` writes `''` straight through~~ (2026-12-14, owner's
+    # ruling that anything not given is drawn by seed): the plan records the
+    # LINE the title comes from, and `fill_plan` draws an unbroken run of
+    # that line's words, marked as drawn.
+    _base_lines = _drawn_filler("test_plan/writers declaration",
+                                base["total_lines"])
+    _base_bp = P.fill_plan(base, _base_lines)
+    _td = base["choices"].get("title") or {}
+    _drawn_title = _base_bp.get("title_draw") or {}
+    _from = _base_lines[_td["line"] - 1] if _td.get("line") else ""
+    _tk, _lk = G.tokens(_base_bp["title"]), G.tokens(_from)
+    check("a plan with NO declared title carries `''` and records the line "
+          "its title is drawn from; `fill_plan` draws an unbroken run of that "
+          "line's words and marks it drawn",
           base["title"] == ""
-          and P.fill_plan(base, _drawn_filler("test_plan/writers declaration",
-                                              base["total_lines"]))["title"]
-          == "",
-          repr(base["title"]))
+          and _td.get("drawn") is (len(_td.get("candidates", ())) > 1)
+          and _td.get("line") in _td.get("candidates", ())
+          and (_td["line"] == base["hook_slot"] if base.get("hook_slot")
+               else True)
+          and _drawn_title.get("drawn") is True
+          and _drawn_title.get("line") == _td.get("line")
+          and bool(_tk) and any(_lk[k:k + len(_tk)] == _tk
+                                for k in range(len(_lk) - len(_tk) + 1)),
+          f"seed {base['request']['seed']}: choices.title={_td!r} "
+          f"title={_base_bp['title']!r} line={_from!r}")
 
     # Under `verse-chorus`, which the subprocess below declares (#671: the
     # CLI no longer has a default form of its own).
@@ -6307,10 +6341,15 @@ def test_the_seed_redraw():
     _a7 = make_plan(seed=7)
     _shape7 = _a7["choices"].pop("drawn_shape")
     a = json.dumps(_a7, sort_keys=True)
-    _b7 = PLN._make_plan_candidate(
-        7, song_form=next(c for c in _CO.order(7)
-                          if c["id"] == _shape7["id"]
-                          and c.get("variant", 0) == _shape7["variant"]))
+    _listed7 = next(c for c in _CO.order(7)
+                    if c["id"] == _shape7["id"]
+                    and c.get("variant", 0) == _shape7["variant"])
+    # A setting with more than one count path is planned at the counts the
+    # seed drew, the first of them that plans (`catalog_order.drawn_counts`).
+    if "counts_draw" in _shape7:
+        _listed7 = _CO.drawn_counts(_listed7, 7)[0][
+            _shape7["counts_draw"]["tried"] - 1]
+    _b7 = PLN._make_plan_candidate(7, song_form=_listed7)
     _b7["request"]["form"] = None
     _b7_contract = _b7["request"].pop("song_form")
     b = json.dumps(_b7, sort_keys=True)
@@ -6440,6 +6479,9 @@ def test_the_seed_redraw():
         # a refusal of the request is taken at once on each, and what comes
         # back is the seed's refusal, quoting the bounded sample.
         _shapes = len(_CO.order(1))
+        # A shape with more than one count path offers the settings the seed
+        # drew (`catalog_order.drawn_counts`), each tried in turn.
+        _tried = sum(len(_CO.drawn_counts(c, 1)[0]) for c in _CO.order(1))
         calls.clear()
         msg = raised = None
         try:
@@ -6454,16 +6496,17 @@ def test_the_seed_redraw():
         except PlanRefused as exc:
             raised = str(exc)
         check(f"...and a request naming no shape spends each shape's own "
-              f"bound: {REDRAW_BOUND} draws on each of the {_shapes} shapes "
-              "a joint refusal meets, one on each a request refusal meets, "
+              f"bound: {REDRAW_BOUND} draws on each of the {_tried} settings "
+              f"its {_shapes} shapes offer that a joint refusal meets, one on "
+              "each a request refusal meets, "
               "and the seed's refusal quotes the bounded sample",
-              _joint_calls == REDRAW_BOUND * _shapes
-              and len(calls) == _shapes
+              _joint_calls == REDRAW_BOUND * _tried
+              and len(calls) == _tried
               and msg is not None and msg[0] == "SeedRefused"
               and f"all {REDRAW_BOUND} candidate draws" in msg[1]
               and "not proof" in msg[1]
               and raised is not None and "planted request refusal" in raised,
-              f"{_joint_calls} and {len(calls)} draws over {_shapes} shapes; "
+              f"{_joint_calls} and {len(calls)} draws over {_tried} settings; "
               f"{str(msg)[:160]}")
     finally:
         PLN._make_plan_candidate = real
