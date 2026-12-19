@@ -1264,27 +1264,31 @@ class CountDrawChildTests(unittest.TestCase):
         said = self._refused(
             _SERVE="process.stdin.on('data', () => {});",
             _ANSWER_SECONDS=1)
-        self.assertIn("did not answer within 1 seconds", said)
+        self.assertIn("did not answer within 2 seconds", said)
 
     def test_both_tries_end_inside_the_calls_own_deadline(self):
         # A call through the connector carries its deadline; a child that
-        # never answers is refused before it, with the delivery reserve the
-        # connector keeps, however long `_ANSWER_SECONDS` is. Twenty seconds
-        # left gives the reserve a real call has (one second, the most the
-        # connector keeps), which covers starting and stopping the child; at
-        # three seconds the reserve was 0.15 s and a slow runner spent 0.16 s.
+        # never answers is refused a reserve before it, however long
+        # `_ANSWER_SECONDS` is. The reserve is worked out once per ask (the
+        # connector's own: 5% of the time left, at most one second), so both
+        # tries together keep all of it. Twenty seconds left gives a real
+        # call's reserve, one second; the test asks for half of it still to
+        # be there when the refusal is raised, the other half being room to
+        # start and stop the child.
         import os
         import time
         self._deferred_setting()  # the catalog table, read before the clock
         left = 20.0
+        reserve = min(1.0, left * 0.05)
         with patch.dict(os.environ, {"LYRIC_REQUEST_DEADLINE_MS":
                                      str((time.time() + left) * 1000)}):
             began = time.monotonic()
             self._refused(_SERVE="process.stdin.on('data', () => {});",
                           _ANSWER_SECONDS=300)
             took = time.monotonic() - began
-        self.assertLess(took, left, f"refused after {took:.2f}s, past the "
-                                    f"{left}s the call had")
+        self.assertLess(took, left - reserve / 2,
+                        f"refused after {took:.3f}s, less than half of the "
+                        f"{reserve}s reserve before the {left}s deadline")
 
     def test_a_child_killed_mid_draw_is_refused(self):
         said = self._refused(

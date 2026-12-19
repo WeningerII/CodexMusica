@@ -73,27 +73,38 @@ def _stop(server):
 #: the table read had when it ran a `node` of its own (a 300-second
 #: timeout); a table read is the longest answer the child gives, and a count
 #: draw is a small part of one. A call through the connector carries its
-#: deadline (`LYRIC_REQUEST_DEADLINE_MS`), and `_wait_seconds` keeps every
-#: wait inside it.
+#: deadline (`LYRIC_REQUEST_DEADLINE_MS`), and `_answer_end` keeps both
+#: tries inside it, a reserve before it.
 _ANSWER_SECONDS = 300
 
 
-def _wait_seconds():
-    """-> how long the next answer may take. Without a call deadline,
-    `_ANSWER_SECONDS`. With one, no longer than the time left before it,
-    less the delivery reserve the connector itself keeps before a deadline
-    (mcp/python_bridge.js: 5% of what is left, at most one second), so a
-    refusal is raised and delivered before the call is cut. The two tries in
-    `_ask` each read it again, so together they never pass the deadline."""
+def _answer_end():
+    """-> the monotonic time by which every try of one `_ask` must have its
+    answer, or None when the call has no deadline (each try then waits
+    `_ANSWER_SECONDS`). Worked out ONCE per `_ask`, so the second try keeps
+    the first one's reserve: the time left before the call's deadline
+    (`LYRIC_REQUEST_DEADLINE_MS`, the time the connector cuts the call),
+    less a reserve for stopping the child and delivering the refusal. The
+    reserve is the one the connector keeps before a deadline
+    (mcp/python_bridge.js: 5% of what is left, at most one second), so with
+    a real call's time left the tries end one second before the cut."""
     raw = os.environ.get("LYRIC_REQUEST_DEADLINE_MS")
     try:
         left = float(raw) / 1000 - time.time()
     except (TypeError, ValueError):
-        return _ANSWER_SECONDS
+        return None
     if left != left:  # NaN
-        return _ANSWER_SECONDS
+        return None
     reserve = min(1.0, max(0.0, left * 0.05))
-    return max(0.0, min(_ANSWER_SECONDS, left - reserve))
+    return time.monotonic() + max(0.0, left - reserve)
+
+
+def _wait_seconds(end):
+    """-> how long the next try may wait for its answer: `_ANSWER_SECONDS`,
+    and never past `end` (`_answer_end`) when the call has a deadline."""
+    if end is None:
+        return _ANSWER_SECONDS
+    return max(0.0, min(_ANSWER_SECONDS, end - time.monotonic()))
 
 
 def _start():
@@ -129,14 +140,16 @@ def _ask(request):
 
     A child that has died since the last draw is started again once, so two
     tries: the first may meet the dead child, the second meets a fresh one.
-    When neither answers inside `_wait_seconds()`, or `node` cannot start,
+    When neither answers before `_answer_end()`, or `node` cannot start,
     the plan is REFUSED (`CountDrawUnread`, which the planner turns into
     its refusal of kind "repeat", whose scope names the next call), never a
-    traceback (owner's
-    ruling, 2026-12-14: every stop ends in a call, at exit 0). Passing over
+    traceback (owner's ruling, 2026-12-14: every stop ends in a call, at
+    exit 0). Passing over
     the shapes whose counts are drawn would tilt the draw toward the others,
     so the whole request is refused and sent again."""
     line = json.dumps(request) + "\n"
+    end = _answer_end()
+    waited = 0.0
     why = "it did not answer"
     for _attempt in (0, 1):
         try:
@@ -145,13 +158,14 @@ def _ask(request):
                 _start()
             _SERVER.stdin.write(line)
             _SERVER.stdin.flush()
-            wait = _wait_seconds()
+            wait = _wait_seconds(end)
+            waited += wait
             ready, _, _ = select.select([_SERVER.stdout], [], [], wait)
             answer = _SERVER.stdout.readline() if ready else ""
             if answer:
                 return json.loads(answer)
             why = ("it did not answer within "
-                   f"{wait:g} seconds" if not ready
+                   f"{waited:.3g} seconds" if not ready
                    else "it stopped without answering")
         except FileNotFoundError:
             why = "`node` could not be started"
