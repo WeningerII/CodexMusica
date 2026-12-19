@@ -1255,7 +1255,7 @@ class CountDrawChildTests(unittest.TestCase):
                     patch.multiple(catalog_order, **patches):
                 with self.assertRaises(catalog_order.CountDrawUnread) as caught:
                     catalog_order.drawn_counts(contract, seed)
-            self.assertIn("send the same call again", str(caught.exception))
+            self.assertIn("nothing was decided", str(caught.exception))
             return str(caught.exception)
         finally:
             catalog_order._drop()
@@ -1313,8 +1313,8 @@ class CountDrawChildTests(unittest.TestCase):
         def unread(*_args, **_kw):
             raise catalog_order.CountDrawUnread(
                 "the count draw in mcp/lyric_form.js could not be read: it "
-                "stopped without answering. Nothing was planned; send the "
-                "same call again.")
+                "stopped without answering. Nothing was planned, and nothing "
+                "was decided about the seed or the request.")
         seed = corpus_lines.seed()
         for name in ("order", "drawn_counts"):
             with self.subTest(call=name), \
@@ -1323,12 +1323,63 @@ class CountDrawChildTests(unittest.TestCase):
                 plan._plan_drawn_shape(seed)
             self.assertIsInstance(caught.exception, plan.ToolUnanswered)
             self.assertNotIsInstance(caught.exception, plan.SeedRefused)
-            self.assertIn("send the same call again", str(caught.exception))
+            self.assertIn("nothing was decided", str(caught.exception))
         # ...and a sweep records it as neither the seed's nor the request's
         # refusal, so the server names the same call again.
         with patch.object(catalog_order, "order", unread):
             _seed, kind, _held, why = plan._sweep_one((seed, [], {}))
         self.assertEqual((kind, why[0]), ("refused", "repeat"))
+
+
+class RefusedWindowTests(unittest.TestCase):
+    """A sweep window in which no seed planned (review of #1126): seeds that
+    met a tool with no answer were never judged, so they count toward no
+    bound, and a window of only those names the next sweep."""
+
+    def test_a_window_of_unjudged_seeds_names_the_next_sweep_and_no_bound(self):
+        import lyric_harness as LH
+        way_on, bound, unjudged = LH._refused_window(
+            [{"scope": "repeat", "seeds": [0, 1, 2]}], 3)
+        self.assertEqual((bound, unjudged), (None, 3))
+        self.assertIn("sweep the next window", way_on)
+        self.assertNotIn("request-scope", way_on)
+
+    def test_a_mixed_window_bounds_only_its_judged_seeds(self):
+        import lyric_harness as LH
+        way_on, bound, unjudged = LH._refused_window(
+            [{"scope": "seed", "seeds": [0, 1]},
+             {"scope": "repeat", "seeds": [2, 3, 4]}], 5)
+        self.assertEqual(unjudged, 3)
+        self.assertAlmostEqual(bound, 1.0 - 0.05 ** (1.0 / 2))
+        self.assertIn("none of the 2 seed(s) judged planned", way_on)
+        # ...and with no unjudged seed, the line is as before.
+        way_on, bound, unjudged = LH._refused_window(
+            [{"scope": "seed", "seeds": [0, 1]}], 2)
+        self.assertEqual(unjudged, 0)
+        self.assertIn("none of the 2 seed(s) planned", way_on)
+
+    def test_a_sweep_with_no_node_records_its_seeds_as_unjudged(self):
+        # The command line, with no `node` on the path: every seed meets
+        # the catalog tool with no answer.
+        import json
+        import os
+        import subprocess
+        import sys
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.pathsep.join(
+            d for d in os.environ.get("PATH", "").split(os.pathsep)
+            if not os.path.exists(os.path.join(d, "node")))
+        out = subprocess.run(
+            [sys.executable, "lyric_harness.py", "plan", "--sweep=0-3"],
+            cwd=root, capture_output=True, text=True, timeout=600,
+            env={**os.environ, "PATH": path}).stdout
+        line = [ln for ln in out.splitlines() if "lyric result:" in ln]
+        self.assertTrue(line, out[-2000:])
+        sweep = json.loads(line[-1].split("lyric result:", 1)[1])["sweep"]
+        self.assertEqual(sweep["outcome"], "planner refused every seed")
+        self.assertEqual(sweep["unjudged"], 3)
+        self.assertNotIn("plan_share_bound", sweep)
+        self.assertIn("sweep the next window", out)
 
 
 class StatedLengthDrawTests(unittest.TestCase):

@@ -767,6 +767,80 @@ test('windows the planner refused whole: one window names the next; a host that 
   }
 });
 
+test('seeds that met a tool with no answer count toward no bound and no refused-in-a-row tally', () => {
+  // Review of #1126: a seed refused with scope "repeat" was never judged.
+  const tool = 'lyric_sweep';
+  const project = (from, n, sweep) =>
+    _verdictInternals.sweepVerdict(
+      { exit_code: 2 },
+      {
+        code: 2,
+        lyric_result: {
+          version: 1,
+          sweep: {
+            version: 1,
+            swept: n,
+            planned: 0,
+            planner_refused: n,
+            accepted_count: 0,
+            outcome: 'planner refused every seed',
+            ...sweep,
+          },
+        },
+      },
+      { from, n }
+    );
+  const sweepOn = (args, from) => ({
+    kind: 'next_call',
+    by: 'writer',
+    call: call(tool, { ...args, seed_from: from }),
+  });
+  const task = { domain: 'lyrics', phase: 'create' };
+  const args = { catalog_form: CATALOG_IDS[0], count: 3 };
+  // A judged window starts the run of refused windows.
+  const judged = project(0, 3, {
+    planner_refusals: [{ scope: 'seed', seeds: [0, 1, 2] }],
+    plan_share_bound: Math.round(planShareBound(3) * 1e4) / 1e4,
+  });
+  recordCreation(task, tool, { ...args, seed_from: 0 }, judged);
+  assert.equal(task.workflow.refused_sweep.seeds, 3);
+  // A window of only unjudged seeds: no bound, the meaning names the next
+  // sweep, the outcome is that sweep, and the run's count stays as it was.
+  const unjudged = project(3, 3, {
+    planner_refusals: [{ scope: 'repeat', seeds: [3, 4, 5] }],
+    unjudged: 3,
+  });
+  assert.equal(unjudged.unjudged, 3);
+  assert.equal(unjudged.plan_share_bound, undefined);
+  assert.match(unjudged.window_meaning, /gave no answer.*Sweep the next window\./);
+  const sent = { ...args, seed_from: 3 };
+  assert.deepEqual(outcomeOf(tool, unjudged, sent), sweepOn({}, 6));
+  recordCreation(task, tool, sent, unjudged);
+  assert.equal(task.workflow.refused_sweep.seeds, 3);
+  const shown = JSON.parse(
+    withSessionOutcome(
+      task,
+      tool,
+      { content: [{ type: 'text', text: JSON.stringify(unjudged) }] },
+      null,
+      sent
+    ).content[0].text
+  );
+  assert.equal(shown.refused_in_a_row, undefined);
+  // A mixed window: the bound and the count use its judged seeds only.
+  const mixed = project(6, 5, {
+    planner_refusals: [
+      { scope: 'seed', seeds: [6, 7, 8] },
+      { scope: 'repeat', seeds: [9, 10] },
+    ],
+    unjudged: 2,
+    plan_share_bound: Math.round(planShareBound(3) * 1e4) / 1e4,
+  });
+  assert.match(mixed.window_meaning, /None of the 3 seed\(s\) judged planned/);
+  recordCreation(task, tool, { ...args, count: 5, seed_from: 6 }, mixed);
+  assert.equal(task.workflow.refused_sweep.seeds, 6);
+});
+
 test('a session states the seeds refused in a row beside the outcome it worked out from them', () => {
   const { count, seed_from } = CASES_WINDOW;
   const task = { domain: 'lyrics', phase: 'create' };

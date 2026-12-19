@@ -234,7 +234,9 @@ class ToolUnanswered(PlanRefused):
     """A refusal because a tool the planner reads gave no answer (the
     catalog's `node` child, `catalog_order.CountDrawUnread`), not because of
     what a seed drew or what the request asked: nothing was decided about
-    either, so the next call is the same call again (review of #1126, C).
+    either (review of #1126, C). The server names the next call from the
+    scope: the same plan call, or for a sweep the next window, whose seeds
+    count toward no bound.
     A subclass, so every `except PlanRefused` still catches it; the sweep and
     the plan verb read the class to record the refusal's scope as "repeat"."""
 

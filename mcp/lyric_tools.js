@@ -2232,16 +2232,20 @@ function sweepVerdict(v, r, { from, n }) {
     // swept seeds). The meaning states it and `outcome` weighs it.
     const bound = typeof sweep?.plan_share_bound === 'number' ? sweep.plan_share_bound : null;
     if (bound != null) v.plan_share_bound = bound;
+    // Seeds that met a tool with no answer were never judged (review of
+    // #1126): the bound and the refused-in-a-row count leave them out.
+    if (Number.isInteger(sweep?.unjudged) && sweep.unjudged > 0) v.unjudged = sweep.unjudged;
+    const judged = v.swept - (v.unjudged ?? 0);
     if (v.planned === 0)
       v.window_meaning = reasons.some((g) => g.scope === 'seed')
         ? "the planner refused every seed in this window, and at least one reason is about that seed's own draw, so another seed under the same declaration may plan; the predicates never ran." +
           (bound != null
-            ? ` None of the ${v.swept} seed(s) planned, so at most ${(100 * bound).toFixed(1)}% of seeds plan under this request (95% bound).`
+            ? ` None of the ${judged} seed(s) ${v.unjudged ? 'judged ' : ''}planned, so at most ${(100 * bound).toFixed(1)}% of seeds plan under this request (95% bound).`
             : '')
         : reasons.some((g) => g?.scope === 'request')
           ? 'the planner refused every seed in this window for a reason about the request itself; the predicates never ran.'
           : reasons.some((g) => g?.scope === 'repeat')
-            ? 'the planner could not plan any seed in this window because a tool it reads gave no answer; nothing about the seeds or the request was decided, and the predicates never ran.'
+            ? 'the planner could not plan any seed in this window because a tool it reads gave no answer; nothing about the seeds or the request was decided, and the predicates never ran. Sweep the next window.'
             : 'the planner refused every seed in this window; the predicates never ran.';
     else if (r.code === 2 && !unkept) {
       if (typeof sweep?.accept_share_bound === 'number')

@@ -12365,6 +12365,42 @@ def _report_inspector(rv):
 
 @_request_scoped_memos
 @_request_scoped_reader_scheme
+def _refused_window(refusals, seeds):
+    """-> (the line that says the way on, the 95% bound or None, the count
+    of unjudged seeds) for a sweep window in which no seed planned.
+
+    `refusals` are the sweep's reason groups, each with its "scope" and its
+    "seeds". A seed whose scope is "repeat" met a tool that gave no answer
+    (review of #1126): nothing was judged about it, so it counts toward no
+    bound, and a window of only those says to sweep the next window. With no
+    plan in N judged seeds, the share of seeds that plan is below
+    1 - 0.05**(1/N) at 95% confidence (the exact one-sided bound)."""
+    scopes = {g["scope"] for g in refusals}
+    unjudged = sum(len(g["seeds"]) for g in refusals
+                   if g["scope"] == "repeat")
+    judged = seeds - unjudged
+    bound = (1.0 - 0.05 ** (1.0 / judged)) if judged > 0 else None
+    odds = (f"none of the {judged} seed(s) "
+            f"{'judged ' if unjudged else ''}planned, so at most "
+            f"{100.0 * bound:.1f}% of seeds plan under this request "
+            f"(95% bound)") if bound is not None else ""
+    judged_scopes = scopes - {"repeat"}
+    every = "judged " if unjudged else ""
+    way_on = (
+        "every seed above met a tool that gave no answer: nothing about the "
+        "seeds or the request was decided; sweep the next window"
+        if not judged_scopes else
+        f"every {every}reason above is about the request: change what it "
+        "names; other seeds are refused the same way"
+        if judged_scopes == {"request"} else
+        f"every {every}reason above is about that seed's own draw: another "
+        f"seed may plan; {odds}"
+        if judged_scopes == {"seed"} else
+        "change what a request-scope reason names; a seed-scope reason is "
+        f"about that seed's own draw, and another seed may plan; {odds}")
+    return way_on, bound, unjudged
+
+
 def main():
     # One worker process serves many requests: a record emitted before this
     # request's lexicon is built must not carry the previous request's basis.
@@ -14284,21 +14320,10 @@ def main():
                 # that plan is below 1 - 0.05**(1/N) at 95% confidence (the
                 # exact one-sided bound; about 3/N). It is printed and
                 # recorded, so "sweep again" is weighed and not assumed.
-                scopes = {g["scope"] for g in res["refusals"]}
-                bound = 1.0 - 0.05 ** (1.0 / res["seeds"])
-                odds = (f"none of the {res['seeds']} seed(s) planned, so at "
-                        f"most {100.0 * bound:.1f}% of seeds plan under this "
-                        f"request (95% bound)")
-                way_on = (
-                    "every reason above is about the request: change what "
-                    "it names; other seeds are refused the same way"
-                    if scopes == {"request"} else
-                    "every reason above is about that seed's own draw: "
-                    f"another seed may plan; {odds}"
-                    if scopes == {"seed"} else
-                    "change what a request-scope reason names; a seed-scope "
-                    "reason is about that seed's own draw, and another seed "
-                    f"may plan; {odds}")
+                way_on, bound, unjudged = _refused_window(
+                    res["refusals"], res["seeds"])
+                if unjudged:
+                    record["unjudged"] = unjudged
                 _refuse(
                     f"the planner refused every seed in {lo}..{hi - 1}",
                     detail=["no seed planned, so no predicate ran; the "
@@ -14306,7 +14331,8 @@ def main():
                             "seed was refused",
                             way_on],
                     machine={"sweep": {**record,
-                                       "plan_share_bound": round(bound, 4),
+                                       **({"plan_share_bound": round(bound, 4)}
+                                          if bound is not None else {}),
                                        "outcome": "planner refused every seed"}})
             if not res["accepted"]:
                 # WHAT "NONE KEPT" SAYS ABOUT THE NEXT WINDOW (writer plan,

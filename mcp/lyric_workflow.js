@@ -1293,6 +1293,12 @@ function verifiedPlan(v) {
     p.sections.length > 0
   );
 }
+// The seeds of a refused window that the planner judged: all of them, less
+// those that met a tool with no answer (`unjudged`, review of #1126).
+function judgedSeeds(v) {
+  if (!Number.isInteger(v?.swept)) return null;
+  return v.swept - (Number.isInteger(v.unjudged) && v.unjudged > 0 ? v.unjudged : 0);
+}
 export function recordCreation(task, name, args, verdict, isError = false, proof = null) {
   if (isRecoveryOnly(name, args) || neverStarted(verdict)) return;
   const w = workflowFor(task);
@@ -1311,12 +1317,17 @@ export function recordCreation(task, name, args, verdict, isError = false, proof
     )
       return;
     const request = sweepRequest(args);
-    if (verdict.sweep_outcome === 'planner refused every seed' && Number.isInteger(verdict.swept))
-      w.refused_sweep = {
-        request,
-        seeds: (w.refused_sweep?.request === request ? w.refused_sweep.seeds : 0) + verdict.swept,
-      };
-    else delete w.refused_sweep;
+    // Only judged seeds count: a seed that met a tool with no answer says
+    // nothing about the request (review of #1126), so a window of those
+    // adds nothing and breaks no run of refused windows.
+    const judged = judgedSeeds(verdict);
+    if (verdict.sweep_outcome === 'planner refused every seed' && Number.isInteger(judged)) {
+      if (judged > 0)
+        w.refused_sweep = {
+          request,
+          seeds: (w.refused_sweep?.request === request ? w.refused_sweep.seeds : 0) + judged,
+        };
+    } else delete w.refused_sweep;
     // The same count for windows that planned and kept no seed.
     if (verdict.sweep_outcome === 'no seed kept' && Number.isInteger(verdict.swept))
       w.unkept_sweep = {
@@ -2118,6 +2129,8 @@ function withRefusedInARow(task, name, result, args = {}) {
       };
     }
     if (!refused || v.sweep_outcome !== 'planner refused every seed') return block;
+    // A window with no judged seed adds nothing to the run of refused ones.
+    if (!(judgedSeeds(v) > 0)) return block;
     changed = true;
     const bound = Math.round(planShareBound(refused.seeds) * 1e4) / 1e4;
     const { next_call, next, ...rest } = v;
@@ -2125,7 +2138,7 @@ function withRefusedInARow(task, name, result, args = {}) {
       ...block,
       text: JSON.stringify({
         ...rest,
-        ...(refused.seeds > v.swept && typeof v.window_meaning === 'string'
+        ...(refused.seeds > judgedSeeds(v) && typeof v.window_meaning === 'string'
           ? {
               window_meaning:
                 v.window_meaning +

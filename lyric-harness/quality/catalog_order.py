@@ -159,7 +159,8 @@ def _ask(request):
         _drop()
     raise CountDrawUnread(
         f"the count draw in mcp/lyric_form.js could not be read: {why}. "
-        "Nothing was planned; send the same call again.")
+        "Nothing was planned, and nothing was decided about the seed or "
+        "the request.")
 
 
 def table(lines=None):
