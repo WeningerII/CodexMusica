@@ -1729,7 +1729,7 @@ function declarationOnly(v) {
 const fault = () => ({ kind: 'unknown', by: 'writer', call: null });
 // The tool can supply the extent even if an older harness named no outcome.
 // Do not advance on a partial tally or a cursor at odds with the interval.
-function emptySweepStart(v, args) {
+export function emptySweepStart(v, args) {
   const { seed_from, count, next_seed_from } = v.window ?? {};
   if (
     v.exit_code !== 2 ||

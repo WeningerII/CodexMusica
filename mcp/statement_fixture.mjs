@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   FORM_ROWS,
+  nextSweepStart,
   drawList,
   recordCreation,
   statementsOf,
@@ -31,6 +32,32 @@ export function formsFor(args = {}) {
     (r) =>
       (args.lines == null || r.min_lines <= args.lines) &&
       (!fns || r.requires.every((f) => fns.includes(f)))
+  );
+}
+
+// A test that stands in for a completed sweep, not a lost/corrupt result,
+// returns the same complete empty-window shape as an actual dispatch.
+export function completeEmptySweep(task, args) {
+  const { seed_from, count } = args;
+  if (!Number.isInteger(seed_from) || !Number.isInteger(count) || count < 1)
+    throw new Error('A completed sweep fixture needs the effective interval');
+  const v = {
+    exit_code: 2,
+    sweep_outcome: 'no seed kept',
+    swept: count,
+    planned: count,
+    planner_refused: 0,
+    accepted_count: 0,
+    accepted_shown: [],
+    accepted_truncated: false,
+    window: { seed_from, count, next_seed_from: nextSweepStart(seed_from + count) },
+  };
+  return withSessionOutcome(
+    task,
+    'lyric_sweep',
+    { content: [{ type: 'text', text: JSON.stringify(v) }] },
+    null,
+    args
   );
 }
 
