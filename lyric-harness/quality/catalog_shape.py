@@ -354,7 +354,7 @@ def _validate_shape(contract):
 
 
 def resolve_catalog_shape(contract, rng, *, totals, lines=None, functions=None,
-                          form="open", minimum=1, melody_bars=None, check_only=False):
+                          form=None, minimum=1, melody_bars=None, check_only=False):
     """Place the declared roles in order and assign each its native line count."""
     parts = _validate_shape(contract)
     if melody_bars is not None and any("melodyGroup" in part for part in parts):
@@ -366,7 +366,7 @@ def resolve_catalog_shape(contract, rng, *, totals, lines=None, functions=None,
     funcs = [p["role"] for p in parts]
     if functions is not None and set(funcs) - set(functions):
         raise plan.PlanRefused("declared function roster excludes catalog roles")
-    if form not in plan.PLAN_FORMS or set(plan.FORM_REQUIRES.get(form, ())) - set(funcs) or any(
+    if (form is not None and form not in plan.PLAN_FORMS) or set(plan.FORM_REQUIRES.get(form, ())) - set(funcs) or any(
             funcs.count(f) < 2 for f in plan.FORM_RECURS.get(form, ())):
         raise plan.PlanRefused("native form requirement conflicts with the catalog sections")
     issues = grid.placement_findings(funcs, selected_roles=grid.setting_roles(contract))

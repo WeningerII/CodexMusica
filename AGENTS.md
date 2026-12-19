@@ -114,7 +114,7 @@ pipeline plans and grades songs whose every line you write; no connector call re
   A finished `lyric_grade` or `lyric_revise` read with `get_operation` is the song and a short
   verdict: status fields, `blocking` (what stands, and each line a requested obligation could not
   be judged on), a count of notes with `notes_by_code` (the count by kind), `not_checked`
-  (each coverage layer the request did not ask, such as the syllable-to-pulse setting), and,
+  (each coverage layer the request did not ask), and,
   after a grade at exit 0 or 3, `next` (the call that takes this exact draft on). Under a plan
   that replaced the session's first plan, the plan, grade and revise results also carry
   `plan_lineage`: what the first plan declared and the planner bound that this one does not.

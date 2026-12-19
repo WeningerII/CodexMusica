@@ -121,7 +121,7 @@ request never executed. It must not trigger transparent resubmission.
 ## Relation labels in a grade report
 
 A grade report prints each pair's relations as a `+`-joined list of the
-relation types the pair stands in (for example `perfect rhyme+semirhyme`).
+relation types the pair stands in, each by its own name.
 Two labels stand in for an empty list, and they say different things:
 
 - `NO_RELATION`: the pair stands in no relation type at all.

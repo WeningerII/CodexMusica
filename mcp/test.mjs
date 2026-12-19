@@ -9431,10 +9431,14 @@ if (!runs('offline') || PART === null) {
             assert.ok(!res.isError, `lyric_grade answered without isError (title=${title})`);
             return JSON.parse(res.content[1].text);
           };
+          // ~~with no title the question is REFUSED~~ (2026-12-14): a seeded
+          // plan given no title DRAWS one, an unbroken run of the hook line's
+          // words, so the question is neither refused nor answered NO.
           const noTitle = await titleReport(null);
           assert.ok(
-            noTitle.report.includes('TITLE_UNDECLARED'),
-            'with no title the question is REFUSED, not answered'
+            !noTitle.report.includes('TITLE_UNDECLARED') &&
+              !noTitle.report.includes('TITLE_NOT_IN_HOOK'),
+            'with no title the seed draws one inside the hook line'
           );
           const inHook = await titleReport(HOOK_TITLE);
           assert.ok(

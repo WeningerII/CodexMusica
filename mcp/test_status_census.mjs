@@ -205,6 +205,12 @@ const CASES = [
     { exit_code: 2, refusal: '<why>', plan_refusal: { version: 1, scope: 'seed' } },
     { kind: 'next_call', by: 'writer', call: call('lyric_sweep') },
   ],
+  [
+    'a plan refused because a tool the planner reads gave no answer',
+    'lyric_plan',
+    { exit_code: 2, refusal: '<why>', plan_refusal: { version: 1, scope: 'repeat' } },
+    { kind: 'next_call', by: 'writer', call: call('lyric_plan') },
+  ],
   // ── lyric_grade ──
   [
     'a grade with nothing standing',
@@ -767,6 +773,110 @@ test('windows the planner refused whole: one window names the next; a host that 
   }
 });
 
+test('seeds that met a tool with no answer count toward no bound and no refused-in-a-row tally', () => {
+  // Review of #1126: a seed refused with scope "repeat" was never judged.
+  // Every window, count and id comes from the program or a seeded draw.
+  const tool = 'lyric_sweep';
+  const seed =
+    Number(process.env.LYRIC_DRAW_SEED) ||
+    Number(
+      readFileSync(
+        new URL('../lyric-harness/quality/corpus_lines.py', import.meta.url),
+        'utf8'
+      ).match(/^DEFAULT_SEED = (\d+)$/m)[1]
+    );
+  // A seeded draw (mulberry32): the same seed, the same values.
+  let a = seed >>> 0;
+  const r = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const n = CASES_WINDOW.count;
+  assert.ok(n >= 2, 'PREMISE: a window holds a judged and an unjudged seed');
+  const unjudgedOfMixed = 1 + Math.floor(r() * (n - 1));
+  const judgedOfMixed = n - unjudgedOfMixed;
+  const id = CATALOG_IDS[Math.floor(r() * CATALOG_IDS.length)];
+  const seedsOf = (from, size) => Array.from({ length: size }, (_, i) => from + i);
+  const bound = (k) => Math.round(planShareBound(k) * 1e4) / 1e4;
+  const project = (from, sweep) =>
+    _verdictInternals.sweepVerdict(
+      { exit_code: 2 },
+      {
+        code: 2,
+        lyric_result: {
+          version: 1,
+          sweep: {
+            version: 1,
+            swept: n,
+            planned: 0,
+            planner_refused: n,
+            accepted_count: 0,
+            outcome: 'planner refused every seed',
+            ...sweep,
+          },
+        },
+      },
+      { from, n }
+    );
+  const message = `seed ${seed}, window ${n}, ${unjudgedOfMixed} unjudged in the mixed window`;
+  const task = { domain: 'lyrics', phase: 'create' };
+  const args = { catalog_form: id, count: n };
+  const first = CASES_WINDOW.seed_from;
+  const second = nextSweepStart(first + n);
+  const third = nextSweepStart(second + n);
+  // A judged window starts the run of refused windows.
+  const judged = project(first, {
+    planner_refusals: [{ scope: 'seed', seeds: seedsOf(first, n) }],
+    plan_share_bound: bound(n),
+  });
+  recordCreation(task, tool, { ...args, seed_from: first }, judged);
+  assert.equal(task.workflow.refused_sweep.seeds, n, message);
+  // A window of only unjudged seeds: no bound, the meaning names the next
+  // sweep, the outcome is that sweep, and the run's count stays as it was.
+  const unjudged = project(second, {
+    planner_refusals: [{ scope: 'repeat', seeds: seedsOf(second, n) }],
+    unjudged: n,
+  });
+  assert.equal(unjudged.unjudged, n, message);
+  assert.equal(unjudged.plan_share_bound, undefined, message);
+  assert.match(unjudged.window_meaning, /gave no answer.*Sweep the next window\./, message);
+  const sent = { ...args, seed_from: second };
+  assert.deepEqual(
+    outcomeOf(tool, unjudged, sent),
+    { kind: 'next_call', by: 'writer', call: call(tool, { seed_from: third }) },
+    message
+  );
+  recordCreation(task, tool, sent, unjudged);
+  assert.equal(task.workflow.refused_sweep.seeds, n, message);
+  const shown = JSON.parse(
+    withSessionOutcome(
+      task,
+      tool,
+      { content: [{ type: 'text', text: JSON.stringify(unjudged) }] },
+      null,
+      sent
+    ).content[0].text
+  );
+  assert.equal(shown.refused_in_a_row, undefined, message);
+  // A mixed window: the bound and the count use its judged seeds only.
+  const mixed = project(third, {
+    planner_refusals: [
+      { scope: 'seed', seeds: seedsOf(third, judgedOfMixed) },
+      { scope: 'repeat', seeds: seedsOf(third + judgedOfMixed, unjudgedOfMixed) },
+    ],
+    unjudged: unjudgedOfMixed,
+    plan_share_bound: bound(judgedOfMixed),
+  });
+  assert.ok(
+    mixed.window_meaning.includes(`None of the ${judgedOfMixed} seed(s) judged planned`),
+    message
+  );
+  recordCreation(task, tool, { ...args, seed_from: third }, mixed);
+  assert.equal(task.workflow.refused_sweep.seeds, n + judgedOfMixed, message);
+});
+
 test('a session states the seeds refused in a row beside the outcome it worked out from them', () => {
   const { count, seed_from } = CASES_WINDOW;
   const task = { domain: 'lyrics', phase: 'create' };
@@ -1231,6 +1341,17 @@ function started() {
   assert.ok(t.workflow.started, 'the receipts record');
   return t;
 }
+// A new-song task that has swept and not yet planned.
+function swept() {
+  const t = { domain: 'lyrics', phase: 'create' };
+  recordCreation(
+    t,
+    'lyric_sweep',
+    { seed_from: 10, count: 10, want: ['lines<=30'] },
+    { exit_code: 0, accepted_shown: [16, 17] }
+  );
+  return t;
+}
 const parkedRun = (extra = {}) => ({
   key: 'seed:16',
   seed: 16,
@@ -1289,6 +1410,20 @@ test('a host that keeps receipts names the call its own gate admits', () => {
       { seed: 16 },
       { kind: 'unknown', by: 'writer', call: call('lyric_revise', { recover_only: true }) },
       null,
+    ],
+    [
+      'a plan whose catalog tool gave no answer: the same plan call again, admitted',
+      swept(),
+      'lyric_plan',
+      { exit_code: 2, refusal: '<why>', plan_refusal: { version: 1, scope: 'repeat' } },
+      null,
+      { seed: 16, wants: ['lines<=30'] },
+      {
+        kind: 'next_call',
+        by: 'writer',
+        call: call('lyric_plan', { seed: 16, wants: ['lines<=30'] }),
+      },
+      {},
     ],
     [
       'supplied lyrics: a check with a flag',
@@ -1699,7 +1834,7 @@ test('a running operation is read again and never sent again; a dropped connecti
   );
   assert.ok(
     described.description.includes(
-      'When the host fails a call in transport (a 502 answer, a dropped connection), nothing says whether it was queued: send the same call again with the same session_id and arguments. A call that was queued is answered with that same operation and is never run twice.'
+      'If the reply to begin_lyrics was lost before you received a session_id, repeat begin_lyrics with the same phase. If a later call lost its reply, send the same call with the same session_id and arguments. A call that was queued is answered with that same operation and is never run twice.'
     ),
     described.description
   );
@@ -2929,11 +3064,21 @@ async function longestSetting() {
   const { client, close } = await rawClient();
   try {
     const size = (c) => JSON.stringify(c).length;
-    const all = (await automaticFormCandidates({})).sort(
-      (x, y) =>
-        size(y) - size(x) ||
-        (settingKey(x) < settingKey(y) ? -1 : settingKey(x) > settingKey(y) ? 1 : 0)
-    );
+    // The planner's own census of seeds 1 to 6 (the one the longest briefs
+    // below are ranked by) says which settings plan, so those are swept
+    // first; the rest follow in case a sweep and the census disagree. Since
+    // the counts are drawn by seed (#1126), many of the largest settings
+    // plan at none of those seeds, and sweeping each in turn ran this
+    // group out of its time.
+    const { all: listed, ranked } = await automaticDrawCensus();
+    const plans = new Set(ranked.map(([i]) => i));
+    const bySize = (x, y) =>
+      size(y) - size(x) ||
+      (settingKey(x) < settingKey(y) ? -1 : settingKey(x) > settingKey(y) ? 1 : 0);
+    const all = [
+      ...listed.filter((_, i) => plans.has(i)).sort(bySize),
+      ...listed.filter((_, i) => !plans.has(i)).sort(bySize),
+    ];
     for (const contract of all) {
       const selection = catalogSelection({ song_form: contract });
       const r = await client.callTool({
@@ -2970,16 +3115,25 @@ for i, c in enumerate(json.load(sys.stdin)):
         break
 print(json.dumps(out))
 `;
+// One census per process: both searches above and below read it.
+let drawCensus;
+async function automaticDrawCensus() {
+  drawCensus ??= (async () => {
+    const all = await automaticFormCandidates({});
+    const ranked = JSON.parse(
+      execFileSync('python3', ['-B', '-c', BRIEF_CENSUS], {
+        cwd: fileURLToPath(new URL('../lyric-harness', import.meta.url)),
+        input: JSON.stringify(all),
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+      })
+    );
+    return { all, ranked };
+  })();
+  return drawCensus;
+}
 async function longestBriefSettings() {
-  const all = await automaticFormCandidates({});
-  const ranked = JSON.parse(
-    execFileSync('python3', ['-B', '-c', BRIEF_CENSUS], {
-      cwd: fileURLToPath(new URL('../lyric-harness', import.meta.url)),
-      input: JSON.stringify(all),
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    })
-  );
+  const { all, ranked } = await automaticDrawCensus();
   assert.ok(ranked.length > all.length / 2, `${ranked.length} of ${all.length} settings plan`);
   return ranked
     .map(([i, seed, chars]) => ({ contract: all[i], seed, chars }))

@@ -55,7 +55,7 @@ finished `lyric_grade` or `lyric_revise` publishes the song unchanged and a shor
 verdict — exit code, meaning, certification and stop fields, `blocking` (one line per
 flag or banned pair standing, and per line a requested obligation could not be judged
 on), a count of notes with `notes_by_code` (the count by kind), `not_checked`
-(each coverage layer the request did not ask, such as the syllable-to-pulse setting), and,
+(each coverage layer the request did not ask), and,
 after a grade at exit 0 or 3, `next` (the call that takes this exact draft on). Under a plan
 that replaced the session's first plan, the plan, grade and revise results also carry
 `plan_lineage`: what the first plan declared and the planner bound that this one does not.
@@ -194,7 +194,7 @@ installed plugin for these conversations:
 
 | Request or event | Acceptance evidence |
 | --- | --- |
-| “Blend delta blues with dream pop; give the voice a worn sound.” | Catalog IDs resolved; both traditions retained; requested voice edits appear in the exact engine recipe and warnings are read. |
+| “Blend `<one tradition>` with `<another tradition>`; give the voice `<a voice quality>`.” | Catalog IDs resolved; both traditions retained; requested voice edits appear in the exact engine recipe and warnings are read. |
 | “Make that prose,” then change the shared room or move the primary instrument. | Same session/workspace continues; explicit view and edits match the browser engine; output stays at most 1,000 characters in all four formats. |
 | Create a new song with stated structural wants. | Actual sweep, plan, successful screen under that plan, exact-draft grade and revision receipts; declarations preserved across calls. |
 | Check/revise supplied existing lyrics. | Edit phase; actual coverage and stop/certification reported; ChatGPT answers every revise question. |
