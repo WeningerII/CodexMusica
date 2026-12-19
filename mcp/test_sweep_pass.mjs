@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { JOB_STORE_WIRE_LIMITS, JobStore, requestDigest } from './job_store.js';
-import { LYRIC_TOOL_SCHEMAS, MAX_WRITE_LINES } from './lyric_tools.js';
+import { LYRIC_TOOL_SCHEMAS, MAX_WRITE_LINES, PLAN_FORMS } from './lyric_tools.js';
 import {
   automaticSweepArgs,
   LINES_FLOOR,
@@ -39,6 +39,13 @@ import {
 import { buildWorkflowServer } from './workflow_tools.js';
 import { sweepCompletionBody } from './sweep_save_payload.js';
 import { sweepPassEvidenceSizing } from './sweep_pass_evidence_sizing.js';
+import {
+  applySuppliedCoordinateRelease,
+  releaseSuppliedUnit,
+  startSuppliedSweep,
+  suppliedSweepArgs,
+} from './supplied_sweep_chain.js';
+
 
 function receiptReport(receipt) {
   return JSON.stringify({
@@ -603,7 +610,7 @@ test('B2 admits the genuine first witness and continues a damaged public empty r
   }
 });
 
-test('a supplied automatic sweep keeps independent stock no-hit wording and has no B2 intent', async () => {
+test('a supplied sweep keeps stock measurements and has no B2 intent before its last link', async () => {
   const seed = randomInt(MAX_SWEEP_START + 1);
   const schema = LYRIC_TOOL_SCHEMAS.lyric_sweep;
   const width = sweepCount(seed, schema.count);
@@ -618,7 +625,6 @@ test('a supplied automatic sweep keeps independent stock no-hit wording and has 
     report: v.report,
     meaning: v.meaning,
     refusal: v.refusal,
-    outcome: v.outcome,
     catalog_sweep: v.catalog_sweep,
     planner_refusals: v.planner_refusals,
     more_planner_refusals: v.more_planner_refusals,
@@ -658,6 +664,16 @@ test('a supplied automatic sweep keeps independent stock no-hit wording and has 
     assert.equal(stored.intent.sweep_pass_admission, undefined);
     assert.equal(stored.response.body.session.sweep_pass, undefined);
     assert.deepEqual(exact(verdictOf(stored.response.body.result)), exact(old));
+    const routed = active.status(pending.operation_id, 'lyrics', { deliver: true });
+    assert.equal(routed.outcome.call.tool, 'lyric_sweep');
+    assert.equal(routed.completed_windows, 1);
+    assert.equal(routed.sweep_chain_stop, width === 1 ? 'released' : 'window');
+    if (width === 1) {
+      assert.equal(routed.released_fields.length, 1);
+      assert.equal(routed.kept_fields.length, 1);
+    } else {
+      assert.deepEqual(routed.outcome.call.args, { ...request, seed_from: nextSweepStart(seed + width) });
+    }
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
@@ -881,6 +897,135 @@ test('the maximum actual manifest extent is a real sized completion and reopens'
     const clean = sessions.open('lyrics', terminal.outcome.call.args);
     assert.notEqual(store.get(clean.operation_id).response.body.session.song, session.song);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('releasing a coordinate clears exactly its sticky state on successor admission', () => {
+  const draw = randomInt(MAX_SWEEP_START + 1);
+  const seed_from = randomInt(MAX_SWEEP_START + 1);
+  const count = sweepCount(seed_from, LYRIC_TOOL_SCHEMAS.lyric_sweep.count);
+  console.log(JSON.stringify({ supplied_coordinate_draw: draw, seed_from, count }));
+  let chain = startSuppliedSweep({ seed_from, count }, ['seed_from', 'count'], draw);
+  const session = { drawn_sweep_start: seed_from, sweep_start_origin: 'given', given_sweep_count: count };
+  for (const key of chain.order) {
+    chain = releaseSuppliedUnit(chain);
+    assert(!Object.hasOwn(suppliedSweepArgs(chain), key));
+    assert.deepEqual(chain.resetCoordinates, [key]);
+    if (key === 'seed_from') assert.equal(session.drawn_sweep_start, seed_from);
+    else assert.equal(session.given_sweep_count, count);
+    chain = applySuppliedCoordinateRelease(session, chain);
+    assert.deepEqual(chain.resetCoordinates, []);
+    if (key === 'seed_from') assert.equal(session.drawn_sweep_start, undefined);
+    else assert.equal(session.given_sweep_count, undefined);
+  }
+  assert.deepEqual(suppliedSweepArgs(chain), {});
+  assert.deepEqual(session, { sweep_start_origin: 'drawn' });
+});
+
+test('supplied catalog pin refusal names and admits one corrected sweep and its plan', async () => {
+  const seed = randomInt(MAX_SWEEP_START + 1);
+  const frame = await automaticFormCandidates({ seed_from: seed });
+  const selected = frame[randomInt(frame.length)];
+  const form = selected.id;
+  // Derived beyond the curated catalog, not a hand-picked invalid setting.
+  const variant = Math.max(...frame.map((entry) => entry.variant)) + frame.length;
+  const dir = mkdtempSync(path.join(tmpdir(), 'supplied-pin-route-'));
+  console.log(JSON.stringify({ supplied_seed: seed, form, variant }));
+  const sessions = new WorkflowSessions({
+    store: new JobStore(dir), drawSweepStart: () => seed,
+  });
+  const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'supplied-pin-route', version: '1' });
+  try {
+    await server.connect(a);
+    await client.connect(b);
+    const call = async (name, args) => {
+      const out = await client.callTool({ name, arguments: args });
+      assert(out.structuredContent);
+      return out.structuredContent;
+    };
+    async function follow(session_id, { tool, args }) {
+      const sent = await call(tool, { ...args, session_id });
+      await sessions.wait(sent.operation_id);
+      return call('get_operation', { operation_id: sent.operation_id });
+    }
+    const start = await call('begin_lyrics', { phase: 'create' });
+    const first = await follow(start.session_id, {
+      tool: 'lyric_sweep', args: { catalog_form: form, catalog_variant: variant },
+    });
+    assert.equal(first.sweep_chain_stop, 'refused', receiptReport(first));
+    assert.equal(first.completed_windows, 0);
+    assert.deepEqual(first.released_fields, ['catalog_variant']);
+    assert.deepEqual(first.kept_fields, ['catalog_form']);
+    const block = first.tool_result.content.map((item) => {
+      try { return JSON.parse(item.text); } catch { return null; }
+    }).find((item) => item?.refused?.length);
+    assert(block.refused.some((row) => row.path === 'catalog_variant'));
+    assert.deepEqual(first.outcome.call, { tool: 'lyric_sweep', args: { catalog_form: form } });
+    let completed = await follow(first.session_id, first.outcome.call);
+    for (let windows = 1; windows < 42 && completed.outcome?.call?.tool === 'lyric_sweep'; windows++)
+      completed = await follow(completed.session_id, completed.outcome.call);
+    assert.equal(completed.outcome?.call?.tool, 'lyric_plan', receiptReport(completed));
+    const plan = await follow(completed.session_id, completed.outcome.call);
+    assert.equal(verdictOf(plan.tool_result)?.exit_code, 0, receiptReport(plan));
+  } finally {
+    await client.close();
+    await server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('legacy form correction reaches the existing empty-link pass and its clean opener', async () => {
+  const seed = randomInt(MAX_SWEEP_START + 1);
+  const form = PLAN_FORMS[randomInt(PLAN_FORMS.length)];
+  const width = LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue;
+  const dir = mkdtempSync(path.join(tmpdir(), 'supplied-legacy-opener-'));
+  console.log(JSON.stringify({ supplied_legacy_seed: seed, form, width }));
+  const executed = [];
+  const sessions = new WorkflowSessions({
+    store: new JobStore(dir),
+    drawSweepStart: () => seed,
+    drawSweepCount: () => width,
+    sweepPassFixture: () => ({ length: 2, cutAfter: null, induceNoHit: true }),
+    execute: (session, tool, args) => {
+      executed.push({ ...args });
+      return executeNative(session, tool, args);
+    },
+  });
+  const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'supplied-legacy-opener', version: '1' });
+  try {
+    await server.connect(a);
+    await client.connect(b);
+    const call = async (name, args) => {
+      const out = await client.callTool({ name, arguments: args });
+      assert(out.structuredContent);
+      return out.structuredContent;
+    };
+    async function follow(session_id, { tool, args }) {
+      const sent = await call(tool, { ...args, session_id });
+      await sessions.wait(sent.operation_id);
+      return call('get_operation', { operation_id: sent.operation_id });
+    }
+    const start = await call('begin_lyrics', { phase: 'create' });
+    const legacy = await follow(start.session_id, { tool: 'lyric_sweep', args: { form } });
+    assert.equal(legacy.sweep_chain_stop, 'legacy_form', receiptReport(legacy));
+    assert.deepEqual(legacy.released_fields, ['form']);
+    assert.deepEqual(legacy.outcome.call, { tool: 'lyric_sweep', args: {} });
+    const end = await follow(legacy.session_id, legacy.outcome.call);
+    const record = sessions.store.get(end.operation_id);
+    assert.equal(record.intent.sweep_pass_admission.version, 1);
+    assert.equal(record.response.body.session.sweep_start_origin, 'drawn');
+    assert.deepEqual(executed.at(-1), { seed_from: seed, count: width });
+    assert.deepEqual(end.outcome.call, { tool: 'begin_lyrics', args: { phase: 'create' } });
+    const newSession = await call(end.outcome.call.tool, end.outcome.call.args);
+    assert(newSession.session_id && newSession.session_id !== end.session_id);
+  } finally {
+    await client.close();
+    await server.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
