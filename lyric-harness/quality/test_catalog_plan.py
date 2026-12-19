@@ -1266,6 +1266,23 @@ class CountDrawChildTests(unittest.TestCase):
             _ANSWER_SECONDS=1)
         self.assertIn("did not answer within 1 seconds", said)
 
+    def test_both_tries_end_inside_the_calls_own_deadline(self):
+        # A call through the connector carries its deadline; a child that
+        # never answers is refused before it, with the delivery reserve the
+        # connector keeps, however long `_ANSWER_SECONDS` is.
+        import os
+        import time
+        self._deferred_setting()  # the catalog table, read before the clock
+        left = 3.0
+        with patch.dict(os.environ, {"LYRIC_REQUEST_DEADLINE_MS":
+                                     str((time.time() + left) * 1000)}):
+            began = time.monotonic()
+            self._refused(_SERVE="process.stdin.on('data', () => {});",
+                          _ANSWER_SECONDS=300)
+            took = time.monotonic() - began
+        self.assertLess(took, left, f"refused after {took:.2f}s, past the "
+                                    f"{left}s the call had")
+
     def test_a_child_killed_mid_draw_is_refused(self):
         said = self._refused(
             _SERVE="process.stdin.once('data', () => process.exit(0));")
@@ -1304,8 +1321,14 @@ class CountDrawChildTests(unittest.TestCase):
                     patch.object(catalog_order, name, unread), \
                     self.assertRaises(plan.PlanRefused) as caught:
                 plan._plan_drawn_shape(seed)
+            self.assertIsInstance(caught.exception, plan.ToolUnanswered)
             self.assertNotIsInstance(caught.exception, plan.SeedRefused)
             self.assertIn("send the same call again", str(caught.exception))
+        # ...and a sweep records it as neither the seed's nor the request's
+        # refusal, so the server names the same call again.
+        with patch.object(catalog_order, "order", unread):
+            _seed, kind, _held, why = plan._sweep_one((seed, [], {}))
+        self.assertEqual((kind, why[0]), ("refused", "repeat"))
 
 
 class StatedLengthDrawTests(unittest.TestCase):

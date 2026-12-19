@@ -198,7 +198,7 @@ __all__ = ["PLAN_FORMS", "ENVELOPE", "EXACT_ENUM_MAX",
            "word_place_lines", "longest_line_words",
            "line_count_gaps", "song_line_counts",
            "GENERATOR_ROSTER", "ZERO_LINE_FUNCTIONS", "PlanRefused",
-           "SeedRefused", "JointRefused", "REDRAW_BOUND",
+           "SeedRefused", "JointRefused", "ToolUnanswered", "REDRAW_BOUND",
            "make_plan", "fill_plan", "writer_brief", "grading_command",
            "render_song", "section_header", "timing_head",
            "meter_dims", "meter_space_size", "bell",
@@ -228,6 +228,15 @@ class SeedRefused(PlanRefused):
     planner refusal reads only the declaration and stays `PlanRefused`.
     A subclass, so every `except PlanRefused` still catches it; the sweep
     reads the class to say which kind of refusal a seed met."""
+
+
+class ToolUnanswered(PlanRefused):
+    """A refusal because a tool the planner reads gave no answer (the
+    catalog's `node` child, `catalog_order.CountDrawUnread`), not because of
+    what a seed drew or what the request asked: nothing was decided about
+    either, so the next call is the same call again (review of #1126, C).
+    A subclass, so every `except PlanRefused` still catches it; the sweep and
+    the plan verb read the class to record the refusal's scope as "repeat"."""
 
 
 class JointRefused(SeedRefused):
@@ -4975,7 +4984,9 @@ def _sweep_one(job):
     try:
         p = make_plan(seed=s, _recurrence_wants=wants, **plan_kw)
     except PlanRefused as exc:
-        scope = "seed" if isinstance(exc, SeedRefused) else "request"
+        scope = ("seed" if isinstance(exc, SeedRefused)
+                 else "repeat" if isinstance(exc, ToolUnanswered)
+                 else "request")
         # THE REASON IS THE REFUSAL'S WHOLE FIRST LINE (writer plan, stage 2).
         # It was cut at 240 characters, which is mid-word in every refusal a
         # one-function roster draws: a caller read "...with tee" and could
@@ -5096,9 +5107,9 @@ def _plan_drawn_shape(seed, **kw):
     try:
         contracts = catalog_order.order(seed, lines=lines)
     except catalog_order.CountDrawUnread as exc:
-        # The catalog's `node` child gave no answer: the request is refused
-        # with the next call, never a traceback.
-        raise PlanRefused(str(exc)) from None
+        # The catalog's `node` child gave no answer: refused with the same
+        # call as the next one, never a traceback.
+        raise ToolUnanswered(str(exc)) from None
     if kw.get("wants"):
         # A sweep tries the seed across shapes before conditioning any draw.
         recurrence = kw.get("_recurrence_wants")
@@ -5107,6 +5118,8 @@ def _plan_drawn_shape(seed, **kw):
         try:
             base = _plan_drawn_shape(seed, **dict(
                 kw, wants=(), _recurrence_wants=recurrence))
+        except ToolUnanswered:
+            raise
         except PlanRefused:
             base = None
         if base is not None and all(sweep_holds(base, w) for w in kw["wants"]):
@@ -5131,7 +5144,7 @@ def _plan_drawn_shape(seed, **kw):
             drawn_settings, counts_draw = catalog_order.drawn_counts(
                 listed, seed, lines, limits)
         except catalog_order.CountDrawUnread as exc:
-            raise PlanRefused(str(exc)) from None
+            raise ToolUnanswered(str(exc)) from None
         if taken:
             drawn_settings = drawn_settings[taken - 1:taken]
         if not drawn_settings:

@@ -1882,7 +1882,11 @@ export function outcomeOf(tool, v, args = {}) {
         callOf('lyric_grade', { seed: request.seed, ...catalogSelection(v.plan_request) })
       );
     }
-    if (code !== 2 || !['request', 'seed'].includes(v.plan_refusal?.scope)) return fault();
+    if (code !== 2 || !['request', 'seed', 'repeat'].includes(v.plan_refusal?.scope))
+      return fault();
+    // Refused because a tool the planner reads gave no answer: nothing was
+    // decided about the seed or the request, so the same call goes again.
+    if (v.plan_refusal.scope === 'repeat') return takeOn(callOf('lyric_plan', args));
     // Refused for what this seed drew: the sweep finds another seed. Refused
     // for the request: the declaration is the person's to change.
     return v.plan_refusal?.scope === 'seed'
@@ -2281,12 +2285,18 @@ export function planNext(call, lines) {
   return formatNextCall({ ...call, lines }).replace(/^NEXT: /, 'Call ');
 }
 // A REFUSED PLAN'S NEXT STEP (writer plan, stage 2). The planner records
-// whether it refused what this seed drew or the request itself
-// (`plan_refusal.scope`, the exception's class). "Another seed" is said only
+// whether it refused what this seed drew, the request itself, or neither
+// because a tool it reads gave no answer (`plan_refusal.scope`, the
+// exception's class; "repeat" since the review of #1126). "Another seed" is said only
 // for the first: a fault in the request is refused the same way on every
 // seed. The second sentence states the gate's own rule for what a changed
 // request needs (the plan repeats the sweep's SWEEP_COORDINATES and `want`).
 export function planRefusedNext(scope) {
+  if (scope === 'repeat')
+    return (
+      'This refusal is about neither this seed nor the request: a tool the planner reads gave no ' +
+      'answer, and nothing was planned. Call lyric_plan again with the same arguments.'
+    );
   return scope === 'seed'
     ? 'This refusal is about what this seed drew, not about the request: another seed under the ' +
         'same declarations may plan. Call lyric_sweep for further seeds, then lyric_plan with one ' +

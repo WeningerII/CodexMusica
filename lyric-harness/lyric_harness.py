@@ -14384,6 +14384,8 @@ def main():
             # per-line findings ride with it.
             record = {"version": 1,
                       "scope": ("seed" if isinstance(e, PLN.SeedRefused)
+                                else "repeat"
+                                if isinstance(e, PLN.ToolUnanswered)
                                 else "request")}
             if getattr(e, "codes", ()):
                 record["codes"] = list(e.codes)

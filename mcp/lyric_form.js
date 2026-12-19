@@ -453,16 +453,18 @@ function boundsText(limits) {
 function drawCounts(variant, seed, lines, limits = null) {
   const next = countInts(seed, variant.id, variant.variant);
   if (lines == null) return drawFree(variant, seed, null, limits, next);
-  // With a stated length, three steps, each only when the one before it
-  // offered nothing:
-  //   1. the vectors of that length (with a length model);
+  // With a stated length, a setting FITS it when its known lines equal it,
+  // or, when it leaves a section's length open, when its known lines are at
+  // or under it (`fitsLines`, main's rule). Three steps, each only when the
+  // one before it offered nothing:
+  //   1. the drawn vectors that fit the stated length (with a length model);
   //   2. the draw with no length, inside the stated length, keeping the
-  //      settings that fit it: a setting that leaves a section's length open
-  //      fits any stated length at or above its known lines;
-  //   3. the settings the length filter took before counts were drawn (the
-  //      kept sample and the first vector the length search finds), in a
-  //      drawn order. Only a length neither draw reached comes here, so a
-  //      stated length served before is never lost.
+  //      settings that fit it;
+  //   3. not a draw of the counts: the settings the length filter took
+  //      before counts were drawn (the kept sample and the first vector the
+  //      length search finds), only their order drawn. Only a length neither
+  //      draw reached comes here, so a stated length served before is never
+  //      lost; the record says `outcome: 'kept'`.
   variant.model ??= lengthModel(variant) ?? false;
   if (variant.model) {
     const found = drawLength(variant, lines, next, seed, limits);

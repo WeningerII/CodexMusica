@@ -15,6 +15,7 @@ import os
 import random
 import select
 import subprocess
+import time
 
 __all__ = ["table", "forms", "order", "drawn_counts", "CountDrawUnread"]
 
@@ -67,11 +68,32 @@ def _stop(server):
         server.stdout.close()
 
 
-#: How long one answer may take before the child counts as gone: the bound
+#: How long one answer may take before the child counts as gone, when the
+#: call has no deadline of its own (a run from the command line): the bound
 #: the table read had when it ran a `node` of its own (a 300-second
 #: timeout); a table read is the longest answer the child gives, and a count
-#: draw is a small part of one.
+#: draw is a small part of one. A call through the connector carries its
+#: deadline (`LYRIC_REQUEST_DEADLINE_MS`), and `_wait_seconds` keeps every
+#: wait inside it.
 _ANSWER_SECONDS = 300
+
+
+def _wait_seconds():
+    """-> how long the next answer may take. Without a call deadline,
+    `_ANSWER_SECONDS`. With one, no longer than the time left before it,
+    less the delivery reserve the connector itself keeps before a deadline
+    (mcp/python_bridge.js: 5% of what is left, at most one second), so a
+    refusal is raised and delivered before the call is cut. The two tries in
+    `_ask` each read it again, so together they never pass the deadline."""
+    raw = os.environ.get("LYRIC_REQUEST_DEADLINE_MS")
+    try:
+        left = float(raw) / 1000 - time.time()
+    except (TypeError, ValueError):
+        return _ANSWER_SECONDS
+    if left != left:  # NaN
+        return _ANSWER_SECONDS
+    reserve = min(1.0, max(0.0, left * 0.05))
+    return max(0.0, min(_ANSWER_SECONDS, left - reserve))
 
 
 def _start():
@@ -107,7 +129,7 @@ def _ask(request):
 
     A child that has died since the last draw is started again once, so two
     tries: the first may meet the dead child, the second meets a fresh one.
-    When neither answers inside `_ANSWER_SECONDS`, or `node` cannot start,
+    When neither answers inside `_wait_seconds()`, or `node` cannot start,
     the plan is REFUSED with its next step (`CountDrawUnread`, which the
     planner turns into its refusal), never a traceback (owner's
     ruling, 2026-12-14: every stop ends in a call, at exit 0). Passing over
@@ -122,13 +144,13 @@ def _ask(request):
                 _start()
             _SERVER.stdin.write(line)
             _SERVER.stdin.flush()
-            ready, _, _ = select.select([_SERVER.stdout], [], [],
-                                        _ANSWER_SECONDS)
+            wait = _wait_seconds()
+            ready, _, _ = select.select([_SERVER.stdout], [], [], wait)
             answer = _SERVER.stdout.readline() if ready else ""
             if answer:
                 return json.loads(answer)
             why = ("it did not answer within "
-                   f"{_ANSWER_SECONDS} seconds" if not ready
+                   f"{wait:g} seconds" if not ready
                    else "it stopped without answering")
         except FileNotFoundError:
             why = "`node` could not be started"

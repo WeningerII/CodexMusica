@@ -199,6 +199,12 @@ const CASES = [
     { exit_code: 2, refusal: '<why>', plan_refusal: { version: 1, scope: 'seed' } },
     { kind: 'next_call', by: 'writer', call: call('lyric_sweep') },
   ],
+  [
+    'a plan refused because a tool the planner reads gave no answer',
+    'lyric_plan',
+    { exit_code: 2, refusal: '<why>', plan_refusal: { version: 1, scope: 'repeat' } },
+    { kind: 'next_call', by: 'writer', call: call('lyric_plan') },
+  ],
   // ── lyric_grade ──
   [
     'a grade with nothing standing',
@@ -1225,6 +1231,17 @@ function started() {
   assert.ok(t.workflow.started, 'the receipts record');
   return t;
 }
+// A new-song task that has swept and not yet planned.
+function swept() {
+  const t = { domain: 'lyrics', phase: 'create' };
+  recordCreation(
+    t,
+    'lyric_sweep',
+    { seed_from: 10, count: 10, want: ['lines<=30'] },
+    { exit_code: 0, accepted_shown: [16, 17] }
+  );
+  return t;
+}
 const parkedRun = (extra = {}) => ({
   key: 'seed:16',
   seed: 16,
@@ -1283,6 +1300,20 @@ test('a host that keeps receipts names the call its own gate admits', () => {
       { seed: 16 },
       { kind: 'unknown', by: 'writer', call: call('lyric_revise', { recover_only: true }) },
       null,
+    ],
+    [
+      'a plan whose catalog tool gave no answer: the same plan call again, admitted',
+      swept(),
+      'lyric_plan',
+      { exit_code: 2, refusal: '<why>', plan_refusal: { version: 1, scope: 'repeat' } },
+      null,
+      { seed: 16, wants: ['lines<=30'] },
+      {
+        kind: 'next_call',
+        by: 'writer',
+        call: call('lyric_plan', { seed: 16, wants: ['lines<=30'] }),
+      },
+      {},
     ],
     [
       'supplied lyrics: a check with a flag',

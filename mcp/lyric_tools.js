@@ -2240,7 +2240,9 @@ function sweepVerdict(v, r, { from, n }) {
             : '')
         : reasons.some((g) => g?.scope === 'request')
           ? 'the planner refused every seed in this window for a reason about the request itself; the predicates never ran.'
-          : 'the planner refused every seed in this window; the predicates never ran.';
+          : reasons.some((g) => g?.scope === 'repeat')
+            ? 'the planner could not plan any seed in this window because a tool it reads gave no answer; nothing about the seeds or the request was decided, and the predicates never ran.'
+            : 'the planner refused every seed in this window; the predicates never ran.';
     else if (r.code === 2 && !unkept) {
       if (typeof sweep?.accept_share_bound === 'number')
         v.accept_share_bound = sweep.accept_share_bound;
@@ -3476,7 +3478,7 @@ export function registerLyricTools(server, tool) {
         }
         // A refused plan says whether another seed can help, from the
         // planner's own record and never from its sentence.
-        if (r.code === 2 && ['seed', 'request'].includes(verdict.plan_refusal?.scope))
+        if (r.code === 2 && ['seed', 'request', 'repeat'].includes(verdict.plan_refusal?.scope))
           verdict.next = planRefusedNext(verdict.plan_refusal.scope);
         return verdict;
       })
