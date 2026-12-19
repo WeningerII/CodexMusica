@@ -1827,8 +1827,7 @@ export function retainedDraftCall(task, accepted) {
 }
 
 export function outcomeOf(tool, v, args = {}) {
-  if (tool === 'lyric_sweep' && requestContext().sweepPass && v?.sweep_pass)
-    return v.outcome;
+  if (tool === 'lyric_sweep' && requestContext().sweepPass && v?.sweep_pass) return v.outcome;
   if (!v || typeof v !== 'object' || !Number.isInteger(v.exit_code))
     return tool === 'lyric_sweep' ? fault() : null;
   if (neverStarted(v)) return takeOn(callOf(tool, args));
@@ -2026,8 +2025,7 @@ export function withOutcome(tool, result, args = {}, derive = outcomeOf) {
 // what a refusal's NEXT is printed from, so the two name the same call.
 // `carried` is the run the host holds AFTER this result.
 export function sessionOutcome(task, name, v, carried, args = {}) {
-  if (name === 'lyric_sweep' && requestContext().sweepPass && v?.sweep_pass)
-    return v.outcome;
+  if (name === 'lyric_sweep' && requestContext().sweepPass && v?.sweep_pass) return v.outcome;
   const base = outcomeOf(name, v, args);
   if (name === 'lyric_screen' && v?.exit_code === 1) {
     const next = !carried && retainedDraftCall(task);

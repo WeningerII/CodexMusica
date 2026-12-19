@@ -4891,7 +4891,11 @@ export function registerLyricTools(server, tool) {
         const preparedCandidates = prepared?.candidates;
         if (preparedCandidates) {
           pass = sweepPass.prepare(
-            a, preparedCandidates, prepared.cutAfter, prepared.induceNoHit, prepared.expireClock
+            a,
+            preparedCandidates,
+            prepared.cutAfter,
+            prepared.induceNoHit,
+            prepared.expireClock
           );
           if (!pass.run) return null;
         }

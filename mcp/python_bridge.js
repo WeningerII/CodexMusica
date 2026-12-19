@@ -461,9 +461,7 @@ export function createPythonBridge({
     const external = Math.min(deadline(options), deadline(context));
     // Leave response serialization/SDK delivery headroom when an upstream
     // deadline exists. A short test or caller deadline gets proportional room.
-    const reserve = Number.isFinite(external)
-      ? toolDeliveryReserveMs(external - at)
-      : 0;
+    const reserve = Number.isFinite(external) ? toolDeliveryReserveMs(external - at) : 0;
     const signals = [...new Set([options?.signal, context.signal].filter(Boolean))];
     const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
     const callTimeoutMs =

@@ -19,8 +19,10 @@ export function createSweepSaveReserve({ floorMs, now }) {
       if (!Number.isFinite(callMs) || !Number.isFinite(unitMs) || callMs <= 0 || unitMs <= 0)
         throw new RangeError('Sweep admission requires the call and whole-unit allowances');
       // Tuning cannot itself displace a whole unit from the native call.
-      return Math.min(Math.max(0, callMs - unitMs),
-        Math.max(floorMs, SAVE_HEADROOM_FACTOR * slowest));
+      return Math.min(
+        Math.max(0, callMs - unitMs),
+        Math.max(floorMs, SAVE_HEADROOM_FACTOR * slowest)
+      );
     },
     observedWorst: () => slowest,
   };
@@ -41,30 +43,53 @@ export function appendSweepInterval(packed, row, width) {
     ![swept, planned, accepted].every((n) => Number.isSafeInteger(n) && n >= 0 && n <= width) ||
     (requestOnly ? swept !== 0 || planned !== 0 || accepted !== 0 : swept !== width) ||
     accepted > planned
-  ) throw new TypeError('Unreadable native sweep disposition');
-  return Buffer.concat([prior, Buffer.from([requestOnly ? 1 : 2, swept, planned, accepted])])
-    .toString('base64');
+  )
+    throw new TypeError('Unreadable native sweep disposition');
+  return Buffer.concat([
+    prior,
+    Buffer.from([requestOnly ? 1 : 2, swept, planned, accepted]),
+  ]).toString('base64');
 }
 
 export function verifySweepPrefix({ cursor, identity, hash, width, settingCount }) {
-  if (!cursor || cursor.version !== 1 || cursor.identity !== identity ||
-      !Number.isSafeInteger(cursor.index) || cursor.index < 0 || cursor.index >= settingCount ||
-      typeof cursor.packed !== 'string') return null;
+  if (
+    !cursor ||
+    cursor.version !== 1 ||
+    cursor.identity !== identity ||
+    !Number.isSafeInteger(cursor.index) ||
+    cursor.index < 0 ||
+    cursor.index >= settingCount ||
+    typeof cursor.packed !== 'string'
+  )
+    return null;
   const raw = Buffer.from(cursor.packed, 'base64');
-  if (raw.toString('base64') !== cursor.packed || raw.length !== cursor.index * B2_ENTRY_BYTES ||
-      cursor.proof !== hash([identity, cursor.index, cursor.packed])) return null;
+  if (
+    raw.toString('base64') !== cursor.packed ||
+    raw.length !== cursor.index * B2_ENTRY_BYTES ||
+    cursor.proof !== hash([identity, cursor.index, cursor.packed])
+  )
+    return null;
   for (let at = 0; at < raw.length; at += B2_ENTRY_BYTES) {
     const [code, swept, planned, accepted] = raw.subarray(at, at + B2_ENTRY_BYTES);
-    if (accepted || (code === 1 ? swept || planned :
-      code !== 2 || swept !== width || planned > swept)) return null;
+    if (
+      accepted ||
+      (code === 1 ? swept || planned : code !== 2 || swept !== width || planned > swept)
+    )
+      return null;
   }
   return { index: cursor.index, packed: cursor.packed };
 }
 
 export function applyNativeSweepRows({ prefix, record, identity, hash, width, settingCount }) {
-  if (!record || record.version !== 1 || record.scope !== identity ||
-      record.first !== prefix.index || !Array.isArray(record.rows) ||
-      record.rows.length > settingCount - prefix.index) return null;
+  if (
+    !record ||
+    record.version !== 1 ||
+    record.scope !== identity ||
+    record.first !== prefix.index ||
+    !Array.isArray(record.rows) ||
+    record.rows.length > settingCount - prefix.index
+  )
+    return null;
   let packed = prefix.packed;
   let witnessed = false;
   try {
@@ -72,23 +97,25 @@ export function applyNativeSweepRows({ prefix, record, identity, hash, width, se
       if (!Array.isArray(row) || row.length !== 4 || witnessed) return null;
       const [code, swept, planned, accepted] = row;
       if (code !== 1 && code !== 2) return null;
-      packed = appendSweepInterval(packed, {requestOnly: code === 1, swept, planned, accepted}, width);
+      packed = appendSweepInterval(
+        packed,
+        { requestOnly: code === 1, swept, planned, accepted },
+        width
+      );
       witnessed = accepted > 0;
     }
   } catch {
     return null;
   }
   const index = prefix.index + record.rows.length;
-  return { version: 1, identity, index, packed, witnessed,
-    proof: hash([identity, index, packed]) };
+  return { version: 1, identity, index, packed, witnessed, proof: hash([identity, index, packed]) };
 }
 
 export function classifyNativeSweepPass({ state, status, exitCode, settingCount, previousIndex }) {
   if (!state) return 'unusable';
   if (status === 'swept' && exitCode === 0 && state.witnessed) return 'witness';
   if (state.witnessed) return 'unusable';
-  if (status === 'sweep_empty' && exitCode === 2 && state.index === settingCount)
-    return 'empty';
+  if (status === 'sweep_empty' && exitCode === 2 && state.index === settingCount) return 'empty';
   if (status === 'sweep_cut' && exitCode === 4 && state.index < settingCount)
     return state.index === previousIndex ? 'no_credit' : 'cut';
   return 'unusable';
@@ -97,23 +124,39 @@ export function classifyNativeSweepPass({ state, status, exitCode, settingCount,
 // Pending admission is independent from the cursor and authorizes one reset.
 // A transport that does not prove dispatch never spends interval credit.
 export function nextSweepCustody({
-  admission, cursor, record, width, settingCount, identity, hash, confirmed,
-  status, exitCode,
+  admission,
+  cursor,
+  record,
+  width,
+  settingCount,
+  identity,
+  hash,
+  confirmed,
+  status,
+  exitCode,
 }) {
   let base = { index: 0, packed: '' };
   if (cursor) {
-    base = verifySweepPrefix({cursor, identity, hash, width, settingCount});
-    if (!base)
-      return admission.resetUsed ? { kind: 'fault' } : { kind: 'reset_from_admission' };
+    base = verifySweepPrefix({ cursor, identity, hash, width, settingCount });
+    if (!base) return admission.resetUsed ? { kind: 'fault' } : { kind: 'reset_from_admission' };
   }
   if (!confirmed) return { kind: 'unobserved', cursor };
   const state = applyNativeSweepRows({
-    prefix: base, record, identity, hash, width, settingCount,
+    prefix: base,
+    record,
+    identity,
+    hash,
+    width,
+    settingCount,
   });
   const kind = classifyNativeSweepPass({
-    state, status, exitCode, settingCount, previousIndex: base.index,
+    state,
+    status,
+    exitCode,
+    settingCount,
+    previousIndex: base.index,
   });
-  if (kind === 'unusable' || kind === 'no_credit') return {kind, cursor};
+  if (kind === 'unusable' || kind === 'no_credit') return { kind, cursor };
   return { kind, state };
 }
 
@@ -137,9 +180,9 @@ export function sweepEvidenceBounds(settingCount) {
   const windowBytes = settingCount * B2_ENTRY_BYTES;
   const encodedWindowBytes = 4 * Math.ceil(windowBytes / 3);
   const maximumPackedBytes = SWEEP_EPISODE_MAX_WINDOWS * encodedWindowBytes;
-  if (![windowBytes,encodedWindowBytes,maximumPackedBytes].every(Number.isSafeInteger))
+  if (![windowBytes, encodedWindowBytes, maximumPackedBytes].every(Number.isSafeInteger))
     throw new RangeError('Sweep manifest evidence size does not fit');
-  return {windowBytes,encodedWindowBytes,maximumPackedBytes};
+  return { windowBytes, encodedWindowBytes, maximumPackedBytes };
 }
 
 const SWEEP_MISSED_COMMIT_STOP = 2; // Consecutive misses per operation chain; retry policy, not timing.
@@ -167,14 +210,29 @@ export function sweepMissedCommitRoute({ previousMisses, operationId }) {
 // until its successor is committed. Neither native cut nor this function
 // considers a window spent.
 export function settleSweepPass({
-  admission, existing, machine, nativeExitCode, confirmed, identity, hash,
-  width, settingCount, original,
+  admission,
+  existing,
+  machine,
+  nativeExitCode,
+  confirmed,
+  identity,
+  hash,
+  width,
+  settingCount,
+  original,
 }) {
   if (!confirmed) return { kind: 'unobserved', cursor: existing };
   const native = machine?.version === 1 && machine.exit === nativeExitCode ? machine : null;
   const step = nextSweepCustody({
-    admission, cursor: existing, record: native?.sweep_interval, width,
-    settingCount, identity, hash, confirmed, status: native?.status,
+    admission,
+    cursor: existing,
+    record: native?.sweep_interval,
+    width,
+    settingCount,
+    identity,
+    hash,
+    confirmed,
+    status: native?.status,
     exitCode: nativeExitCode,
   });
   if (step.kind === 'cut') {
@@ -183,9 +241,13 @@ export function settleSweepPass({
       cursor: step.state,
       result: {
         exit_code: nativeExitCode,
-        outcome: { kind: 'next_call', by: 'writer',
-          call: { tool: 'lyric_sweep', args: structuredClone(original) } },
-        report: 'The search saved the settings it finished. Follow the recorded call to continue with the next setting in the same window.',
+        outcome: {
+          kind: 'next_call',
+          by: 'writer',
+          call: { tool: 'lyric_sweep', args: structuredClone(original) },
+        },
+        report:
+          'The search saved the settings it finished. Follow the recorded call to continue with the next setting in the same window.',
       },
     };
   }
