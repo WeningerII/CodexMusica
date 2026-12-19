@@ -20,6 +20,8 @@ const INTENT_BYTES = 2 * 1024 * 1024;
 const CHECKPOINT_BYTES = (6 * 1024 + 768) * 1024;
 const PROGRESS_BYTES = 2 * 1024 * 1024;
 const RESPONSE_BYTES = 9 * 1024 * 1024;
+export const JOB_STORE_WIRE_LIMITS = Object.freeze({ checkpointBytes:CHECKPOINT_BYTES,
+  responseBytes:RESPONSE_BYTES, maxRecordBytes:MAX_RECORD_BYTES });
 function boundedPayload(value, limit, label) {
   if (Buffer.byteLength(JSON.stringify(value)) > limit)
     throw Object.assign(new Error(`${label} exceeds the durable wire-byte limit (${limit}).`), {
