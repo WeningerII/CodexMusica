@@ -71,9 +71,14 @@ async function host(dir,seed){
  return {store,send,async go(sessionId,tool,args,details){
   const q=await send(tool,{...args,session_id:sessionId});
   await sessions.wait(q.operation_id);
-  const r=await send('get_operation',{operation_id:q.operation_id,...(details?{detail:'full'}:{})});
-  emit('operation',{mode:readFileSync(process.env.CAT_ASSAY_PHASE,'utf8').trim(),tool,status:r.status,exit:verdictOf(r.tool_result)?.exit_code??null});
-  assert.equal(r.status,'completed',tool);
+  const outer=await send('get_operation',{operation_id:q.operation_id});
+  const first=verdictOf(outer.tool_result);
+  emit('operation',{mode:readFileSync(process.env.CAT_ASSAY_PHASE,'utf8').trim(),tool,
+   status:outer.status,exit:first?.exit_code??null,next:next(outer)?.tool??null,
+   asked:first?.asked!==undefined,answersOnRecord:first?.answers_on_record!==undefined,
+   folded:first?.folded!==undefined});
+  const r=details&&outer.status==='completed'&&first?.exit_code!==4
+   ? await send('get_operation',{operation_id:q.operation_id,detail:'full'}) : outer;
   return {r,v:verdictOf(r.tool_result),rec:store.get(r.operation_id)};
  },async close(){await client.close();await server.close();}};
 }
@@ -86,11 +91,14 @@ assert(setting&&min>0);
 const form=catalogSelection({song_form:setting});
 emit('seed',{draw,wordDraw,lines:min,setting:form,selection:'shortest-setting-of-one-drawn-frame'});
 const src=await host(prepare,draw);
-let grade,plan,draft,draftSeed,sweep;
+let grade,plan,draft,draftSeed,sweep,checked,beforeGrade,prepareGradeChild;
+const phase=(name)=>writeFileSync(process.env.CAT_ASSAY_PHASE,name);
 try {
  const opened=await src.send('begin_lyrics',{phase:'create'});
+ phase('prepare_sweep');
  sweep=await src.go(opened.session_id,'lyric_sweep',form,false);
  const out=next(sweep.r);assert.equal(out?.tool,'lyric_plan');
+ phase('prepare_plan');
  plan=await src.go(sweep.r.session_id,out.tool,out.args,true);
  assert.equal(plan.v?.exit_code,0);
  draftSeed=out.args.seed;
@@ -100,9 +108,13 @@ try {
  draft=drawn.lines.map(x=>x.line);assert.equal(draft.length,n);
  const words=[...new Set(draft.join(' ').toLowerCase().match(/[a-z]+/g)??[])].slice(0,2);
  assert.equal(words.length,2);
- const checked=await src.go(plan.r.session_id,'lyric_screen',{words},true);
+ phase('prepare_screen');
+ checked=await src.go(plan.r.session_id,'lyric_screen',{words},true);
  assert([0,3].includes(checked.v?.exit_code));
+ beforeGrade=path.join(root,'before-grade');cpSync(prepare,beforeGrade,{recursive:true});chmodSync(beforeGrade,0o700);
+ phase('prepare_grade');
  grade=await src.go(checked.r.session_id,'lyric_grade',{seed:draftSeed,draft},true);
+ prepareGradeChild=countLog().some(x=>x.mode==='prepare_grade');
  assert.equal(digest(grade.v),digest(plan.v));
  assert.deepEqual(grade.v.final_draft,draft);
  emit('draw',{draw,wordDraw,lines:min,setting:form,selection:'shortest-setting-of-one-drawn-frame',gradeExit:grade.v.exit_code,gradeStatus:grade.r.status});
@@ -114,21 +126,33 @@ function journal(rec){
  answered:rec?.progress?.answered??rec?.checkpoint?.answered??null,
  usage:rec?.proposer_usage??null,events:rec?.response?.body?.accounting?.events??null};
 }
-for(const mode of ['healthy','child','parser']){
- const dir=path.join(root,mode);cpSync(prepare,dir,{recursive:true});
+try {
+let source=beforeGrade, parent=checked.r.session_id, verb='lyric_grade', args={seed:draftSeed,draft};
+if(!prepareGradeChild){
+ const probeDir=path.join(root,'probe');cpSync(prepare,probeDir,{recursive:true});chmodSync(probeDir,0o700);
+ const h=await host(probeDir,draw);
+ try{phase('healthy_first_revise');await h.go(grade.r.session_id,'lyric_revise',{seed:draftSeed},true);}
+ finally{await h.close();}
+ if(!countLog().some(x=>x.mode==='healthy_first_revise')){
+  emit('unreached',{stage:'not reached before the first question'});
+ }else{source=prepare;parent=grade.r.session_id;verb='lyric_revise';args={seed:draftSeed};}
+}
+if(prepareGradeChild || verb==='lyric_revise') for(const mode of ['healthy','child','parser']){
+ const dir=path.join(root,mode);cpSync(source,dir,{recursive:true});
  chmodSync(dir,0o700); // cp's directory mode is not the private JobStore contract.
  const h=await host(dir,draw);
  try{
-  const before=h.store.get(grade.r.operation_id), at=countLog().length;
-  writeFileSync(process.env.CAT_ASSAY_PHASE,mode);
-  const end=await h.go(grade.r.session_id,'lyric_revise',{seed:draftSeed},true);
+  const before=h.store.get(parent), at=countLog().length;
+  phase(mode);
+  const end=await h.go(parent,verb,args,true);
   const catalog=end.v?.coverage?.catalog_form;
   const childRows=countLog().slice(at).filter(x=>x.mode===mode);
-  const kept=h.store.get(grade.r.operation_id);
+  const kept=h.store.get(parent);
   assert.equal(afterPlan(kept),afterPlan(before));
   assert.deepEqual(journal(kept),journal(before));
   // Report missing evidence as missing; absence of counters is not proof.
-  emit('case',{mode,childRows,exit:end.v?.exit_code??null,
+  emit('case',{mode,verb,childRows,status:end.r.status,exit:end.v?.exit_code??null,
+   asked:end.v?.asked!==undefined,answersOnRecord:end.v?.answers_on_record!==undefined,folded:end.v?.folded!==undefined,
    samePlan:digest(end.v)===digest(plan.v),
    sameDraft:isDeepStrictEqualLocal(end.v?.final_draft,draft),
    held:catalog?.checks?.filter(x=>x.kind==='catalog-runtime').map(x=>({kind:x.kind,reason:x.reason}))??[],
@@ -138,6 +162,7 @@ for(const mode of ['healthy','child','parser']){
    preexistingReceiptJournalUnchanged:true});
  }finally{await h.close();}
 }
+}finally{for(const row of countLog()) emit('child',row);}
 function journalSummary(j){return Object.fromEntries(Object.entries(j).map(([k,v])=>[k,v===null?null:{count:Array.isArray(v)?v.length:undefined,digest:createHash('sha256').update(JSON.stringify(v)).digest('hex')}]))}
 function afterPlan(r){return digest(verdictOf(r?.response?.body?.result));}
 function isDeepStrictEqualLocal(a,b){return JSON.stringify(a)===JSON.stringify(b);}
