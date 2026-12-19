@@ -117,7 +117,11 @@ test('B2 native cut/status/reopen matches an independent program-drawn walk with
     const complete = store.complete.bind(store);
     store.complete = (id, status, body) => {
       const committed = complete(id, status, body);
-      if (forcedCut !== null && !simulatedSlowSave && verdictOf(body.result)?.sweep_pass === 'cut') {
+      if (
+        forcedCut !== null &&
+        !simulatedSlowSave &&
+        verdictOf(body.result)?.sweep_pass === 'cut'
+      ) {
         simulatedSlowSave = true;
         virtualTime += TOOL_BUDGET_MS * length;
       }
@@ -189,7 +193,11 @@ test('B2 native cut/status/reopen matches an independent program-drawn walk with
     assert.equal(sliced.store.get(read.operation_id).successor_id ?? null, null);
     assert.equal(sliced.active.size, 0);
     assert.equal(dispatches, seenBeforeWrongRequest);
-    const ended = await finishWindow(sliced, await submit(sliced, read.session_id, read.outcome.call.args), cut);
+    const ended = await finishWindow(
+      sliced,
+      await submit(sliced, read.session_id, read.outcome.call.args),
+      cut
+    );
     const left = verdictOf(ended.tool_result);
     assert.equal(left?.sweep_pass, 'empty', receiptReport(ended));
     const cutClosed = sliced.store.get(ended.operation_id).response.body.session.sweep_pass
