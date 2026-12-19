@@ -72,7 +72,6 @@ const sweepSaveReserve = createSweepSaveReserve({
 // This reserves scheduling room, not an observed runtime per setting. The
 // published maximum sweep width partitions the normal compute call budget.
 export const sweepWholeUnitMs = TOOL_BUDGET_MS / LYRIC_TOOL_SCHEMAS.lyric_sweep.count.maxValue;
-const SWEEP_EPISODE_TRIAL_TARGET = 83;
 function sweepPassReceipt(kind, exit, note, next = null) {
   return {
     exit_code: exit,
@@ -119,20 +118,20 @@ function privateSweepPass(session, next, input) {
   }
   return {
     settings(args, candidates) {
+      // Test-only constructor injection. The served connection
+      // (server_http.js:555–561) constructs WorkflowSessions without it.
       const control = context.sweepPassFixture?.({args:clone(args), size:candidates.length});
-      if (!control) return { candidates, cutAfter:null, induceNoHit:false };
+      if (!control) return { candidates, cutAfter:null, induceNoHit:false, expireClock:false };
       if (!Number.isInteger(control.length) || control.length < 2 ||
           control.length > candidates.length ||
           (control.cutAfter !== null && (!Number.isInteger(control.cutAfter) ||
            control.cutAfter < 1 || control.cutAfter >= control.length)))
         throw new RangeError('Invalid private sweep test interval.');
       return { candidates:candidates.slice(0,control.length), cutAfter:control.cutAfter,
-        induceNoHit:control.induceNoHit === true };
+        induceNoHit:control.induceNoHit === true, expireClock:control.expireClock === true };
     },
-    prepare(args, settings, cutAfter, induceNoHit) {
-      if (!context.sweepRecordCanFit?.(settings.length))
-        throw fail('SWEEP_STORAGE_CAPACITY',
-          'The operation store cannot fit the next search result; no setting was dispatched.');
+    prepare(args, settings, cutAfter, induceNoHit, expireClock) {
+      if (!context.sweepRecordCanFit?.(settings.length)) return { run:false, capacity:true };
       sweepSelectorSource ??= requestDigest(
         readFileSync(new URL('./lyric_form.js', import.meta.url), 'utf8')
       );
@@ -158,11 +157,19 @@ function privateSweepPass(session, next, input) {
         ...pass, run: true,
         native: { scope, index: priorCursor?.index ?? 0, reserve_ms: allowance,
           whole_unit_ms: sweepWholeUnitMs,
-          ...(cutAfter === null ? {} : { test_cut_after:cutAfter }) },
+          // Tests only; the served constructor never provides either knob.
+          ...(cutAfter === null ? {} : { test_cut_after:cutAfter }),
+          ...(expireClock ? {test_clock_expired:true} : {}) },
       };
     },
     finish(pass, r) {
       const nextSweep = {tool: 'lyric_sweep', args: original};
+      if (pass.capacity) {
+        keep(priorCursor, original, { stopped:true, branch:'fault' });
+        return { result:sweepPassReceipt('fault',4,
+          'Insufficient recovery-store capacity for this operation; no setting was dispatched. ' +
+          restartStep('lyrics'), {tool:'begin_lyrics',args:{phase:'create'}}) };
+      }
       if (pass.invalid === 'reset_from_admission') {
         keep(null, original, { resetUsed: true, branch:'reset',
           invalidSourceOperation:anchor.sourceOperation });
@@ -202,8 +209,9 @@ function privateSweepPass(session, next, input) {
       }
       if (settled.kind === 'empty') {
         const found = settled.catalog;
-        const allowedWindows = pass.width === 1 ? 1 : Math.min(SWEEP_EPISODE_MAX_WINDOWS,
-          Math.ceil(SWEEP_EPISODE_TRIAL_TARGET / pass.width));
+        // Accepted episode policy: width one ends on the first miss; every
+        // larger legal width could previously take all three fixed windows.
+        const allowedWindows = pass.width === 1 ? 1 : SWEEP_EPISODE_MAX_WINDOWS;
         const continuing = found.planned_settings > 0 && window + 1 < allowedWindows;
         const later = { ...original, seed_from: nextSweepStart(pass.seed + pass.width) };
         const closed = [...completedWindows, settled.state];
@@ -469,6 +477,9 @@ function validSweepInterval(args) {
 function brokenSweep(record, session, result) {
   if (
     session.sweep_pass?.cursor ||
+    (session.sweep_pass?.operation === record.request_id &&
+      record.intent.sweep_pass_admission?.version === 1 &&
+      record.intent.sweep_pass_admission.submitted === requestDigest(record.intent.action.arguments)) ||
     record.state !== 'completed' ||
     record.intent.action?.tool !== 'lyric_sweep' ||
     session.task.phase !== 'create' ||
@@ -1622,8 +1633,7 @@ export class WorkflowSessions {
             : originalArgs;
           if (session.sweep_pass.stopped ||
               requestDigest(independent) !== requestDigest(action.arguments))
-            throw fail('SWEEP_CONTINUATION',
-              'Read this same operation with get_operation and follow only its saved search call.');
+            return this.status(parent.request_id, domain);
         }
         if (
           tool === 'lyric_sweep' &&
@@ -2015,10 +2025,9 @@ export class WorkflowSessions {
         const route = sweepMissedCommitRoute({
           previousMisses: record.progress.sweep_missed_commits - 1,
           operationId: record.request_id,
-          waitSeconds: PENDING_POLL_SECONDS,
         });
         if (route.blocked)
-          throw fail('SWEEP_STORAGE_WAIT', 'Read the same operation after the retry interval.');
+          throw new Error('Call begin_lyrics with phase create to open a new lyrics session.');
         const original = record.intent.action.arguments;
         session.sweep_pass = {
           ...(session.sweep_pass ?? {
@@ -2115,6 +2124,10 @@ export class WorkflowSessions {
         'RESUME_NOT_INTERRUPTED',
         `Only an interrupted operation can be resumed; this one is ${record.state}. Read it with get_operation and continue from its session_id.`
       );
+    if (record.progress?.sweep_missed_commits &&
+        sweepMissedCommitRoute({
+          previousMisses:record.progress.sweep_missed_commits - 1, operationId:id,
+        }).blocked) return this.status(id,domain);
     if (
       lyricOpening(record, session) ||
       (session.task.domain === 'lyrics' &&
@@ -2285,24 +2298,24 @@ export class WorkflowSessions {
       const route = sweepMissedCommitRoute({
         previousMisses: record.progress.sweep_missed_commits - 1,
         operationId: id,
-        waitSeconds: PENDING_POLL_SECONDS,
       });
       receipt.outcome = route.outcome;
       if (route.blocked) {
         delete receipt.session_id;
         receipt.resumable = false;
-        receipt.retry_after_seconds = route.retry_after_seconds;
-        receipt.note = 'The search could not save after repeated attempts. Read this same operation after the retry interval; do not resend the write.';
+        receipt.note = 'The search could not save after repeated attempts. ' + restartStep('lyrics');
       }
       return receipt;
     }
     const sweepPass = session.sweep_pass;
     if (!receipt.successor_id && record.state === 'completed' &&
-        record.intent.action?.tool === 'lyric_sweep' && sweepPass?.operation === id) {
+        record.intent.action?.tool === 'lyric_sweep' && sweepPass?.operation === id &&
+        record.intent.sweep_pass_admission &&
+        noGivenSweepFields(record.intent.action.arguments, session.sweep_start_origin)) {
       const v = verdictOf(result);
       const submitted = record.intent.action.arguments;
       let call;
-      if (!sweepPass.stopped) {
+      if (!sweepPass.stopped && ['cut', 'reset', 'empty'].includes(sweepPass.branch)) {
         const next = sweepPass.branch === 'empty'
           ? { ...submitted, seed_from: nextSweepStart(
             record.intent.effective_seed_from + record.intent.effective_count) }
@@ -2312,18 +2325,20 @@ export class WorkflowSessions {
             ((sweepPass.branch === 'cut' || sweepPass.branch === 'reset') &&
              anchor?.submitted === requestDigest(submitted)))
           call = act('next_call','lyric_sweep',next);
-      } else if (record.intent.sweep_pass_admission &&
-          noGivenSweepFields(submitted,session.sweep_start_origin)) {
+      } else if (sweepPass.stopped) {
         call = reopen('create');
       }
-      if (v?.sweep_pass !== sweepPass.branch ||
-          requestDigest(v?.outcome ?? null) !== requestDigest(call ??
-            {kind:'unknown',by:'writer'}))
+      const inconsistent = !call;
+      if (inconsistent || v?.sweep_pass !== sweepPass.branch ||
+          requestDigest(v?.outcome ?? null) !== requestDigest(call))
         delete receipt.tool_result;
-      return { ...receipt, outcome:call ?? {kind:'unknown',by:'writer'},
-        note:sweepPass.branch === 'cut'
-          ? 'The search saved the settings it finished. Follow the recorded call to continue with the next setting in the same window.'
-          : receipt.tool_result ? v?.report : undefined };
+      if (inconsistent) delete receipt.session_id;
+      return { ...receipt, outcome:call ?? reopen('create'),
+        note:inconsistent
+          ? 'The saved search call could not be verified. ' + restartStep('lyrics')
+          : sweepPass.branch === 'cut'
+            ? 'The search saved the settings it finished. Follow the recorded call to continue with the next setting in the same window.'
+            : receipt.tool_result ? v?.report : undefined };
     }
     const done =
       deliver && detail === undefined && !lines?.length

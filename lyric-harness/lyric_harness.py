@@ -14120,6 +14120,11 @@ def main():
                         allowance_ms = min(b2_input["reserve_ms"],
                                            max(0, remaining_ms - b2_input["whole_unit_ms"]))
                         b2_cutoff = b2_clock.monotonic() + (remaining_ms - allowance_ms) / 1000
+                        # Only the internal test fixture can put this bit in
+                        # the private file (served server_http.js:555–561 has
+                        # no fixture). Exercise the SAME monotonic check.
+                        if b2_input.get("test_clock_expired") is True:
+                            b2_cutoff = b2_clock.monotonic()
                         if type(b2_start) is not int or not 0 <= b2_start < len(candidates):
                             _refuse("The private sweep continuation has no next setting.")
                         b2 = {"version": 1, "scope": b2_input["scope"],
@@ -14129,11 +14134,12 @@ def main():
                     for candidate in candidates[b2_start:]:
                         if b2 is not None and (
                             b2_clock.monotonic() >= b2_cutoff
+                            # Test-only boundary from the same private file.
                             or b2_start < b2_input.get("test_cut_after", 0)
                                == b2_start + len(b2["rows"])
                         ):
                             _lyric_result(status="sweep_cut", exit=4, sweep_interval=b2)
-                            return 4
+                            sys.exit(4)
                         candidate_kw = {**plan_kw, "form": None, "song_form": candidate}
                         res = PLN.sweep((lo,), wants=wants, **candidate_kw)
                         # A setting the planner refuses as a REQUEST on the first
@@ -14165,7 +14171,7 @@ def main():
                     else:
                         if b2 is not None:
                             _lyric_result(status="sweep_empty", exit=2, sweep_interval=b2)
-                            return 2
+                            sys.exit(2)
                         # ONE ENTRY PER DISTINCT REASON. The catalog holds about
                         # a thousand settings and they mostly fail for the same
                         # reason, so a record per setting would repeat one

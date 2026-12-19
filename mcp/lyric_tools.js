@@ -4890,7 +4890,9 @@ export function registerLyricTools(server, tool) {
         const prepared = sweepPass ? sweepPass.settings(a, await automaticFormCandidates(a)) : null;
         const preparedCandidates = prepared?.candidates;
         if (preparedCandidates) {
-          pass = sweepPass.prepare(a, preparedCandidates, prepared.cutAfter, prepared.induceNoHit);
+          pass = sweepPass.prepare(
+            a, preparedCandidates, prepared.cutAfter, prepared.induceNoHit, prepared.expireClock
+          );
           if (!pass.run) return null;
         }
         const failure = await checkSweep(dir, original, a, args);
@@ -4906,6 +4908,8 @@ export function registerLyricTools(server, tool) {
             const cursorFile = path.join(dir, 'private-sweep-interval.json');
             await writeFile(cursorFile, JSON.stringify(pass.native), 'utf8');
             args.push(`--sweep-b2=${cursorFile}`);
+            // Tests only: the served WorkflowSessions (server_http.js:555–561)
+            // has no fixture and neither arguments nor headers can add one.
             if (prepared.induceNoHit) args.push(`--want=lines>=${MAX_WRITE_LINES + 1}`);
           }
         }

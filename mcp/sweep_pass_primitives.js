@@ -3,7 +3,7 @@ const SAVE_HEADROOM_FACTOR = 2; // Policy headroom, not a measured multiplier.
 
 export function createSweepSaveReserve({ floorMs, now }) {
   if (!(Number.isFinite(floorMs) && floorMs > 0))
-    throw new RangeError('A positive generated sweep save floor is required');
+    throw new RangeError('A positive sweep save floor is required');
   let slowest = 0;
   return {
     allowance: () => Math.max(floorMs, SAVE_HEADROOM_FACTOR * slowest),
@@ -26,7 +26,7 @@ export function createSweepSaveReserve({ floorMs, now }) {
   };
 }
 export const B2_ENTRY_BYTES = 4;
-export const SWEEP_EPISODE_MAX_WINDOWS = 3;
+export const SWEEP_EPISODE_MAX_WINDOWS = 3; // Accepted policy cap per automatic episode.
 
 // Codes are explicit: request-only never credits the first trial as planned.
 export function appendSweepInterval(packed, row, width) {
@@ -144,17 +144,22 @@ export function sweepEvidenceBounds(settingCount) {
 
 const SWEEP_MISSED_COMMIT_STOP = 2; // Consecutive misses per operation chain; retry policy, not timing.
 
-export function sweepMissedCommitRoute({ previousMisses, operationId, waitSeconds }) {
-  if (!Number.isSafeInteger(previousMisses) || previousMisses < 0 ||
-      !Number.isSafeInteger(waitSeconds) || waitSeconds <= 0)
-    throw new RangeError('Sweep recovery requires an exact chain count and wait');
+export function sweepMissedCommitRoute({ previousMisses, operationId }) {
+  if (!Number.isSafeInteger(previousMisses) || previousMisses < 0)
+    throw new RangeError('Sweep recovery requires an exact chain count');
   const consecutiveMisses = Math.min(SWEEP_MISSED_COMMIT_STOP, previousMisses + 1);
   const blocked = consecutiveMisses === SWEEP_MISSED_COMMIT_STOP;
-  return { consecutiveMisses, blocked, outcome: {
-    kind: blocked ? 'unknown' : 'next_call',
-    by: 'writer',
-    call: {tool: blocked ? 'get_operation' : 'resume_operation', args: {operation_id:operationId}},
-  }, ...(blocked ? {retry_after_seconds:waitSeconds} : {}) };
+  return {
+    consecutiveMisses,
+    blocked,
+    outcome: {
+      kind: 'next_call',
+      by: 'writer',
+      call: blocked
+        ? { tool: 'begin_lyrics', args: { phase: 'create' } }
+        : { tool: 'resume_operation', args: { operation_id: operationId } },
+    },
+  };
 }
 
 // Lifecycle adapter for the bridge's authenticated sweep-only machine record.
