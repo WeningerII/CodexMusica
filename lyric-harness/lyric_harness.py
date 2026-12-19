@@ -12363,8 +12363,6 @@ def _report_inspector(rv):
     return inspect_for_report
 
 
-@_request_scoped_memos
-@_request_scoped_reader_scheme
 def _refused_window(refusals, seeds):
     """-> (the line that says the way on, the 95% bound or None, the count
     of unjudged seeds) for a sweep window in which no seed planned.
@@ -12401,6 +12399,8 @@ def _refused_window(refusals, seeds):
     return way_on, bound, unjudged
 
 
+@_request_scoped_memos
+@_request_scoped_reader_scheme
 def main():
     # One worker process serves many requests: a record emitted before this
     # request's lexicon is built must not carry the previous request's basis.
