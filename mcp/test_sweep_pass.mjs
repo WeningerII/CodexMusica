@@ -95,7 +95,7 @@ test('B2 timing tuning leaves one whole unit and stops confirmed repeat misses',
   assert.deepEqual(second.outcome.call, { tool: 'begin_lyrics', args: { phase: 'create' } });
 });
 
-test('B2 native cut/status/reopen is identical to independently uncut program-drawn stretch', async () => {
+test('B2 native cut/status/reopen matches an independent program-drawn walk without a forced cut', async () => {
   const seed = randomInt(MAX_SWEEP_START + 1);
   // Two settings are needed for nonempty prefix and suffix. Keep the panel
   // at no more than four settings to run both full native walks in one leaf.
@@ -108,16 +108,16 @@ test('B2 native cut/status/reopen is identical to independently uncut program-dr
   let virtualTime = 0;
   let simulatedSlowSave = false;
   let dispatches = 0;
-  const saveClock = createSweepSaveReserve({
+  const slicedSaveClock = createSweepSaveReserve({
     floorMs: toolDeliveryReserveMs(TOOL_BUDGET_MS),
     now: () => virtualTime,
   });
-  function sessionsFor(dir, forcedCut) {
+  function sessionsFor(dir, forcedCut, saveClock) {
     const store = new JobStore(dir);
     const complete = store.complete.bind(store);
     store.complete = (id, status, body) => {
       const committed = complete(id, status, body);
-      if (!simulatedSlowSave && verdictOf(body.result)?.sweep_pass === 'cut') {
+      if (forcedCut !== null && !simulatedSlowSave && verdictOf(body.result)?.sweep_pass === 'cut') {
         simulatedSlowSave = true;
         virtualTime += TOOL_BUDGET_MS * length;
       }
@@ -139,9 +139,25 @@ test('B2 native cut/status/reopen is identical to independently uncut program-dr
     await sessions.active.get(accepted.operation_id);
     return sessions.status(accepted.operation_id, 'lyrics', { deliver: true });
   }
+  async function finishWindow(sessions, receipt, index) {
+    // A real clock cut may still happen. Every extra call must save a new
+    // setting in the same window, so at most length calls finish the walk.
+    for (let remaining = length - index; remaining > 0; remaining -= 1) {
+      if (verdictOf(receipt.tool_result)?.sweep_pass !== 'cut') return receipt;
+      const pass = sessions.store.get(receipt.operation_id).response.body.session.sweep_pass;
+      assert(
+        pass.window === 0 && pass.cursor.index > index && pass.cursor.index < length,
+        receiptReport(receipt)
+      );
+      index = pass.cursor.index;
+      assert.deepEqual(receipt.outcome.call, { tool: 'lyric_sweep', args: request });
+      receipt = await submit(sessions, receipt.session_id, receipt.outcome.call.args);
+    }
+    return receipt;
+  }
   try {
     const cutDir = path.join(base, 'cut');
-    let sliced = sessionsFor(cutDir, cut);
+    let sliced = sessionsFor(cutDir, cut, slicedSaveClock);
     const initial = sliced.open('lyrics', { phase: 'create' }).session_id;
     const first = await submit(sliced, initial, request);
     const v1 = verdictOf(first.tool_result);
@@ -153,8 +169,8 @@ test('B2 native cut/status/reopen is identical to independently uncut program-dr
     assert.equal(firstCursor.index, cut);
     assert.equal(firstCursor.witnessed, false);
     assert(simulatedSlowSave);
-    assert(saveClock.observedWorst() > TOOL_BUDGET_MS);
-    sliced = sessionsFor(cutDir, cut);
+    assert(slicedSaveClock.observedWorst() > TOOL_BUDGET_MS);
+    sliced = sessionsFor(cutDir, cut, slicedSaveClock);
     const read = sliced.status(first.operation_id, 'lyrics', { deliver: true });
     assert.deepEqual(read.outcome, first.outcome);
     // Same width as the prior draw, but sending it now changes provenance.
@@ -173,16 +189,21 @@ test('B2 native cut/status/reopen is identical to independently uncut program-dr
     assert.equal(sliced.store.get(read.operation_id).successor_id ?? null, null);
     assert.equal(sliced.active.size, 0);
     assert.equal(dispatches, seenBeforeWrongRequest);
-    const ended = await submit(sliced, read.session_id, read.outcome.call.args);
+    const ended = await finishWindow(sliced, await submit(sliced, read.session_id, read.outcome.call.args), cut);
     const left = verdictOf(ended.tool_result);
     assert.equal(left?.sweep_pass, 'empty', receiptReport(ended));
     const cutClosed = sliced.store.get(ended.operation_id).response.body.session.sweep_pass
       .completedWindows;
     assert.equal(cutClosed[0].index, length);
 
-    const whole = sessionsFor(path.join(base, 'whole'), null);
+    const wholeSaveClock = createSweepSaveReserve({
+      floorMs: toolDeliveryReserveMs(TOOL_BUDGET_MS),
+      now: () => performance.now(),
+    });
+    assert.equal(wholeSaveClock.observedWorst(), 0);
+    const whole = sessionsFor(path.join(base, 'whole'), null, wholeSaveClock);
     const original = whole.open('lyrics', { phase: 'create' }).session_id;
-    const observed = await submit(whole, original, request);
+    const observed = await finishWindow(whole, await submit(whole, original, request), 0);
     const right = verdictOf(observed.tool_result);
     assert.equal(right?.sweep_pass, 'empty', receiptReport(observed));
     const uncutClosed = whole.store.get(observed.operation_id).response.body.session.sweep_pass
