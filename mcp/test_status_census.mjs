@@ -3064,11 +3064,21 @@ async function longestSetting() {
   const { client, close } = await rawClient();
   try {
     const size = (c) => JSON.stringify(c).length;
-    const all = (await automaticFormCandidates({})).sort(
-      (x, y) =>
-        size(y) - size(x) ||
-        (settingKey(x) < settingKey(y) ? -1 : settingKey(x) > settingKey(y) ? 1 : 0)
-    );
+    // The planner's own census of seeds 1 to 6 (the one the longest briefs
+    // below are ranked by) says which settings plan, so those are swept
+    // first; the rest follow in case a sweep and the census disagree. Since
+    // the counts are drawn by seed (#1126), many of the largest settings
+    // plan at none of those seeds, and sweeping each in turn ran this
+    // group out of its time.
+    const { all: listed, ranked } = await automaticDrawCensus();
+    const plans = new Set(ranked.map(([i]) => i));
+    const bySize = (x, y) =>
+      size(y) - size(x) ||
+      (settingKey(x) < settingKey(y) ? -1 : settingKey(x) > settingKey(y) ? 1 : 0);
+    const all = [
+      ...listed.filter((_, i) => plans.has(i)).sort(bySize),
+      ...listed.filter((_, i) => !plans.has(i)).sort(bySize),
+    ];
     for (const contract of all) {
       const selection = catalogSelection({ song_form: contract });
       const r = await client.callTool({
@@ -3105,16 +3115,25 @@ for i, c in enumerate(json.load(sys.stdin)):
         break
 print(json.dumps(out))
 `;
+// One census per process: both searches above and below read it.
+let drawCensus;
+async function automaticDrawCensus() {
+  drawCensus ??= (async () => {
+    const all = await automaticFormCandidates({});
+    const ranked = JSON.parse(
+      execFileSync('python3', ['-B', '-c', BRIEF_CENSUS], {
+        cwd: fileURLToPath(new URL('../lyric-harness', import.meta.url)),
+        input: JSON.stringify(all),
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+      })
+    );
+    return { all, ranked };
+  })();
+  return drawCensus;
+}
 async function longestBriefSettings() {
-  const all = await automaticFormCandidates({});
-  const ranked = JSON.parse(
-    execFileSync('python3', ['-B', '-c', BRIEF_CENSUS], {
-      cwd: fileURLToPath(new URL('../lyric-harness', import.meta.url)),
-      input: JSON.stringify(all),
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    })
-  );
+  const { all, ranked } = await automaticDrawCensus();
   assert.ok(ranked.length > all.length / 2, `${ranked.length} of ${all.length} settings plan`);
   return ranked
     .map(([i, seed, chars]) => ({ contract: all[i], seed, chars }))
