@@ -71,6 +71,10 @@ const resultShape = {
     ),
   expires_at: z.number().optional().describe('Epoch milliseconds when retention_ms runs out.'),
   uncertain_proposal: z.boolean(),
+  kept_fields: z.array(z.string()).optional(),
+  released_fields: z.array(z.string()).optional(),
+  completed_windows: z.number().int().nonnegative().optional(),
+  sweep_chain_stop: z.enum(['refused', 'window', 'released', 'limit']).optional(),
   outcome: z
     .object({
       kind: z.enum(['next_call', 'decision', 'unknown']),

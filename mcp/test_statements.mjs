@@ -2290,7 +2290,23 @@ test('malformed sweeps identify the refused arguments without dispatching a corr
               },
               conflict: partial.draw,
             });
-          } else assert.deepEqual(receipt.outcome, data.outcome);
+          } else {
+            const released = receipt.released_fields;
+            assert.ok(released?.length);
+            assert.ok(released.every((key) => Object.hasOwn(args, key)));
+            if (partial.form !== undefined) assert.deepEqual(released, ['form']);
+            else assert.ok(expected.some((path) => released.includes(path.split(/[[.]/, 1)[0])));
+            assert.deepEqual(receipt.outcome, {
+              kind: 'next_call',
+              by: 'writer',
+              call: {
+                tool,
+                args: Object.fromEntries(
+                  Object.entries(args).filter(([key]) => !released.includes(key))
+                ),
+              },
+            });
+          }
         }
         assert.equal(data.next_call, undefined);
         assert.deepEqual(data.refused.map((r) => r.path).sort(), [...expected].sort());
@@ -2478,8 +2494,9 @@ for (const [surfaceName, build] of SESSION_SURFACES)
         assert.equal(refused.tool_error, true);
         assert.equal(refused.tool_result.content[0].text, CREATION_FORM + CREATION_FORM_NEXT);
         assert.deepEqual(refused.outcome, {
-          kind: 'decision',
+          kind: 'next_call',
           by: 'writer',
+          call: { tool: 'lyric_sweep', args: formless(args) },
         });
         assert.deepEqual(sent, [], 'nothing reached the engine');
         assert.deepEqual(taskOf(refused.session_id), before, 'nothing was recorded');
