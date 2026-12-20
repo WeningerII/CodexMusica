@@ -2967,7 +2967,8 @@ test('a new-song sweep advances and an explicit value takes precedence over its 
   );
   assert.equal(legacy.tool_error, true);
   assert.equal(legacy.tool, 'lyric_sweep');
-  assert.deepEqual(legacy.outcome, { kind: 'decision', by: 'writer' });
+  const { form: _removedForm, ...correctedLegacy } = legacyArgs;
+  assert.deepEqual(legacy.outcome, nextCall(call('lyric_sweep', correctedLegacy)));
   assert.ok(legacy.tool_result.content[0].text.startsWith(CREATION_FORM), legacy.tool_result);
   const twiceArgs = {
     ...stated({ seed_from: 0, count: 1 }),

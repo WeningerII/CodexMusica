@@ -78,3 +78,25 @@ export function suppliedSweepDisclosure(chain) {
     completed_windows: chain.completed,
   };
 }
+
+// Keep the pre-release journal for a caller following the exact native next
+// start, without changing or replaying the native call.
+export function stepSuppliedWindow(chain, next, perLink, limit) {
+  const { route: _previous, ...saved } = chain;
+  const credited = creditSuppliedWindow(saved);
+  if (credited.completed >= limit)
+    return { chain: credited, kind: 'limit', call: { tool: 'begin_lyrics', args: { phase: 'create' } } };
+  if (credited.window < perLink)
+    return {
+      chain: credited,
+      kind: 'window',
+      call: { tool: 'lyric_sweep', args: { ...suppliedSweepArgs(credited), seed_from: next } },
+    };
+  const released = releaseSuppliedUnit(credited);
+  return {
+    chain: released,
+    kind: 'released',
+    beforeRelease: credited,
+    call: { tool: 'lyric_sweep', args: suppliedSweepArgs(released) },
+  };
+}

@@ -14,7 +14,7 @@ import {
 import { sweepCompletionBody } from './sweep_save_payload.js';
 import {
   applySuppliedCoordinateRelease,
-  creditSuppliedWindow,
+  stepSuppliedWindow,
   releaseSuppliedUnit,
   startSuppliedSweep,
   suppliedSweepArgs,
@@ -120,25 +120,23 @@ function suppliedStopRefusal(result, session, record, original) {
   if (verdict?.sweep_outcome === 'arguments refused' && verdict.outcome?.kind === 'decision' &&
       !verdict.outcome.call && !verdict.next_call && verdict.refused?.length)
     return verdict.refused;
-  if (!result?.isError || result.content?.some((block) =>
-    block?.type === 'text' && /\bNEXT:/.test(block.text)
-  )) return null;
-  // Use the same outer projection as main: in particular an explicit value
-  // keeps precedence over its duplicate draw field.
+  if (!result?.isError) return null;
   const outcome = receiptOutcome({
     operation_id: record.request_id, status: 'completed', tool: 'lyric_sweep',
     tool_error: true, tool_result: result,
   }, session, 'lyrics', original);
-  if (outcome?.kind !== 'decision' || outcome.by !== 'writer' || outcome.call || outcome.conflict?.length)
-    return null;
-  try {
-    const correction = JSON.parse(result.content[1]?.text);
-    if (correction.tool === 'lyric_sweep' && correction.outcome?.kind === 'decision' &&
-        Array.isArray(correction.refused) && correction.refused.length &&
-        !correction.outcome.call && !correction.alternatives?.length)
+  const legacy = Object.hasOwn(original, 'form');
+  if (outcome?.kind !== 'decision' || outcome.by !== 'writer' || outcome.call ||
+      (!legacy && outcome.conflict?.length)) return null;
+  for (const block of result.content ?? []) {
+    if (block.type !== 'text') continue;
+    let correction;
+    try { correction = JSON.parse(block.text); } catch { continue; }
+    if (correction?.tool !== 'lyric_sweep' || correction.outcome?.kind !== 'decision' ||
+        !Array.isArray(correction.refused) || !correction.refused.length ||
+        correction.outcome.call) continue;
+    if (!legacy || correction.refused.some((row) => row.path === 'form' && row.reason === CREATION_FORM))
       return correction.refused;
-  } catch {
-    // A bare error is not sufficient evidence of a request refusal.
   }
   return null;
 }
@@ -146,9 +144,7 @@ function suppliedStopRefusal(result, session, record, original) {
 function finishSuppliedSweep(body, record, original, effective) {
   const session = body.session;
   let chain = session.supplied_sweep;
-  // The create gate already handles legacy "form" on both surfaces.
-  // In particular it must not be treated as one of the release units.
-  if (!chain || Object.hasOwn(original, 'form')) return body;
+  if (session.task.phase !== 'create' || (!chain && !Object.hasOwn(original, 'form'))) return body;
   const verdict = verdictOf(body.result);
   if (verdict?.exit_code === 0 && verdict.outcome?.call?.tool === 'lyric_plan') {
     // The existing successful sweep owns the exact lyric_plan call.
@@ -156,7 +152,7 @@ function finishSuppliedSweep(body, record, original, effective) {
     return body;
   }
   // The last link belongs to the existing automatic pass.
-  if (!chain.kept.length) {
+  if (chain && !chain.kept.length && !Object.hasOwn(original, 'form')) {
     delete session.supplied_sweep;
     return body;
   }
@@ -171,34 +167,30 @@ function finishSuppliedSweep(body, record, original, effective) {
   }
   let kind;
   let call;
-  if (refusal) {
+  let beforeRelease;
+  if (refusal && Object.hasOwn(original, 'form')) {
+    const { form: _legacy, ...kept } = original;
+    chain = startSuppliedSweep(kept, suppliedKeys, record.intent.supplied_sweep_draw) ??
+      { version: 1, kept: [], order: [], released: [], window: 0, completed: 0, resetCoordinates: [] };
+    chain.released.push('form');
+    kind = 'refused';
+    call = { tool: 'lyric_sweep', args: kept };
+  } else if (refusal && chain) {
     const fields = refusal.flatMap((row) =>
       typeof row?.path === 'string' ? [row.path.split(/[[.]/, 1)[0]] : []
     );
     chain = releaseSuppliedUnit(chain, fields) ?? releaseSuppliedUnit(chain);
     kind = 'refused';
     call = { tool: 'lyric_sweep', args: suppliedSweepArgs(chain) };
-  } else {
-    chain = creditSuppliedWindow(chain);
-    const allowed = effective.count === 1 ? 1 : SWEEP_EPISODE_MAX_WINDOWS;
-    // The supplied part normally ends before the global bound because
-    // its final, empty link is reserved for the existing automatic pass.
-    if (chain.completed >= suppliedSweepWindowLimit) {
-      kind = 'limit';
-      call = { tool: 'begin_lyrics', args: { phase: 'create' } };
-    } else if (chain.window < allowed) {
-      kind = 'window';
-      call = { tool: 'lyric_sweep', args: { ...suppliedSweepArgs(chain), seed_from: start } };
-    } else {
-      chain = releaseSuppliedUnit(chain);
-      kind = 'released';
-      call = { tool: 'lyric_sweep', args: suppliedSweepArgs(chain) };
-    }
-  }
+  } else if (chain) {
+    ({ chain, kind, call, beforeRelease } = stepSuppliedWindow(
+      chain, start, SWEEP_EPISODE_MAX_WINDOWS, suppliedSweepWindowLimit
+    ));
+  } else return body;
   const outcome = { kind: 'next_call', by: 'writer', call };
   session.supplied_sweep = {
     ...chain,
-    route: { operation: record.request_id, kind, outcome, expected: requestDigest(call.args) },
+    route: { operation: record.request_id, kind, outcome, expected: requestDigest(call.args), ...(beforeRelease ? { beforeRelease } : {}) },
   };
   // The raw worker projection is independent evidence, never rewritten by
   // the host's continued-search instruction.
@@ -1832,6 +1824,7 @@ export class WorkflowSessions {
     const action = { tool, arguments: clone(args), resumed };
     let parent = null;
     let replacement;
+    let suppliedContinuation = false;
     let session;
     if (sessionId == null) {
       if (tool !== 'start_recipe' || resumed)
@@ -1893,18 +1886,24 @@ export class WorkflowSessions {
         }
       } else {
         session = clone(original);
-        const supplied = tool === 'lyric_sweep' &&
-          !brokenSweep(parent, original, parent.response?.body?.result) &&
+        const intactSupplied = tool === 'lyric_sweep' &&
+          (!brokenSweep(parent, original, parent.response?.body?.result) ||
+            usableSweepProof(parent, original.sweep_result)) &&
           savedSuppliedSweep(parent, original);
+        const supplied = intactSupplied?.outcome?.call?.tool === tool &&
+          intactSupplied.expected === requestDigest(action.arguments);
         if (supplied) {
-          if (supplied.outcome.call.tool !== tool ||
-              supplied.expected !== requestDigest(action.arguments)) {
-            const saved = this.status(parent.request_id, domain);
-            return { ...saved, note: 'That different search request did not run. ' + (saved.note ?? '') };
-          }
+          suppliedContinuation = true;
           session.supplied_sweep = applySuppliedCoordinateRelease(session, session.supplied_sweep);
-          if (supplied.kind === 'window' && session.sweep_start_origin !== 'given')
+          if (intactSupplied.kind === 'window' && session.sweep_start_origin !== 'given')
             session.sweep_start_origin = 'drawn';
+        } else if (tool === 'lyric_sweep') {
+          // A client may still follow the native answer. Run its exact next
+          // start with the original fields, not the alternate reported link.
+          const stock = followsSweep(parent, action.arguments);
+          if (stock && intactSupplied?.beforeRelease)
+            session.supplied_sweep = clone(intactSupplied.beforeRelease);
+          else if (!stock || !intactSupplied) delete session.supplied_sweep;
         }
         if (tool === 'lyric_sweep' && session.sweep_pass) {
           // Check the caller against the independent admitted inputs. A bad
@@ -1936,7 +1935,7 @@ export class WorkflowSessions {
           }
         }
         if (
-          tool === 'lyric_sweep' &&
+          tool === 'lyric_sweep' && !intactSupplied &&
           brokenSweep(parent, original, parent.response?.body?.result)
         ) {
           if (parent.intent.sweep_replaces && parent.intent.sweep_original_given === false)
@@ -2019,6 +2018,7 @@ export class WorkflowSessions {
         session.drawn_sweep_start = effectiveSeed;
       } else if (
         !resumed &&
+        !suppliedContinuation &&
         !followsSweep(parent, args) &&
         session.sweep_pass?.expected !== requestDigest(action.arguments)
       ) {
@@ -2173,9 +2173,12 @@ export class WorkflowSessions {
     if (admittedSweep && (this.store.failure || this.store.get(id)?.state !== 'pending')) return;
     // Only the pending -> completed write owns the event. Polls and retries
     // read that receipt, and interrupted work has no finished step yet.
+    const { supplied_sweep: suppliedJournal, ...workerSession } = session;
     const complete = (body) => {
-      if (name === 'lyric_sweep')
+      if (name === 'lyric_sweep') {
+        if (suppliedJournal) body.session.supplied_sweep = suppliedJournal;
         body = finishSuppliedSweep(body, this.store.get(id), original, args);
+      }
       let saved;
       try {
         saved = this.store.complete(id, 200, body);
@@ -2253,7 +2256,7 @@ export class WorkflowSessions {
           onCheckpoint: (value) => this.store.checkpoint(id, value),
           onProposerUsage: (value) => this.store.proposerUsage(id, value),
         },
-        () => this.execute(session, name, args)
+        () => this.execute(suppliedJournal ? workerSession : session, name, args)
       );
       // Settling the budget can itself fail (the paid-call ledger refusing to
       // persist). That is an accounting fact about THIS operation, not a
@@ -2624,7 +2627,14 @@ export class WorkflowSessions {
       uncertain_proposal: unresolvedWrite(record, session),
     };
     if (proof) {
-      const note = creationNote(receipt);
+      const recoveredSupplied = savedSuppliedSweep(record, session);
+      if (recoveredSupplied) {
+        Object.assign(receipt, suppliedSweepDisclosure(session.supplied_sweep), {
+          sweep_chain_stop: recoveredSupplied.kind,
+          outcome: recoveredSupplied.outcome,
+        });
+      }
+      const note = creationNote(receipt, recoveredSupplied?.outcome, Boolean(recoveredSupplied));
       receipt.note = note ? `${RESTORED_SWEEP_NOTE} ${note}` : RESTORED_SWEEP_NOTE;
       return receipt;
     }

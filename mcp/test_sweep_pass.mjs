@@ -40,10 +40,13 @@ import {
 import { buildWorkflowServer } from './workflow_tools.js';
 import { sweepCompletionBody } from './sweep_save_payload.js';
 import { sweepPassEvidenceSizing } from './sweep_pass_evidence_sizing.js';
+import { SWEEP_EPISODE_MAX_WINDOWS } from './sweep_pass_primitives.js';
 import {
   applySuppliedCoordinateRelease,
   releaseSuppliedUnit,
   startSuppliedSweep,
+  stepSuppliedWindow,
+  sweepChainLimit,
   suppliedSweepArgs,
 } from './supplied_sweep_chain.js';
 
@@ -914,32 +917,46 @@ test('releasing a coordinate clears exactly its sticky state on successor admiss
   assert.deepEqual(session, { sweep_start_origin: 'drawn' });
 });
 
-test('served supplied search releases one requirement before the existing pass and its two endings', async (t) => {
-  const seed = randomInt(MAX_SWEEP_START + 1);
-  const orderDraw = randomInt(MAX_SWEEP_START + 1);
+test('served supplied search releases two requirements before the existing pass and its two endings', async (t) => {
+  let seed = randomInt(MAX_SWEEP_START + 1);
   const width = LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue;
   // Two individually valid predicates cannot both hold. Width one isolates
   // the releases from the independent repeat-window and cut parity tests.
   const upper = Math.min(MAX_WRITE_LINES - 1, LINES_FLOOR + 1);
-  const request = { want: [`lines<=${upper}`, `lines>=${upper + 1}`] };
+  const request = { count: width, want: [`lines<=${upper}`, `lines>=${upper + 1}`] };
+  // Draw within the stratum that releases count first so the incompatible
+  // predicates remain in force for the second native supplied window.
+  const keys = [...Object.keys(LYRIC_TOOL_SCHEMAS.lyric_sweep)];
+  const startDraw = randomInt(Math.floor(MAX_SWEEP_START / 2)) * 2 + 1;
+  const orderDraw = [startDraw, startDraw + 1].find((draw) =>
+    startSuppliedSweep(request, keys, draw).order[0] === 'count'
+  );
+  assert.notEqual(orderDraw, undefined);
   const dir = mkdtempSync(path.join(tmpdir(), 'supplied-served-chain-'));
   const openArgs = { phase: 'create' };
-  console.log(JSON.stringify({ supplied_seed: seed, orderDraw, width, upper }));
-  // First measure the real automatic pass's earliest witness. Use that to
-  // keep a native no-match panel small while including a plannable setting.
+  // Find a genuine width-one witness instead of assuming every drawn start
+  // yields one. Use a bounded set of unduplicated program coordinates.
   const control = new WorkflowSessions({
     store: new JobStore(path.join(dir, 'control')),
     drawSweepStart: () => seed,
     drawSweepCount: () => width,
   });
   try {
-    const beginning = control.open('lyrics', openArgs);
-    const sample = control.submit(beginning.session_id, 'lyrics', 'lyric_sweep', {});
-    await control.wait(sample.operation_id);
-    const base = control.store.get(sample.operation_id).response.body;
-    const witness = base.session.sweep_evidence?.witness;
-    assert.equal(verdictOf(base.result)?.exit_code, 0);
-    assert(witness?.witnessed && witness.index > 0);
+    let witness;
+    for (let attempt = 0; attempt < SWEEP_EPISODE_MAX_WINDOWS; attempt++) {
+      const beginning = control.open('lyrics', openArgs);
+      const sample = control.submit(beginning.session_id, 'lyrics', 'lyric_sweep', {});
+      await control.wait(sample.operation_id);
+      const base = control.store.get(sample.operation_id).response.body;
+      const observed = base.session.sweep_evidence?.witness;
+      if (verdictOf(base.result)?.exit_code === 0 && observed?.witnessed && observed.index > 0) {
+        witness = observed;
+        break;
+      }
+      seed = nextSweepStart(seed + width);
+    }
+    assert(witness, 'no authentic width-one control witness in the bounded panel');
+    console.log(JSON.stringify({ supplied_seed: seed, orderDraw, width, upper, witness: witness.index }));
     // A two-setting minimum keeps the existing bounded panel nontrivial.
     const minimumPanel = 2;
     const length = Math.max(minimumPanel, witness.index);
@@ -977,21 +994,14 @@ test('served supplied search releases one requirement before the existing pass a
           const first = await follow(starting.session_id, { tool: 'lyric_sweep', args: request });
           const admitted = store.get(first.operation_id);
           assert.equal(admitted.intent.supplied_sweep_draw, orderDraw);
-          assert.deepEqual(admitted.response.body.session.supplied_sweep.order, ['want']);
+          assert.deepEqual(admitted.response.body.session.supplied_sweep.order, ['count', 'want']);
           assert.equal(admitted.intent.sweep_pass_admission, undefined);
-          assert.equal(first.sweep_chain_stop, 'released', receiptReport(first));
-          assert.deepEqual(first.kept_fields, []);
-          assert.deepEqual(first.released_fields, ['want']);
+          const fields = admitted.response.body.session.supplied_sweep.order;
+          assert.equal(first.sweep_chain_stop, 'window', receiptReport(first));
+          assert.deepEqual(new Set(first.kept_fields), new Set(fields));
+          assert.deepEqual(first.released_fields, []);
           assert.equal(first.completed_windows, 1);
-          assert.deepEqual(first.outcome.call, { tool: 'lyric_sweep', args: {} });
           assert.equal(verdictOf(first.tool_result)?.exit_code, 2);
-
-          const before = { dispatches, records: store.records.size };
-          const rejected = await call('lyric_sweep', { session_id: first.session_id, ...request });
-          assert.equal(rejected.operation_id, first.operation_id);
-          assert.match(rejected.note, /did not run/);
-          assert.deepEqual(rejected.outcome.call, first.outcome.call);
-          assert.deepEqual({ dispatches, records: store.records.size }, before);
 
           // Induce only the host latch, after authentic native completion.
           store.failure = 'test: unavailable storage';
@@ -1007,8 +1017,31 @@ test('served supplied search releases one requirement before the existing pass a
             store.failure = null;
           }
 
-          let result = await follow(first.session_id, first.outcome.call);
-          let sweeps = 2;
+          let cursor = first;
+          let sweeps = 1;
+          let released = [];
+          for (const field of fields) {
+            for (let n = 1; n < SWEEP_EPISODE_MAX_WINDOWS; n++) {
+              assert.equal(cursor.sweep_chain_stop, 'window', receiptReport(cursor));
+              assert.deepEqual(cursor.released_fields, released);
+              assert.deepEqual(new Set(cursor.kept_fields), new Set(fields.filter((k) => !released.includes(k))));
+              assert.equal(cursor.completed_windows, sweeps);
+              cursor = await follow(cursor.session_id, cursor.outcome.call);
+              sweeps += 1;
+            }
+            released = [...released, field];
+            assert.equal(cursor.sweep_chain_stop, 'released', receiptReport(cursor));
+            assert.deepEqual(cursor.released_fields, released);
+            assert.deepEqual(new Set(cursor.kept_fields), new Set(fields.filter((k) => !released.includes(k))));
+            assert.equal(cursor.completed_windows, sweeps);
+            if (cursor.kept_fields.length) {
+              cursor = await follow(cursor.session_id, cursor.outcome.call);
+              sweeps += 1;
+            }
+          }
+          assert.deepEqual(cursor.outcome.call, { tool: 'lyric_sweep', args: {} });
+          let result = await follow(cursor.session_id, cursor.outcome.call);
+          sweeps += 1;
           assert.equal(store.get(result.operation_id).intent.sweep_pass_admission.version, 1);
           while (result.outcome?.call?.tool === 'lyric_sweep') {
             assert(sweeps < suppliedSweepWindowLimit, receiptReport(result));
@@ -1058,7 +1091,9 @@ test('resuming a supplied operation uses its journaled release order without ano
       return seed;
     },
     execute: async (session, tool, effective) => {
-      orders.push([...session.supplied_sweep.order]);
+      assert.equal(session.supplied_sweep, undefined);
+      const { session: hostSession } = sessions.record(requestContext().jobId, 'lyrics');
+      orders.push([...hostSession.supplied_sweep.order]);
       if (orders.length === 1) {
         // Interrupt before native dispatch. No result or window is claimed.
         sessions.store.interrupt(requestContext().jobId, 'process_restarted');
@@ -1077,15 +1112,67 @@ test('resuming a supplied operation uses its journaled release order without ano
     const next = sessions.resume(interrupted.operation_id, 'lyrics');
     await sessions.wait(next.operation_id);
     const receipt = sessions.status(next.operation_id, 'lyrics');
-    assert.equal(receipt.sweep_chain_stop, 'released', receiptReport(receipt));
+    assert.equal(receipt.sweep_chain_stop, 'window', receiptReport(receipt));
     assert.equal(draws, 1);
     assert.equal(orders.length, 2);
     assert.deepEqual(orders[0], orders[1]);
     assert.equal(receipt.completed_windows, 1);
-    assert.deepEqual(receipt.released_fields, [orders[0][0]]);
-    assert.deepEqual([...receipt.kept_fields].sort(),
-      Object.keys(args).filter((key) => key !== orders[0][0]).sort());
+    assert.deepEqual(receipt.released_fields, []);
+    assert.deepEqual([...receipt.kept_fields].sort(), Object.keys(args).sort());
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an authenticated completion at the global cap selects the clean opener', () => {
+  const keys = [...Object.keys(LYRIC_TOOL_SCHEMAS.lyric_sweep)];
+  const chain = startSuppliedSweep({ count: LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue }, keys, 0);
+  const limit = sweepChainLimit(keys, SWEEP_EPISODE_MAX_WINDOWS);
+  const last = stepSuppliedWindow(
+    { ...chain, completed: limit - 1 }, 0, SWEEP_EPISODE_MAX_WINDOWS, limit
+  );
+  assert.equal(last.chain.completed, limit);
+  assert.equal(last.kind, 'limit');
+  assert.deepEqual(last.call, { tool: 'begin_lyrics', args: { phase: 'create' } });
+});
+
+test('a real served named-pin refusal keeps raw correction and names one released pin', async () => {
+  const seed = randomInt(MAX_SWEEP_START + 1);
+  const candidates = await automaticFormCandidates({ seed_from: seed });
+  const chosen = candidates[randomInt(candidates.length)];
+  const invalid = Math.max(...candidates.map((entry) => entry.variant)) + candidates.length;
+  const request = { catalog_form: chosen.id, catalog_variant: invalid };
+  const dir = mkdtempSync(path.join(tmpdir(), 'supplied-served-refusal-'));
+  const sessions = new WorkflowSessions({ store: new JobStore(dir), drawSweepStart: () => seed });
+  const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'supplied-pin-refusal', version: '1' });
+  try {
+    await server.connect(a);
+    await client.connect(b);
+    const start = (await client.callTool({ name: 'begin_lyrics', arguments: { phase: 'create' } })).structuredContent;
+    const sent = (await client.callTool({ name: 'lyric_sweep', arguments: { ...request, session_id: start.session_id } })).structuredContent;
+    await sessions.wait(sent.operation_id);
+    const result = (await client.callTool({ name: 'get_operation', arguments: { operation_id: sent.operation_id } })).structuredContent;
+    assert.equal(result.tool_error, true);
+    assert.equal(result.sweep_chain_stop, 'refused', receiptReport(result));
+    assert.equal(result.completed_windows, 0);
+    assert.deepEqual(result.released_fields, ['catalog_variant']);
+    assert.deepEqual(result.kept_fields, ['catalog_form']);
+    const raw = result.tool_result.content.map((block) => {
+      try { return JSON.parse(block.text); } catch { return null; }
+    }).find((block) => block?.refused?.length);
+    assert.deepEqual(raw?.outcome, { kind: 'decision', by: 'writer' });
+    assert(raw.refused.some((row) => row.path === 'catalog_variant'));
+    assert(result.tool_result.content.some((block) => block.text.includes('NEXT:')));
+    assert.deepEqual(result.outcome.call, { tool: 'lyric_sweep', args: { catalog_form: chosen.id } });
+    const successor = (await client.callTool({ name: result.outcome.call.tool, arguments: { ...result.outcome.call.args, session_id: result.session_id } })).structuredContent;
+    await sessions.wait(successor.operation_id);
+    assert.notEqual(successor.operation_id, result.operation_id);
+    assert.deepEqual(sessions.store.get(successor.operation_id).intent.action.arguments, result.outcome.call.args);
+  } finally {
+    await client.close();
+    await server.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
