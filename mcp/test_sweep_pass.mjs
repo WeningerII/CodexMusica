@@ -289,6 +289,7 @@ test('served MCP does not accept the private sweep test controls from arguments,
   const fixture = {
     length: LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue,
     cutAfter: LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue,
+    suppliedPanel: 1,
     expireClock: true,
     induceNoHit: true,
   };
@@ -310,6 +311,7 @@ test('served MCP does not accept the private sweep test controls from arguments,
         TEST_CUT_AFTER: String(fixture.cutAfter),
         SWEEP_EXPIRE_CLOCK: 'true',
         SWEEP_INDUCE_NO_HIT: 'true',
+        SWEEP_SUPPLIED_PANEL: String(fixture.suppliedPanel),
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     }
@@ -339,6 +341,7 @@ test('served MCP does not accept the private sweep test controls from arguments,
             'x-test-cut-after': String(fixture.cutAfter),
             'x-sweep-expire-clock': 'true',
             'x-sweep-induce-no-hit': 'true',
+            'x-sweep-supplied-panel': String(fixture.suppliedPanel),
           },
         },
       })
@@ -358,6 +361,7 @@ test('served MCP does not accept the private sweep test controls from arguments,
     const injectedArguments = {
       sweepPassFixture: fixture,
       test_cut_after: fixture.cutAfter,
+      suppliedPanel: fixture.suppliedPanel,
       expireClock: true,
       induceNoHit: true,
     };
@@ -433,6 +437,61 @@ test('served MCP does not accept the private sweep test controls from arguments,
     // A narrowed panel or activated no-hit seam changes this authenticated
     // identity; an expired clock cannot produce an advancing interval.
     assert.equal(evidence.identity, originalIdentity, receiptReport(receipt));
+
+    // Check the stock supplied route as well, on a fresh session with the
+    // same wire controls. The native no-hit reports the entire compiled panel.
+    const suppliedOpening = await client.callTool({
+      name: 'begin_lyrics',
+      arguments: { phase: 'create' },
+    });
+    assert(!suppliedOpening.isError, JSON.stringify(suppliedOpening));
+    const lines = randomInt(LINES_FLOOR, Math.min(MAX_WRITE_LINES, LINES_FLOOR + 1) + 1);
+    const supplied = {
+      lines,
+      count: LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue,
+      want: [`lines>=${MAX_WRITE_LINES + 1}`],
+    };
+    const suppliedRequest = await client.callTool({
+      name: 'lyric_sweep',
+      arguments: { session_id: suppliedOpening.structuredContent.session_id, ...supplied },
+      _meta: metadata,
+    });
+    assert(!suppliedRequest.isError, JSON.stringify(suppliedRequest));
+    let stock = suppliedRequest.structuredContent;
+    const stockId = stock.operation_id;
+    const stockDeadline = Date.now() + 60_000;
+    while (stock.status === 'pending') {
+      assert(Date.now() < stockDeadline, 'served unbounded stock control did not settle');
+      await new Promise((resolve) => setTimeout(resolve, stock.retry_after_seconds * 1000));
+      const read = await client.callTool({
+        name: 'get_operation',
+        arguments: { operation_id: stockId },
+      });
+      assert(!read.isError, JSON.stringify(read));
+      stock = read.structuredContent;
+    }
+    assert.equal(stock.status, 'completed', receiptReport(stock));
+    const stockRecord = JSON.parse(
+      readFileSync(path.join(sessionDirectory, stockId + '.json'), 'utf8')
+    );
+    assert.deepEqual(stockRecord.intent.action.arguments, supplied);
+    assert.equal(stockRecord.intent.sweep_pass_admission, undefined);
+    const seed_from = stockRecord.intent.effective_seed_from;
+    const stockManifest = await automaticFormCandidates(
+      automaticSweepArgs({ ...supplied, seed_from })
+    );
+    console.log(
+      JSON.stringify({
+        supplied_panel_wire_seed: seed_from,
+        lines,
+        width: supplied.count,
+        settings: stockManifest.length,
+      })
+    );
+    assert(stockManifest.length >= 2);
+    const rawStock = verdictOf(stock.tool_result);
+    assert.equal(rawStock.exit_code, 2, receiptReport(stock));
+    assert.equal(rawStock.catalog_sweep.settings, stockManifest.length, receiptReport(stock));
   } finally {
     await client.close();
     child.kill('SIGTERM');
@@ -922,6 +981,27 @@ test('releasing a coordinate clears exactly its sticky state on successor admiss
 });
 
 test('served supplied search releases two requirements before the existing pass and its two endings', async (t) => {
+  const finishBy = performance.now() + 280_000;
+  async function bounded(label, work, deadline = finishBy) {
+    const elapsedLimit = Math.floor(deadline - performance.now());
+    assert(elapsedLimit > 0, `served sweep deadline exhausted before ${label}`);
+    let timer;
+    const started = performance.now();
+    try {
+      return await Promise.race([
+        Promise.resolve().then(work),
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`${label} did not return within ${elapsedLimit}ms`)),
+            elapsedLimit
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+      t.diagnostic(`${label}: ${(performance.now() - started).toFixed(1)}ms`);
+    }
+  }
   let seed = randomInt(MAX_SWEEP_START + 1);
   const width = LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue;
   // Two individually valid predicates cannot both hold. Width one isolates
@@ -950,7 +1030,9 @@ test('served supplied search releases two requirements before the existing pass 
     for (let attempt = 0; attempt < SWEEP_EPISODE_MAX_WINDOWS; attempt++) {
       const beginning = control.open('lyrics', openArgs);
       const sample = control.submit(beginning.session_id, 'lyrics', 'lyric_sweep', {});
-      await control.wait(sample.operation_id);
+      await bounded(`control sweep ${attempt + 1} (start ${seed})`, () =>
+        control.wait(sample.operation_id)
+      );
       const base = control.store.get(sample.operation_id).response.body;
       const observed = base.session.sweep_evidence?.witness;
       if (verdictOf(base.result)?.exit_code === 0 && observed?.witnessed && observed.index > 0) {
@@ -960,12 +1042,19 @@ test('served supplied search releases two requirements before the existing pass 
       seed = nextSweepStart(seed + width);
     }
     assert(witness, 'no authentic width-one control witness in the bounded panel');
-    console.log(
-      JSON.stringify({ supplied_seed: seed, orderDraw, width, upper, witness: witness.index })
-    );
     // A two-setting minimum keeps the existing bounded panel nontrivial.
     const minimumPanel = 2;
     const length = Math.max(minimumPanel, witness.index);
+    console.log(
+      JSON.stringify({
+        supplied_seed: seed,
+        orderDraw,
+        width,
+        upper,
+        witness: witness.index,
+        length,
+      })
+    );
     for (const induceNoHit of [false, true])
       await t.test(
         induceNoHit
@@ -974,32 +1063,49 @@ test('served supplied search releases two requirements before the existing pass 
         async () => {
           const store = new JobStore(path.join(dir, String(induceNoHit)));
           let dispatches = 0;
+          let suppliedPanels = 0;
           const sessions = new WorkflowSessions({
             store,
             drawSweepStart: () => seed,
             drawSweepCount: () => width,
             drawSuppliedSweepOrder: () => orderDraw,
-            sweepPassFixture: () => ({ length, cutAfter: null, induceNoHit }),
+            sweepPassFixture: Object.assign(() => ({ length, cutAfter: null, induceNoHit }), {
+              suppliedPanel: ({ size }) => {
+                assert(length <= size, 'panel stays within the compiled settings');
+                suppliedPanels += 1;
+                return length;
+              },
+            }),
             execute: (...args) => {
               dispatches += 1;
               return executeNative(...args);
             },
           });
-          const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+          const branch = induceNoHit ? 'empty final link' : 'kept final link';
+          const server = await bounded(`${branch}: build server`, () =>
+            buildWorkflowServer({ domain: 'lyrics', sessions })
+          );
           const [a, b] = InMemoryTransport.createLinkedPair();
           const client = new Client({ name: 'supplied-served-chain', version: '1' });
           try {
-            await server.connect(a);
-            await client.connect(b);
-            const call = async (name, args) => {
-              const out = await client.callTool({ name, arguments: args });
+            await bounded(`${branch}: connect server`, () => server.connect(a));
+            await bounded(`${branch}: connect client`, () => client.connect(b));
+            const call = async (name, args, label = name) => {
+              const out = await bounded(`${branch}: ${label}`, () =>
+                client.callTool({ name, arguments: args })
+              );
               assert(out.structuredContent, JSON.stringify(out));
               return out.structuredContent;
             };
             async function follow(session_id, { tool, args }) {
-              const pending = await call(tool, { ...args, session_id });
-              await sessions.wait(pending.operation_id);
-              return call('get_operation', { operation_id: pending.operation_id });
+              const label = `${tool} #${dispatches + 1} ${JSON.stringify(args)}`;
+              t.diagnostic(`${branch}: submitting ${label}`);
+              const pending = await call(tool, { ...args, session_id }, `admit ${label}`);
+              assert(pending.operation_id, receiptReport(pending));
+              await bounded(`${branch}: settle ${label}`, () =>
+                sessions.wait(pending.operation_id)
+              );
+              return call('get_operation', { operation_id: pending.operation_id }, `read ${label}`);
             }
             const starting = await call('begin_lyrics', openArgs);
             const first = await follow(starting.session_id, { tool: 'lyric_sweep', args: request });
@@ -1055,6 +1161,26 @@ test('served supplied search releases two requirements before the existing pass 
                 new Set(fields.filter((k) => !released.includes(k)))
               );
               assert.equal(cursor.completed_windows, sweeps);
+              if (field === fields[0] && !induceNoHit) {
+                const raw = verdictOf(cursor.tool_result);
+                assert.notDeepEqual(raw.outcome.call, cursor.outcome.call);
+                const saved = store.get(cursor.operation_id);
+                assert(
+                  saved.response.body.session.sweep_result,
+                  'the real native proof must survive'
+                );
+                removePublicSweepVerdict(store, cursor.operation_id);
+                const restored = await call(
+                  'get_operation',
+                  { operation_id: cursor.operation_id },
+                  'read first release after losing its public projection'
+                );
+                assert.match(restored.note, /saved sweep result was intact/);
+                assert.equal(restored.sweep_chain_stop, 'released');
+                assert.deepEqual(restored.outcome.call, cursor.outcome.call);
+                assert.deepEqual(verdictOf(restored.tool_result).outcome.call, raw.outcome.call);
+                cursor = restored;
+              }
               if (cursor.kept_fields.length) {
                 cursor = await follow(cursor.session_id, cursor.outcome.call);
                 sweeps += 1;
@@ -1069,6 +1195,7 @@ test('served supplied search releases two requirements before the existing pass 
               result = await follow(result.session_id, result.outcome.call);
               sweeps += 1;
             }
+            assert.equal(suppliedPanels, fields.length * SWEEP_EPISODE_MAX_WINDOWS);
             assert.equal(dispatches, sweeps);
             if (induceNoHit) {
               assert.deepEqual(result.outcome.call, { tool: 'begin_lyrics', args: openArgs });
@@ -1084,8 +1211,11 @@ test('served supplied search releases two requirements before the existing pass 
               assert.equal(verdictOf(plan.tool_result)?.exit_code, 0, receiptReport(plan));
             }
           } finally {
-            await client.close();
-            await server.close();
+            const cleanupBy = performance.now() + 5_000;
+            await Promise.all([
+              bounded(`${branch}: close client`, () => client.close(), cleanupBy),
+              bounded(`${branch}: close server`, () => server.close(), cleanupBy),
+            ]);
           }
         }
       );

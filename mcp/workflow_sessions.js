@@ -1518,12 +1518,33 @@ export async function executeNative(session, name, input) {
         },
       };
     }
+    const context = requestContext();
+    const sweepPass = name === 'lyric_sweep' ? privateSweepPass(session, next, input) : undefined;
+    // Only the existing, injected constructor fixture can opt in. A supplied
+    // test panel does not create a pass, cursor, native filter or time cut.
+    const suppliedPanel = context.sweepPassFixture?.suppliedPanel;
+    const suppliedSweepTestPanel =
+      name === 'lyric_sweep' &&
+      !sweepPass &&
+      context.jobId &&
+      next.task.phase === 'create' &&
+      context.originalSweep &&
+      !noGivenSweepFields(context.originalSweep, session.sweep_start_origin) &&
+      typeof suppliedPanel === 'function'
+        ? (args, candidates) => {
+            const length = suppliedPanel({ args: clone(args), size: candidates.length });
+            if (!Number.isInteger(length) || length < 2 || length > candidates.length)
+              throw new RangeError('Invalid private supplied sweep test panel.');
+            return candidates.slice(0, length);
+          }
+        : undefined;
     const result = await withExecutionContext(
       childExecutionContext({
         hostDraft,
         drawnSweepCount,
         sweepCheck,
-        sweepPass: name === 'lyric_sweep' ? privateSweepPass(session, next, input) : undefined,
+        sweepPass,
+        suppliedSweepTestPanel,
         originalLyricArgs: requestContext().originalLyricArgs ?? input,
       }),
       () => client.call(name, args)

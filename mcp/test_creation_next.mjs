@@ -3055,8 +3055,13 @@ test('a damaged sweep admits one recorded replacement without crediting either d
         const privateProof = store.get(bad.operation_id).response.body.session.sweep_result;
         assert(privateProof);
         assert(!JSON.stringify(bad).includes(privateProof.checksum));
-        assert.equal(bad.outcome, undefined);
         const restored = verdictOf(bad.tool_result);
+        if (Object.keys(given).length) {
+          assert.equal(bad.sweep_chain_stop, 'window');
+          assert.deepEqual(bad.outcome.call, restored.outcome.call);
+        } else {
+          assert.equal(bad.outcome, undefined);
+        }
         assert.equal(restored.swept, dispatched[0].count);
         assert.deepEqual(restored.outcome.call, {
           tool: 'lyric_sweep',

@@ -4915,6 +4915,8 @@ export function registerLyricTools(server, tool) {
         if (contract) args.push(`--catalog-contract=${JSON.stringify(contract)}`);
         if (automatic || named) {
           candidates = preparedCandidates ?? named ?? (await automaticFormCandidates(a));
+          if (automatic && !sweepPass)
+            candidates = requestContext().suppliedSweepTestPanel?.(a, candidates) ?? candidates;
           if (!candidates.length)
             throw refuse('No setting in the automatic catalog draw fits the supplied length.');
           const file = path.join(dir, 'form-candidates.json');
