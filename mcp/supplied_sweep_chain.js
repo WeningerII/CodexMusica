@@ -85,7 +85,11 @@ export function stepSuppliedWindow(chain, next, perLink, limit) {
   const { route: _previous, ...saved } = chain;
   const credited = creditSuppliedWindow(saved);
   if (credited.completed >= limit)
-    return { chain: credited, kind: 'limit', call: { tool: 'begin_lyrics', args: { phase: 'create' } } };
+    return {
+      chain: credited,
+      kind: 'limit',
+      call: { tool: 'begin_lyrics', args: { phase: 'create' } },
+    };
   if (credited.window < perLink)
     return {
       chain: credited,

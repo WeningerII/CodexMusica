@@ -2301,7 +2301,9 @@ test('malformed sweeps identify the refused arguments without dispatching a corr
               by: 'writer',
               call: {
                 tool,
-                args: Object.fromEntries(Object.entries(args).filter(([key]) => !released.includes(key))),
+                args: Object.fromEntries(
+                  Object.entries(args).filter(([key]) => !released.includes(key))
+                ),
               },
             });
           }
