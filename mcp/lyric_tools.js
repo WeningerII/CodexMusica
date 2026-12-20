@@ -4831,6 +4831,7 @@ export function registerLyricTools(server, tool) {
         `any seed in \`accepted_shown\` with the same ${joinedNames(SWEEP_COORDINATES)}; ` +
         "a creation session requires them and this `want` list as lyric_plan's `wants`. " +
         'Name a form with catalog_form, or omit catalog_form and form to select an executable setting from the catalog automatically. In either case the sweep keeps what the person gave, derives fixed choices and draws the rest by seed, including variants and repeat counts. ' +
+        "In a new-song session, a sweep that carries fields the person gave can stop sending one of them after a refusal or after its windows find no seed; the receipt's `released_fields` lists those, and the receipt's outcome names the next call ahead of this result's NEXT sentence. " +
         'A new-song session refuses `form` (CREATION_FORM); it remains for raw, low-level callers and songs planned before. FOUR COUNTS, NEVER ' +
         'SUMMED: swept, planned, planner_refused and accepted_count (accepted_shown lists the accepted seeds) — ' +
         'planner_refused is the planner turning a request down (an unbuildable roster, an unattainable length) and ' +

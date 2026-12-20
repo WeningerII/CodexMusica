@@ -53,9 +53,10 @@
         "systemInstruction"
       ],
       "contexts": [
-        "song. After each result, send the call its `outcome` names, with the draft or answer that call",
-        "a new song, send the call the verdict's `outcome` names (the receipt's `outcome` on a refusal)",
-        "verdict's `outcome` names (the receipt's `outcome` on a refusal) with the latest session_id",
+        "each result, send the call the receipt's `outcome` names (it comes first), else the result's",
+        "(it comes first), else the result's own `outcome`, with the draft or answer that call asks",
+        "a new song, send the call the receipt's `outcome` names (it comes first), else the verdict's",
+        "names (it comes first), else the verdict's `outcome`, with the latest session_id and the draft",
         "proceed without asking. Follow the check's `outcome`: finished when clean, the named call when",
         "which are measurements. Follow the check's `outcome`: finished when clean, the named call when"
       ],

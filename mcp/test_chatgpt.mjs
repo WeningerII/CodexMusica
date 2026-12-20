@@ -836,7 +836,7 @@ test("F4: a new song's order, its length and how to continue sit inside the guid
     const { text } = await guideOf(t, build);
     for (const phrase of [
       "begin_lyrics phase 'create' is for a new song",
-      "After each result, send the call its `outcome` names, with the draft or answer that call asks for, or do what the refusal's NEXT sentence says when the outcome names no call. Keep going until lyric_revise returns finished_clean, exit_code 0 and certified true.",
+      "After each result, send the call the receipt's `outcome` names (it comes first), else the result's own `outcome`, with the draft or answer that call asks for; when neither names a call, do what the refusal's NEXT sentence says. Keep going until lyric_revise returns finished_clean, exit_code 0 and certified true.",
       'lyric_sweep, lyric_plan, lyric_screen, write every line, lyric_grade on that exact draft, lyric_revise',
       'A length is `lines`, a `lines` want or a draw of it.',
       'continue from the session_id in the completed receipt, even when the tool refused; a refusal without one names its own next step.',
@@ -1545,7 +1545,7 @@ test('each surface describes its own session mechanics, and only where they appl
     assert.match(find(tools, 'get_operation').description, /tool_error: true/);
     assert.ok(
       find(tools, 'get_operation').description.includes(
-        "completed: the content leads with the tool's own result blocks, private state withheld, and ends with the receipt. For a new song, send the call the verdict's `outcome` names (the receipt's `outcome` on a refusal) with the latest session_id and the draft or answer that call asks for, or do what the refusal's NEXT sentence says when the outcome names no call. Poll each operation. Show a new song only after lyric_revise returns finished_clean, exit_code 0 and certified true. Copy that first block exactly. Outside a new song, present the deliverable from the result blocks exactly."
+        "completed: the content leads with the tool's own result blocks, private state withheld, and ends with the receipt. For a new song, send the call the receipt's `outcome` names (it comes first), else the verdict's `outcome`, with the latest session_id and the draft or answer that call asks for; when neither names a call, do what the refusal's NEXT sentence says. Poll each operation. Show a new song only after lyric_revise returns finished_clean, exit_code 0 and certified true. Copy that first block exactly. Outside a new song, present the deliverable from the result blocks exactly."
       )
     );
   }

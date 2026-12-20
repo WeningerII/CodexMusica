@@ -1631,6 +1631,11 @@ export function nextCreationCall(task, carried, name, args = null) {
 
 const argumentText = (v) => (typeof v === 'number' ? String(v) : JSON.stringify(v));
 // -> the call as one line starting "NEXT: ", or null.
+// This line is the raw engine's own, and a session never rewrites it. For a
+// new-song lyric_sweep that carries fields the person gave, the session
+// receipt's top-level `outcome` can name another call (a released field, the
+// next window, or begin_lyrics at the limit); the guide text in
+// workflow_tools.js says that outcome comes first.
 export function formatNextCall(next) {
   if (!next) return null;
   const { tool, args } = next;
