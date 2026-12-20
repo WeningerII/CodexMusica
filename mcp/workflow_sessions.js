@@ -112,27 +112,33 @@ function sweepPassReceipt(kind, exit, note, next = null) {
 
 // The public schema spreads the catalog fields onto the base sweep fields.
 // Exclude legacy form: its refusal occurs before the bounded chain begins.
-const suppliedKeys = [...Object.keys(LYRIC_TOOL_SCHEMAS.lyric_sweep), ...CATALOG_FIELDS];
-const suppliedLimit = sweepChainLimit([...new Set(suppliedKeys)], SWEEP_EPISODE_MAX_WINDOWS);
+const suppliedKeys = [...new Set([...Object.keys(LYRIC_TOOL_SCHEMAS.lyric_sweep), ...CATALOG_FIELDS])];
+export const suppliedSweepWindowLimit = sweepChainLimit(suppliedKeys, SWEEP_EPISODE_MAX_WINDOWS);
 
-function suppliedRefusal(result, original) {
-  if (!result?.isError) return null;
-  for (const block of result.content ?? []) {
-    if (block?.type !== 'text') continue;
-    let refusal;
-    try { refusal = JSON.parse(block.text); } catch { continue; }
-    if (refusal?.tool !== 'lyric_sweep' || refusal.outcome?.kind !== 'decision' ||
-        !Array.isArray(refusal.refused) || refusal.refused.length === 0) continue;
-    const fields = [];
-    let legacy = false;
-    for (const { path, reason } of refusal.refused.filter((row) => row && typeof row === 'object')) {
-      const key = typeof path === 'string' ? path.split(/[.\[]/, 1)[0] : null;
-      if (key && Object.hasOwn(original, key) && typeof reason === 'string' && reason) {
-        fields.push(key);
-        if (key === 'form' && reason === CREATION_FORM) legacy = true;
-      }
-    }
-    if (fields.length) return { fields, legacy };
+function suppliedStopRefusal(result, session, record, original) {
+  const verdict = verdictOf(result);
+  if (verdict?.sweep_outcome === 'arguments refused' && verdict.outcome?.kind === 'decision' &&
+      !verdict.outcome.call && !verdict.next_call && verdict.refused?.length)
+    return verdict.refused;
+  if (!result?.isError || result.content?.some((block) =>
+    block?.type === 'text' && /\bNEXT:/.test(block.text)
+  )) return null;
+  // Use the same outer projection as main: in particular an explicit value
+  // keeps precedence over its duplicate draw field.
+  const outcome = receiptOutcome({
+    operation_id: record.request_id, status: 'completed', tool: 'lyric_sweep',
+    tool_error: true, tool_result: result,
+  }, session, 'lyrics', original);
+  if (outcome?.kind !== 'decision' || outcome.by !== 'writer' || outcome.call || outcome.conflict?.length)
+    return null;
+  try {
+    const correction = JSON.parse(result.content[1]?.text);
+    if (correction.tool === 'lyric_sweep' && correction.outcome?.kind === 'decision' &&
+        Array.isArray(correction.refused) && correction.refused.length &&
+        !correction.outcome.call && !correction.alternatives?.length)
+      return correction.refused;
+  } catch {
+    // A bare error is not sufficient evidence of a request refusal.
   }
   return null;
 }
@@ -140,48 +146,51 @@ function suppliedRefusal(result, original) {
 function finishSuppliedSweep(body, record, original, effective) {
   const session = body.session;
   let chain = session.supplied_sweep;
+  // The create gate already handles legacy "form" on both surfaces.
+  // In particular it must not be treated as one of the release units.
+  if (!chain || Object.hasOwn(original, 'form')) return body;
   const verdict = verdictOf(body.result);
-  const refusal = suppliedRefusal(body.result, original);
+  if (verdict?.exit_code === 0 && verdict.outcome?.call?.tool === 'lyric_plan') {
+    // The existing successful sweep owns the exact lyric_plan call.
+    delete session.supplied_sweep;
+    return body;
+  }
+  // The last link belongs to the existing automatic pass.
+  if (!chain.kept.length) {
+    delete session.supplied_sweep;
+    return body;
+  }
+  const proof = usableSweepProof(record, session.sweep_result);
+  const start = proof ? emptySweepStart(proof.verdict, effective) : null;
+  const refusal = start == null ? suppliedStopRefusal(body.result, session, record, original) : null;
+  if (start == null && !refusal) {
+    // Leave existing refusal corrections, restorable results, interruption
+    // instructions and unauthenticated faults to their existing routes.
+    if (body.result?.isError) delete session.supplied_sweep;
+    return body;
+  }
   let kind;
   let call;
-  if (refusal?.legacy && Object.hasOwn(original, 'form')) {
-    const corrected = { ...original };
-    delete corrected.form;
-    chain ??= startSuppliedSweep(corrected, [...new Set(suppliedKeys)], record.intent.supplied_sweep_draw);
-    chain ??= { version: 1, kept: [], order: [], released: [], window: 0, completed: 0, resetCoordinates: [] };
-    chain = { ...chain, released: [...chain.released, 'form'] };
-    kind = 'legacy_form';
-    call = { tool: 'lyric_sweep', args: corrected };
-  } else if (!chain) {
-    return body;
-  } else if (verdict?.exit_code === 0 && verdict.outcome?.call?.tool === 'lyric_plan') {
-    // Never synthesize the successful plan's arguments from the chain.
-    kind = 'plan';
-    call = verdict.outcome.call;
-    if (chain.kept.length) chain = creditSuppliedWindow(chain);
-  } else if (!chain.kept.length) {
-    // The last link is the existing automatic pass, including resume, storage
-    // faults and its clean opener. Preserve its native ownership.
-    return body;
-  } else if (refusal) {
-    const next = releaseSuppliedUnit(chain, refusal.fields);
-    if (!next) return body;
-    chain = next;
+  if (refusal) {
+    const fields = refusal.flatMap((row) =>
+      typeof row?.path === 'string' ? [row.path.split(/[[.]/, 1)[0]] : []
+    );
+    chain = releaseSuppliedUnit(chain, fields) ?? releaseSuppliedUnit(chain);
     kind = 'refused';
     call = { tool: 'lyric_sweep', args: suppliedSweepArgs(chain) };
   } else {
-    const proof = usableSweepProof(record, session.sweep_result);
-    const start = proof ? emptySweepStart(proof.verdict, effective) : null;
-    if (start == null) return body;
     chain = creditSuppliedWindow(chain);
     const allowed = effective.count === 1 ? 1 : SWEEP_EPISODE_MAX_WINDOWS;
-    if (chain.completed >= suppliedLimit) return body;
-    if (chain.window < allowed) {
+    // The supplied part normally ends before the global bound because
+    // its final, empty link is reserved for the existing automatic pass.
+    if (chain.completed >= suppliedSweepWindowLimit) {
+      kind = 'limit';
+      call = { tool: 'begin_lyrics', args: { phase: 'create' } };
+    } else if (chain.window < allowed) {
       kind = 'window';
       call = { tool: 'lyric_sweep', args: { ...suppliedSweepArgs(chain), seed_from: start } };
     } else {
       chain = releaseSuppliedUnit(chain);
-      if (!chain) return body;
       kind = 'released';
       call = { tool: 'lyric_sweep', args: suppliedSweepArgs(chain) };
     }
@@ -191,24 +200,8 @@ function finishSuppliedSweep(body, record, original, effective) {
     ...chain,
     route: { operation: record.request_id, kind, outcome, expected: requestDigest(call.args) },
   };
-  if (refusal && body.result?.isError) {
-    body.result = {
-      ...body.result,
-      content: body.result.content.map((block) => {
-        if (block.type !== 'text') return block;
-        try {
-          const value = JSON.parse(block.text);
-          if (value?.tool !== 'lyric_sweep' || !Array.isArray(value.refused)) return block;
-          const { alternatives, ...rest } = value;
-          return { ...block, text: JSON.stringify({ ...rest, outcome }) };
-        } catch {
-          return { ...block, text: block.text.split(/\s+NEXT:/, 1)[0] };
-        }
-      }),
-    };
-  } else {
-    body.result = withOutcome('lyric_sweep', body.result, original, () => outcome);
-  }
+  // The raw worker projection is independent evidence, never rewritten by
+  // the host's continued-search instruction.
   return body;
 }
 
@@ -224,8 +217,8 @@ function savedSuppliedSweep(record, session) {
     route?.operation !== record.request_id ||
     route.outcome?.kind !== 'next_call' ||
     route.outcome.by !== 'writer' ||
-    !['legacy_form', 'plan', 'refused', 'window', 'released'].includes(kind) ||
-    call?.tool !== (kind === 'plan' ? 'lyric_plan' : 'lyric_sweep') ||
+    !['refused', 'window', 'released', 'limit'].includes(kind) ||
+    call?.tool !== (kind === 'limit' ? 'begin_lyrics' : 'lyric_sweep') ||
     !call.args ||
     typeof call.args !== 'object' ||
     Array.isArray(call.args) ||
@@ -691,6 +684,8 @@ function followsSweep(parent, args) {
 }
 
 const EMPTY_SWEEP = new Set(['planner refused every seed', 'no seed kept']);
+const SWEEP_STORE_WAIT_NOTE =
+  'The operation store cannot accept work right now. Read this same operation with get_operation after the retry interval; do not resend the write.';
 const BAD_SWEEP_NOTE =
   'The saved window had no usable result. Follow the recorded call for a new window.';
 const RESTORED_SWEEP_NOTE =
@@ -742,7 +737,6 @@ function validSweepInterval(args) {
 
 function brokenSweep(record, session, result) {
   if (
-    savedSuppliedSweep(record, session) ||
     session.sweep_pass?.cursor ||
     (session.sweep_pass?.operation === record.request_id &&
       record.intent.sweep_pass_admission?.version === 1 &&
@@ -1572,6 +1566,7 @@ export class WorkflowSessions {
     maxActive = 16,
     drawSweepStart = () => randomInt(MAX_SWEEP_START + 1),
     drawSweepReplacementStart = () => randomInt(MAX_SWEEP_START + 1),
+    drawSuppliedSweepOrder = () => randomInt(MAX_SWEEP_START + 1),
     drawSweepCount = sweepCount,
     sweepPassFixture = null,
     sweepSaveClock = null,
@@ -1599,6 +1594,7 @@ export class WorkflowSessions {
     this.maxActive = maxActive;
     this.drawSweepStart = drawSweepStart;
     this.drawSweepReplacementStart = drawSweepReplacementStart;
+    this.drawSuppliedSweepOrder = drawSuppliedSweepOrder;
     this.drawSweepCount = drawSweepCount;
     this.sweepPassFixture = sweepPassFixture;
     this.sweepSaveClock = sweepSaveClock;
@@ -1897,11 +1893,15 @@ export class WorkflowSessions {
         }
       } else {
         session = clone(original);
-        const supplied = tool === 'lyric_sweep' && savedSuppliedSweep(parent, original);
+        const supplied = tool === 'lyric_sweep' &&
+          !brokenSweep(parent, original, parent.response?.body?.result) &&
+          savedSuppliedSweep(parent, original);
         if (supplied) {
           if (supplied.outcome.call.tool !== tool ||
-              supplied.expected !== requestDigest(action.arguments))
-            return this.status(parent.request_id, domain);
+              supplied.expected !== requestDigest(action.arguments)) {
+            const saved = this.status(parent.request_id, domain);
+            return { ...saved, note: 'That different search request did not run. ' + (saved.note ?? '') };
+          }
           session.supplied_sweep = applySuppliedCoordinateRelease(session, session.supplied_sweep);
           if (supplied.kind === 'window' && session.sweep_start_origin !== 'given')
             session.sweep_start_origin = 'drawn';
@@ -2036,14 +2036,14 @@ export class WorkflowSessions {
           Object.keys(action.arguments).some((key) =>
             key !== 'seed_from' || session.sweep_start_origin !== 'drawn'
           )) {
-        suppliedDraw = resumed ? parent.intent.supplied_sweep_draw : this.drawSweepReplacementStart();
+        suppliedDraw = resumed ? parent.intent.supplied_sweep_draw : this.drawSuppliedSweepOrder();
         if (!Number.isSafeInteger(suppliedDraw)) suppliedDraw = effectiveSeed;
         if (action.arguments.form === undefined)
           session.supplied_sweep = startSuppliedSweep(
             session.sweep_start_origin === 'drawn'
               ? Object.fromEntries(Object.entries(action.arguments).filter(([key]) => key !== 'seed_from'))
               : action.arguments,
-            [...new Set(suppliedKeys)], suppliedDraw
+            suppliedKeys, suppliedDraw
           );
       }
       // Older interrupted sweeps had a required count in the original action.
@@ -2622,21 +2622,7 @@ export class WorkflowSessions {
       retention_ms: this.retentionOf(record),
       expires_at: record.updated_at + this.retentionOf(record),
       uncertain_proposal: unresolvedWrite(record, session),
-      ...(record.intent.action?.tool === 'lyric_sweep' && session.supplied_sweep
-        ? suppliedSweepDisclosure(session.supplied_sweep) : {}),
     };
-    const supplied = record.state === 'completed' && !receipt.successor_id &&
-      record.intent.action?.tool === 'lyric_sweep' && savedSuppliedSweep(record, session);
-    if (supplied) {
-      if (this.store.failure) {
-        delete receipt.tool_result;
-        delete receipt.session_id;
-        return { ...receipt, outcome: act('unknown', 'get_operation', { operation_id: id }),
-          retry_after_seconds: PENDING_POLL_SECONDS };
-      }
-      return { ...receipt, ...suppliedSweepDisclosure(session.supplied_sweep),
-        sweep_chain_stop: supplied.kind, outcome: supplied.outcome };
-    }
     if (proof) {
       const note = creationNote(receipt);
       receipt.note = note ? `${RESTORED_SWEEP_NOTE} ${note}` : RESTORED_SWEEP_NOTE;
@@ -2690,7 +2676,7 @@ export class WorkflowSessions {
           ...receipt,
           outcome: act('unknown', 'get_operation', { operation_id: id }),
           retry_after_seconds: PENDING_POLL_SECONDS,
-          note: 'The operation store cannot accept work right now. Read this same operation with get_operation after the retry interval; do not resend the write.',
+          note: SWEEP_STORE_WAIT_NOTE,
         };
       }
     }
@@ -2789,7 +2775,7 @@ export class WorkflowSessions {
       if (this.store.failure && (interrupted || failed || unresolved))
         return route(act('unknown', 'get_operation', { operation_id: id }), {
           retry_after_seconds: PENDING_POLL_SECONDS,
-          note: 'The operation store cannot accept work right now. Read this same operation with get_operation after the retry interval; do not resend the write.',
+          note: SWEEP_STORE_WAIT_NOTE,
         });
       if (!this.store.failure) {
         if (session.writer !== 'interview' || (lyricOpening(record, session) && interrupted))
@@ -2852,6 +2838,28 @@ export class WorkflowSessions {
           }
         }
       }
+    }
+    const supplied = record.state === 'completed' && !badSweep && !receipt.successor_id &&
+      savedSuppliedSweep(record, session);
+    if (supplied) {
+      if (this.store.failure) {
+        delete receipt.tool_result;
+        delete receipt.session_id;
+        return {
+          ...receipt,
+          outcome: act('unknown', 'get_operation', { operation_id: id }),
+          retry_after_seconds: PENDING_POLL_SECONDS,
+          note: SWEEP_STORE_WAIT_NOTE,
+        };
+      }
+      const note = creationNote(receipt, supplied.outcome, true);
+      return {
+        ...receipt,
+        ...suppliedSweepDisclosure(session.supplied_sweep),
+        sweep_chain_stop: supplied.kind,
+        outcome: supplied.outcome,
+        ...(note ? { note } : {}),
+      };
     }
     const outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
     if (session.task.domain === 'lyrics' && outcome?.call?.tool === 'resume_operation')

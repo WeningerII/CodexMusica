@@ -74,7 +74,7 @@ const resultShape = {
   kept_fields: z.array(z.string()).optional(),
   released_fields: z.array(z.string()).optional(),
   completed_windows: z.number().int().nonnegative().optional(),
-  sweep_chain_stop: z.enum(['legacy_form', 'plan', 'refused', 'window', 'released']).optional(),
+  sweep_chain_stop: z.enum(['refused', 'window', 'released', 'limit']).optional(),
   outcome: z
     .object({
       kind: z.enum(['next_call', 'decision', 'unknown']),
