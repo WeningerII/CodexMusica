@@ -1224,6 +1224,125 @@ test('served supplied search releases two requirements before the existing pass 
   }
 });
 
+test('served zero-planned supplied windows reach release and restore the exact successor', async (t) => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'supplied-all-planner-refused-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const originalSeed = randomInt(MAX_SWEEP_START + 1);
+  const count = LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue;
+  const bound = randomInt(LINES_FLOOR, MAX_WRITE_LINES);
+  // Unlike ordinary filter wants, section bounds are sent to every native plan.
+  const request = { want: [`sections<=${bound}`, `sections>=${bound + 1}`] };
+  const panelSize = 2;
+  t.diagnostic(JSON.stringify({ originalSeed, bound, count, panelSize }));
+  const store = new JobStore(directory);
+  const sessions = new WorkflowSessions({
+    store,
+    drawSweepStart: () => originalSeed,
+    drawSweepCount: () => count,
+    sweepPassFixture: Object.assign(() => false, { suppliedPanel: () => panelSize }),
+  });
+  const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'supplied-all-planner-refused', version: '1' });
+  t.after(async () => {
+    await client.close();
+    await server.close();
+  });
+  await server.connect(a);
+  await client.connect(b);
+  const call = async (tool, args) => {
+    const response = await client.callTool({ name: tool, arguments: args });
+    assert(response.structuredContent, JSON.stringify(response));
+    return response.structuredContent;
+  };
+  const collect = async (session_id, { tool, args }) => {
+    const pending = await call(tool, { ...args, session_id });
+    assert(pending.operation_id, receiptReport(pending));
+    await sessions.wait(pending.operation_id);
+    return call('get_operation', { operation_id: pending.operation_id });
+  };
+  const opened = await call('begin_lyrics', { phase: 'create' });
+  let cursor = { ...opened, outcome: { call: { tool: 'lyric_sweep', args: request } } };
+  let start = originalSeed;
+  let tries = 0;
+  let finds = 0;
+  let nativeWindows = 0;
+  const startedAt = performance.now();
+  try {
+    for (let window = 1; window <= SWEEP_EPISODE_MAX_WINDOWS; window++) {
+      const previous = cursor;
+      if (window === 1) tries++;
+      cursor = await collect(previous.session_id, previous.outcome.call);
+      const record = store.get(cursor.operation_id);
+      const raw = verdictOf(record.response.body.result);
+      assert.equal(raw?.exit_code, 2, receiptReport(cursor));
+      assert.equal(raw.measurement_status, 'refused');
+      assert.equal(raw.sweep_outcome, 'arguments refused');
+      assert.equal(raw.catalog_sweep?.settings, panelSize);
+      assert.equal(raw.catalog_sweep.planned_settings, 0);
+      assert.equal(raw.window, undefined);
+      assert.equal(raw.planner_refusals.length, 1);
+      const [refusal] = raw.planner_refusals;
+      assert.equal(refusal.scope, 'request');
+      assert.equal(refusal.setting_count, panelSize);
+      assert.match(refusal.reason, /requires at least .* at most .*nonnegative counts/);
+      nativeWindows++;
+      if (window === 1) finds++;
+
+      const last = window === SWEEP_EPISODE_MAX_WINDOWS;
+      assert.equal(cursor.sweep_chain_stop, last ? 'released' : 'window', receiptReport(cursor));
+      assert.equal(cursor.completed_windows, window);
+      assert.equal(record.intent.effective_seed_from, start);
+      assert.equal(record.intent.effective_count, count);
+      assert.equal(record.response.body.session.sweep_result.kind, 'supplied_zero_planned');
+      if (window === 1) {
+        assert.equal(Object.hasOwn(record.intent.action.arguments, 'seed_from'), false);
+        const checked = record.response.body.session.sweep_check;
+        assert.equal(checked?.request, refusal.reason);
+        assert.equal(typeof checked.incompatible, 'boolean');
+      } else {
+        assert.equal(store.get(previous.operation_id).successor_id, cursor.operation_id);
+      }
+      start = nextSweepStart(start + count);
+      if (last) {
+        assert.equal(cursor.released_fields.length, 1);
+        const [released] = cursor.released_fields;
+        assert(Object.hasOwn(request, released));
+        const { [released]: _removed, ...remaining } = request;
+        assert.deepEqual(cursor.kept_fields, Object.keys(remaining));
+        assert.deepEqual(cursor.outcome.call, { tool: 'lyric_sweep', args: remaining });
+      } else {
+        assert.deepEqual(cursor.released_fields, []);
+        assert.deepEqual(cursor.outcome.call, {
+          tool: 'lyric_sweep',
+          args: { ...request, seed_from: start },
+        });
+        assert.notDeepEqual(raw.outcome?.call, cursor.outcome.call);
+      }
+      if (window === 1) {
+        removePublicSweepVerdict(store, cursor.operation_id);
+        const restored = await call('get_operation', { operation_id: cursor.operation_id });
+        assert.deepEqual(restored.outcome, cursor.outcome);
+        assert.equal(restored.completed_windows, window);
+        assert.equal(verdictOf(restored.tool_result).catalog_sweep.planned_settings, 0);
+        cursor = restored;
+      }
+    }
+  } finally {
+    t.diagnostic(
+      JSON.stringify({
+        tries,
+        finds,
+        nativeWindows,
+        elapsedMs: Math.round(performance.now() - startedAt),
+      })
+    );
+  }
+  assert.equal(tries, 1);
+  assert.equal(finds, 1);
+  assert.equal(nativeWindows, SWEEP_EPISODE_MAX_WINDOWS);
+});
+
 test('resuming a supplied operation uses its journaled release order without another draw', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'supplied-resume-order-'));
   const seed = randomInt(MAX_SWEEP_START + 1);
