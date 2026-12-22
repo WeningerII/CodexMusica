@@ -980,8 +980,13 @@ test('releasing a coordinate clears exactly its sticky state on successor admiss
   assert.deepEqual(session, { sweep_start_origin: 'drawn' });
 });
 
+// The two supplied searches share the existing native-test wall allowance.
+const SUPPLIED_TEST_MS = 280_000;
+let suppliedTestEnd;
+const suppliedDeadline = () => (suppliedTestEnd ??= performance.now() + SUPPLIED_TEST_MS);
+
 test('served supplied search releases two requirements before the existing pass and its two endings', async (t) => {
-  const finishBy = performance.now() + 280_000;
+  const finishBy = suppliedDeadline();
   async function bounded(label, work, deadline = finishBy) {
     const elapsedLimit = Math.floor(deadline - performance.now());
     assert(elapsedLimit > 0, `served sweep deadline exhausted before ${label}`);
@@ -1228,11 +1233,8 @@ test('a served supplied window with zero planned settings advances from its admi
   const directory = mkdtempSync(path.join(tmpdir(), 'supplied-all-planner-refused-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const originalSeed = randomInt(MAX_SWEEP_START + 1);
-  // A fallback replays the *start of* a previously program-drawn walk from
-  // the local red/green run; it does not preselect a catalog setting or inject
-  // a verdict. An unlucky fresh walk cannot skip the regression assertion.
-  const recordedDraw = 172997095;
-  const freshWindows = 4 * SWEEP_EPISODE_MAX_WINDOWS;
+  const finishBy = suppliedDeadline();
+  const panelSize = 2;
   const count = LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue;
   const upper = Math.min(MAX_WRITE_LINES - 1, LINES_FLOOR + 1);
   const request = { count, want: [`lines<=${upper}`, `lines>=${upper + 1}`] };
@@ -1242,7 +1244,7 @@ test('a served supplied window with zero planned settings advances from its admi
     store,
     drawSweepStart: () => drawn,
     drawSweepCount: () => count,
-    sweepPassFixture: Object.assign(() => false, { suppliedPanel: () => 2 }),
+    sweepPassFixture: Object.assign(() => false, { suppliedPanel: () => panelSize }),
   });
   const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -1265,25 +1267,66 @@ test('a served supplied window with zero planned settings advances from its admi
   };
   const observed = [];
   let empty;
-  for (let i = 0; i < freshWindows + 2; i++) {
-    if (i === freshWindows) drawn = recordedDraw;
-    const opened = await call('begin_lyrics', { phase: 'create' });
-    const read = await collect(opened.session_id, { tool: 'lyric_sweep', args: request });
-    const record = store.get(read.operation_id);
-    const raw = verdictOf(record.response.body.result);
-    observed.push([drawn, raw?.catalog_sweep?.planned_settings]);
-    if (
-      raw?.exit_code === 2 &&
-      raw.measurement_status === 'refused' &&
-      raw.catalog_sweep?.settings === 2 &&
-      raw.catalog_sweep.planned_settings === 0
-    ) {
-      empty = { read, record, raw };
-      break;
+  let longestWindow = 0;
+  const cleanupReserve = 5_000;
+  async function through(deadline, label, work) {
+    const remaining = Math.floor(deadline - performance.now());
+    assert(remaining > 0, `supplied sample exhausted its budget before ${label}`);
+    let timer;
+    try {
+      return await Promise.race([
+        work(),
+        new Promise((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`supplied sample cut during ${label}`)),
+            remaining
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
     }
-    drawn = nextSweepStart(drawn + count);
   }
-  t.diagnostic(JSON.stringify({ originalSeed, recordedDraw, request, observed }));
+  try {
+    // Leave room for restoring and following the witness, and for cleanup.
+    while (performance.now() + cleanupReserve + 2 * longestWindow < finishBy) {
+      const startedAt = performance.now();
+      const read = await through(
+        finishBy - cleanupReserve - longestWindow,
+        `native window ${drawn}`,
+        async () => {
+          const opened = await call('begin_lyrics', { phase: 'create' });
+          return collect(opened.session_id, { tool: 'lyric_sweep', args: request });
+        }
+      );
+      longestWindow = Math.max(longestWindow, performance.now() - startedAt);
+      const record = store.get(read.operation_id);
+      const raw = verdictOf(record.response.body.result);
+      const eligible =
+        raw?.exit_code === 2 &&
+        raw.measurement_status === 'refused' &&
+        raw.catalog_sweep?.settings === panelSize &&
+        Number.isInteger(raw.catalog_sweep.planned_settings);
+      observed.push([drawn, eligible ? raw.catalog_sweep.planned_settings : null]);
+      if (eligible && raw.catalog_sweep.planned_settings === 0) {
+        empty = { read, record, raw };
+        break;
+      }
+      drawn = nextSweepStart(drawn + count);
+    }
+  } finally {
+    t.diagnostic(
+      JSON.stringify({
+        originalSeed,
+        request,
+        panelSize,
+        windowsObserved: observed.length,
+        authenticatedCompleted: observed.filter(([, planned]) => planned != null).length,
+        zeroPlanned: observed.filter(([, planned]) => planned === 0).length,
+        observed,
+      })
+    );
+  }
   assert(empty, 'bounded panel draw did not reach a zero-planned native window');
   const { read, record, raw } = empty;
   assert.equal(record.intent.effective_seed_from, drawn);
@@ -1303,7 +1346,9 @@ test('a served supplied window with zero planned settings advances from its admi
   assert.deepEqual(restored.outcome, read.outcome);
   assert.equal(restored.completed_windows, 1);
   assert.equal(verdictOf(restored.tool_result).catalog_sweep.planned_settings, 0);
-  const next = await collect(restored.session_id, restored.outcome.call);
+  const next = await through(finishBy - cleanupReserve, 'follow recorded successor', () =>
+    collect(restored.session_id, restored.outcome.call)
+  );
   const nextRecord = store.get(next.operation_id);
   assert.equal(nextRecord.intent.effective_seed_from, nextSweepStart(drawn + count));
   assert.equal(store.get(read.operation_id).successor_id, next.operation_id);

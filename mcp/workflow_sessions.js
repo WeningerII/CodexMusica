@@ -192,12 +192,11 @@ function finishSuppliedSweep(body, record, original, effective) {
   // The zero-planned native record has no public window block. The admission
   // recorded the effective seed and count passed to the worker, independent
   // of caller coordinates and of what the raw verdict projects as its next call.
-  const start = proof
-    ? (emptySweepStart(proof.verdict, effective) ??
-      suppliedZeroPlannedStart(proof.verdict, sweepExecution(record)))
-    : chain && !body.result?.isError
-      ? suppliedZeroPlannedStart(verdict, sweepExecution(record))
-      : null;
+  const start = !proof
+    ? null
+    : proof.kind === 'supplied_zero_planned'
+      ? suppliedZeroPlannedStart(proof.verdict, sweepExecution(record))
+      : emptySweepStart(proof.verdict, effective);
   const refusal =
     start == null ? suppliedStopRefusal(body.result, session, record, original) : null;
   if (start == null && !refusal) {
