@@ -1224,6 +1224,91 @@ test('served supplied search releases two requirements before the existing pass 
   }
 });
 
+test('a served supplied window with zero planned settings advances from its admitted start', async (t) => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'supplied-all-planner-refused-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const originalSeed = randomInt(MAX_SWEEP_START + 1);
+  // A fallback replays the *start of* a previously program-drawn walk from
+  // the local red/green run; it does not preselect a catalog setting or inject
+  // a verdict. An unlucky fresh walk cannot skip the regression assertion.
+  const recordedDraw = 172997095;
+  const freshWindows = 4 * SWEEP_EPISODE_MAX_WINDOWS;
+  const count = LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue;
+  const upper = Math.min(MAX_WRITE_LINES - 1, LINES_FLOOR + 1);
+  const request = { count, want: [`lines<=${upper}`, `lines>=${upper + 1}`] };
+  let drawn = originalSeed;
+  const store = new JobStore(directory);
+  const sessions = new WorkflowSessions({
+    store,
+    drawSweepStart: () => drawn,
+    drawSweepCount: () => count,
+    sweepPassFixture: Object.assign(() => false, { suppliedPanel: () => 2 }),
+  });
+  const server = await buildWorkflowServer({ domain: 'lyrics', sessions });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'supplied-all-planner-refused', version: '1' });
+  t.after(async () => {
+    await client.close();
+    await server.close();
+  });
+  await server.connect(a);
+  await client.connect(b);
+  const call = async (tool, args) => {
+    const response = await client.callTool({ name: tool, arguments: args });
+    assert(response.structuredContent, JSON.stringify(response));
+    return response.structuredContent;
+  };
+  const collect = async (session_id, { tool, args }) => {
+    const pending = await call(tool, { ...args, session_id });
+    await sessions.wait(pending.operation_id);
+    return call('get_operation', { operation_id: pending.operation_id });
+  };
+  const observed = [];
+  let empty;
+  for (let i = 0; i < freshWindows + 2; i++) {
+    if (i === freshWindows) drawn = recordedDraw;
+    const opened = await call('begin_lyrics', { phase: 'create' });
+    const read = await collect(opened.session_id, { tool: 'lyric_sweep', args: request });
+    const record = store.get(read.operation_id);
+    const raw = verdictOf(record.response.body.result);
+    observed.push([drawn, raw?.catalog_sweep?.planned_settings]);
+    if (
+      raw?.exit_code === 2 &&
+      raw.measurement_status === 'refused' &&
+      raw.catalog_sweep?.settings === 2 &&
+      raw.catalog_sweep.planned_settings === 0
+    ) {
+      empty = { read, record, raw };
+      break;
+    }
+    drawn = nextSweepStart(drawn + count);
+  }
+  t.diagnostic(JSON.stringify({ originalSeed, recordedDraw, request, observed }));
+  assert(empty, 'bounded panel draw did not reach a zero-planned native window');
+  const { read, record, raw } = empty;
+  assert.equal(record.intent.effective_seed_from, drawn);
+  assert.equal(record.intent.effective_count, count);
+  assert.equal(Object.hasOwn(record.intent.action.arguments, 'seed_from'), false);
+  assert.equal(raw.window, undefined);
+  assert.notEqual(raw.outcome?.call?.args?.seed_from, nextSweepStart(drawn + count));
+  assert.equal(read.sweep_chain_stop, 'window', receiptReport(read));
+  assert.equal(read.completed_windows, 1);
+  assert.deepEqual(read.outcome.call, {
+    tool: 'lyric_sweep',
+    args: { ...request, seed_from: nextSweepStart(drawn + count) },
+  });
+  assert.equal(record.response.body.session.sweep_result.kind, 'supplied_zero_planned');
+  removePublicSweepVerdict(store, read.operation_id);
+  const restored = await call('get_operation', { operation_id: read.operation_id });
+  assert.deepEqual(restored.outcome, read.outcome);
+  assert.equal(restored.completed_windows, 1);
+  assert.equal(verdictOf(restored.tool_result).catalog_sweep.planned_settings, 0);
+  const next = await collect(restored.session_id, restored.outcome.call);
+  const nextRecord = store.get(next.operation_id);
+  assert.equal(nextRecord.intent.effective_seed_from, nextSweepStart(drawn + count));
+  assert.equal(store.get(read.operation_id).successor_id, next.operation_id);
+});
+
 test('resuming a supplied operation uses its journaled release order without another draw', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'supplied-resume-order-'));
   const seed = randomInt(MAX_SWEEP_START + 1);

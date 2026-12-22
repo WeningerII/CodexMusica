@@ -188,8 +188,16 @@ function finishSuppliedSweep(body, record, original, effective) {
     delete session.supplied_sweep;
     return body;
   }
-  const proof = usableSweepProof(record, session.sweep_result);
-  const start = proof ? emptySweepStart(proof.verdict, effective) : null;
+  const proof = usableSweepProof(record, session.sweep_result, { supplied: !!chain });
+  // The zero-planned native record has no public window block. The admission
+  // recorded the effective seed and count passed to the worker, independent
+  // of caller coordinates and of what the raw verdict projects as its next call.
+  const start = proof
+    ? (emptySweepStart(proof.verdict, effective) ??
+      suppliedZeroPlannedStart(proof.verdict, sweepExecution(record)))
+    : chain && !body.result?.isError
+      ? suppliedZeroPlannedStart(verdict, sweepExecution(record))
+      : null;
   const refusal =
     start == null ? suppliedStopRefusal(body.result, session, record, original) : null;
   if (start == null && !refusal) {
@@ -750,7 +758,38 @@ const sweepExecution = (record) => ({
   count: record.intent.effective_count,
 });
 
-function usableSweepProof(record, proof) {
+// This is evidence of an executed, empty catalog window for the supplied chain
+// only. A preflight refusal has no positive tried-setting census; an explicit
+// declaration refusal must still follow its ordinary correction route.
+function suppliedZeroPlannedStart(verdict, args) {
+  const catalog = verdict?.catalog_sweep;
+  if (
+    verdict?.exit_code !== 2 ||
+    verdict.measurement_status !== 'refused' ||
+    verdict.sweep_outcome !== 'arguments refused' ||
+    !Number.isSafeInteger(catalog?.settings) ||
+    catalog.settings < 1 ||
+    catalog.planned_settings !== 0 ||
+    verdict.timed_out ||
+    verdict.cancelled ||
+    verdict.uncertain_proposal ||
+    verdict.refused?.length ||
+    verdict.accepted_shown?.length ||
+    verdict.accepted_truncated ||
+    ['swept', 'planned', 'planner_refused', 'accepted_count'].some((key) => verdict[key] != null) ||
+    !validSweepInterval(args) ||
+    (verdict.window &&
+      (verdict.window.seed_from !== args.seed_from || verdict.window.count !== args.count))
+  )
+    return null;
+  const next = nextSweepStart(args.seed_from + args.count);
+  const reported = verdict.window?.next_seed_from;
+  return reported == null || reported === next || reported === args.seed_from + args.count
+    ? next
+    : null;
+}
+
+function usableSweepProof(record, proof, { supplied = false } = {}) {
   if (!proof) return null;
   const { checksum, ...data } = proof;
   const args = sweepExecution(record);
@@ -760,10 +799,18 @@ function usableSweepProof(record, proof) {
     requestDigest(data.args) !== requestDigest(args) ||
     !validSweepInterval(args) ||
     !data.verdict ||
-    emptySweepStart(data.verdict, args) == null
+    (data.kind === 'supplied_zero_planned'
+      ? !supplied || suppliedZeroPlannedStart(data.verdict, args) == null
+      : emptySweepStart(data.verdict, args) == null)
   )
     return null;
   return data;
+}
+
+function usableSavedSweepProof(record, session) {
+  return usableSweepProof(record, session.sweep_result, {
+    supplied: Boolean(savedSuppliedSweep(record, session)),
+  });
 }
 
 function projectSweep(session, proof) {
@@ -806,7 +853,7 @@ function brokenSweep(record, session, result) {
   )
     return false;
   const verdict = verdictOf(result);
-  const proof = usableSweepProof(record, session.sweep_result);
+  const proof = usableSavedSweepProof(record, session);
   if (!verdict) return true;
   if (proof) {
     const evidence = (v) => ({
@@ -820,6 +867,9 @@ function brokenSweep(record, session, result) {
       accepted_shown: v.accepted_shown,
       accepted_truncated: v.accepted_truncated,
       catalog_sweep: v.catalog_sweep,
+      ...(proof.kind === 'supplied_zero_planned'
+        ? { measurement_status: v.measurement_status, refused: v.refused }
+        : {}),
     });
     return (
       requestDigest(evidence(verdict)) !== requestDigest(evidence(proof.verdict)) ||
@@ -1511,11 +1561,22 @@ export async function executeNative(session, name, input) {
       const { checksum, ...previous } = next.sweep_check ?? {};
       delete next.sweep_check;
       sweepCheck = {
-        saveResult: (verdict) => {
-          const intent = requestContext().sweepIntent;
-          if (next.task.phase !== 'create' || !intent || emptySweepStart(verdict, input) == null)
-            return;
-          const value = { intent, verdict: clone(verdict), args: clone(input) };
+        saveResult: (verdict, executed) => {
+          const { sweepIntent: intent, suppliedSweep } = requestContext();
+          if (next.task.phase !== 'create' || !intent) return;
+          const ordinary = emptySweepStart(verdict, input) != null;
+          const suppliedZero =
+            suppliedSweep &&
+            executed?.seed_from === input.seed_from &&
+            executed?.count === input.count &&
+            suppliedZeroPlannedStart(verdict, input) != null;
+          if (!ordinary && !suppliedZero) return;
+          const value = {
+            intent,
+            verdict: clone(verdict),
+            args: clone(input),
+            ...(!ordinary && suppliedZero ? { kind: 'supplied_zero_planned' } : {}),
+          };
           next.sweep_result = { ...value, checksum: requestDigest(value) };
         },
         original: originalSweep ?? input,
@@ -1971,7 +2032,7 @@ export class WorkflowSessions {
         const intactSupplied =
           tool === 'lyric_sweep' &&
           (!brokenSweep(parent, original, parent.response?.body?.result) ||
-            usableSweepProof(parent, original.sweep_result)) &&
+            usableSavedSweepProof(parent, original)) &&
           savedSuppliedSweep(parent, original);
         const supplied =
           intactSupplied?.outcome?.call?.tool === tool &&
@@ -2318,6 +2379,7 @@ export class WorkflowSessions {
           jobId: id,
           originalLyricArgs: original,
           originalSweep: name === 'lyric_sweep' ? original : undefined,
+          suppliedSweep: name === 'lyric_sweep' && !!suppliedJournal?.kept?.length,
           sweepIntent: name === 'lyric_sweep' ? this.store.get(id)?.digest : undefined,
           sweepAdmission:
             name === 'lyric_sweep' ? this.store.get(id)?.intent.sweep_pass_admission : undefined,
@@ -2678,7 +2740,7 @@ export class WorkflowSessions {
       !record.successor_id &&
       !unresolvedWrite(record, session) &&
       brokenSweep(record, session, saved);
-    const proof = badSweep && usableSweepProof(record, session.sweep_result);
+    const proof = badSweep && usableSavedSweepProof(record, session);
     const replacement = badSweep && !proof && sweepReplacement(record, session);
     const result = proof ? projectSweep(session, proof) : saved;
     if (detail !== undefined || lines?.length) checkDetail(record, result, detail, lines);

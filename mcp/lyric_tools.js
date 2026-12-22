@@ -4987,9 +4987,13 @@ export function registerLyricTools(server, tool) {
         (SWEEP_COUNTS.every((key) => Number.isSafeInteger(nativeSweep[key])) ||
           (nativeSweep.outcome === 'arguments refused' &&
             SWEEP_COUNTS.every((key) => !Object.hasOwn(nativeSweep, key)) &&
-            nativeSweep.catalog?.planned_settings > 0))
+            (nativeSweep.catalog?.planned_settings > 0 ||
+              (requestContext().suppliedSweep &&
+                nativeSweep.catalog?.settings > 0 &&
+                nativeSweep.catalog.planned_settings === 0 &&
+                !nativeSweep.refused_wants?.length))))
       )
-        requestContext().sweepCheck?.saveResult(result);
+        requestContext().sweepCheck?.saveResult(result, { seed_from: from, count: n });
       const rejected = r.lyric_result?.sweep?.refused_wants;
       if (
         result.exit_code === 2 &&
