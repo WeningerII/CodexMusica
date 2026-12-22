@@ -2058,14 +2058,6 @@ export class WorkflowSessions {
           return this.status(parent.request_id, domain);
         throw waitForUnadmitted(tool, { ...args, session_id: sessionId });
       }
-      if (
-        !resumed &&
-        parent.state === 'interrupted' &&
-        unresolvedWrite(parent, original) &&
-        action.tool === parent.intent.action?.tool &&
-        requestDigest(action.arguments) === requestDigest(parent.intent.action?.arguments)
-      )
-        throw fail('CONTINUATION_UNCERTAIN', restartStep(domain));
       if (resumed) {
         if (sweepResumeStopped(parent)) return this.status(parent.request_id, domain);
         if (parent.state !== 'interrupted')
@@ -3310,14 +3302,11 @@ export class WorkflowSessions {
 
   sweepDeliveredSongs() {
     if (this.store.failure) return;
-    // A ledger serializes its whole map on save. One scope per pass avoids
-    // multiplying that cost by the backlog in a single server tick.
-    const head = this.pendingSongCleanup.entries().next().value;
-    if (!head) return;
-    const [key, pending] = head;
-    if (!this.cleanDeliveredSong(key, pending)) {
+    for (const [key, pending] of this.pendingSongCleanup) {
+      if (this.cleanDeliveredSong(key, pending)) continue;
       this.pendingSongCleanup.delete(key);
       this.pendingSongCleanup.set(key, pending);
+      break;
     }
   }
 
