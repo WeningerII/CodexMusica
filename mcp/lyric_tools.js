@@ -140,6 +140,7 @@ import {
 import { createBriefLedger, alignLines, fold } from './brief_ledger.js';
 import { parkedChangeable, declaredGroups, declaredReturns } from './parked_lines.js';
 import { SONG_IDLE_MS } from './song_scope.js';
+import { connectorSongIdleClock } from './song_idle_clock.js';
 
 const HARNESS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lyric-harness');
 const PYTHON = process.env.LYRIC_PYTHON || 'python3';
@@ -483,7 +484,12 @@ function wireKey(wire) {
 // The song the current call belongs to (song_scope.js): set by a lyric
 // session's operation, absent on a raw call.
 const songScope = () => requestContext().songScope ?? null;
-export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey, scope: songScope });
+export const RUNS = new RunStore({
+  ledger: createRunLedger(process.env, { songIdleClock: connectorSongIdleClock }),
+  wireKey,
+  scope: songScope,
+  songIdleClock: connectorSongIdleClock,
+});
 
 // BRIEF PROVENANCE (Refs #665). Which lines a revise run flagged without
 // asking about them, and which lines its loop replaced, kept across calls and
@@ -491,7 +497,11 @@ export const RUNS = new RunStore({ ledger: createRunLedger(), wireKey, scope: so
 // draft that hand-edits a flagged line or puts a replaced line back. One store
 // per process, shared by every surface, as RUNS is. Checked before a run
 // starts; written at every stop and checkpoint; a certified exit 0 forgets it.
-export const BRIEFS = createBriefLedger(process.env, { scope: songScope });
+export const BRIEFS = createBriefLedger(process.env, {
+  scope: songScope,
+  songIdleClock: connectorSongIdleClock,
+});
+connectorSongIdleClock?.bindAlias((scope) => (BRIEFS.key ? BRIEFS.mac('s', scope) : null));
 
 // A SONG'S END (song_scope.js). Deletes everything one song stored outside
 // its session receipts: its brief ledger entries, its run records and run
@@ -502,6 +512,7 @@ export const BRIEFS = createBriefLedger(process.env, { scope: songScope });
 const SONG_SEEN = new Map();
 export function forgetSong(scope) {
   SONG_SEEN.delete(scope);
+  connectorSongIdleClock?.forget(scope);
   BRIEFS.forgetScope(scope);
   RUNS.forgetScope(scope);
   bridge.forgetScope(scope);
@@ -509,9 +520,10 @@ export function forgetSong(scope) {
 }
 // The song is active: what it keeps stays another hour from now.
 export function touchSong(scope, now = Date.now()) {
+  if (connectorSongIdleClock && !connectorSongIdleClock.running) return;
   if (scope) {
     SONG_SEEN.delete(scope);
-    SONG_SEEN.set(scope, now);
+    SONG_SEEN.set(scope, { wall: now, stamp: connectorSongIdleClock?.stamp() });
   }
   BRIEFS.touchSong(scope);
   RUNS.touchSong(scope);
@@ -519,13 +531,19 @@ export function touchSong(scope, now = Date.now()) {
 // Deletes everything stored for each song with no activity for an hour.
 // Returns how many songs were deleted.
 export function sweepIdleSongs(now = Date.now()) {
-  let n = 0;
-  for (const [scope, at] of [...SONG_SEEN]) {
-    if (now - at < SONG_IDLE_MS) break;
-    forgetSong(scope);
-    n++;
+  if (connectorSongIdleClock && !connectorSongIdleClock.running) return 0;
+  const expired = new Set(connectorSongIdleClock?.expiredScopes() ?? []);
+  for (const [scope, at] of SONG_SEEN) {
+    const age = connectorSongIdleClock?.scopeAge(scope, at.stamp, at.wall, now) ?? now - at.wall;
+    if (age >= SONG_IDLE_MS) expired.add(scope);
   }
-  return n;
+  for (const scope of expired) forgetSong(scope);
+  // Durable ledger entries can outlive this process's in-memory song map.
+  if (connectorSongIdleClock) {
+    BRIEFS.sweepIdleSongs();
+    RUNS.sweepIdleSongs();
+  }
+  return expired.size;
 }
 
 export const BRIEF_LEDGER_UNAVAILABLE =

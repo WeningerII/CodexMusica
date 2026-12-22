@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { catalogCountPairs, sameDeclaration } from './lyric_workflow.js';
 import { SONG_IDLE_MS, SONG_SCOPE } from './song_scope.js';
+import { validIdleStamp } from './song_idle_clock.js';
 
 export const RUN_TTL_MS = 6 * 60 * 60 * 1000;
 export const RUN_CAP = 64;
@@ -171,7 +172,12 @@ const RUN_ENTRY = (v) =>
 export class RunLedger {
   constructor(
     file = null,
-    { now = () => Date.now(), log = console.error, songIdleMs = SONG_IDLE_MS } = {}
+    {
+      now = () => Date.now(),
+      log = console.error,
+      songIdleMs = SONG_IDLE_MS,
+      songIdleClock = null,
+    } = {}
   ) {
     this.file = file;
     this.now = now;
@@ -181,6 +187,7 @@ export class RunLedger {
     // its final result is delivered (forgetScope) or an hour after its last
     // activity, with the song.
     this.songIdleMs = songIdleMs;
+    this.songIdleClock = songIdleClock;
     this.songs = new Map();
     // digest -> [revision, finished 0|1, updated_at]; free and paid apart.
     this.runs = new Map();
@@ -229,8 +236,13 @@ export class RunLedger {
           Number.isFinite(v[0]) &&
           [v[1], v[2]].every((a) => Array.isArray(a) && a.every((d) => /^[0-9a-f]{32}$/.test(d)))
         )
-          this.songs.set(k, [v[0], new Set(v[1]), new Set(v[2])]);
-      this.dropIdleSongs();
+          this.songs.set(k, [
+            v[0],
+            new Set(v[1]),
+            new Set(v[2]),
+            validIdleStamp(v[3]) ? v[3] : undefined,
+          ]);
+      if (!this.songIdleClock) this.dropIdleSongs();
     } catch (err) {
       if (err.code !== 'ENOENT') {
         this.loadFailed = true;
@@ -286,16 +298,21 @@ export class RunLedger {
     return true;
   }
   dropIdleSongs() {
-    const cutoff = this.now() - this.songIdleMs;
+    const now = this.now();
     let changed = false;
-    for (const [scope, song] of this.songs)
-      if (song[0] < cutoff) changed = this.dropSong(scope) || changed;
+    for (const [scope, song] of this.songs) {
+      const age = this.songIdleClock?.scopeAge(scope, song[3], song[0], now) ?? now - song[0];
+      if (age > this.songIdleMs) changed = this.dropSong(scope) || changed;
+    }
     return changed;
   }
   // The song is active now: its entries stay another songIdleMs.
   touchSong(scope) {
     const song = SONG_SCOPE(scope) ? this.songs.get(scope) : null;
-    if (song) song[0] = this.now();
+    if (song) {
+      song[0] = this.now();
+      song[3] = this.songIdleClock?.stamp() ?? song[3];
+    }
   }
   forgetScope(scope) {
     if (!SONG_SCOPE(scope) || !this.dropSong(scope)) return false;
@@ -312,6 +329,7 @@ export class RunLedger {
     if (SONG_SCOPE(scope)) {
       song = this.songs.get(scope) || [t, new Set(), new Set()];
       song[0] = t;
+      song[3] = this.songIdleClock?.stamp() ?? song[3];
       this.songs.set(scope, song);
     }
     if (song && runId) song[1].add(digest(runId));
@@ -330,9 +348,25 @@ export class RunLedger {
         used.set(digest(w), t);
       }
     const cutoff = t - LEDGER_RETAIN_MS;
-    for (const map of [this.runs, this.used])
+    let scopedKeys;
+    for (const [index, map] of [this.runs, this.used].entries())
       for (const [key, val] of map) {
-        if ((Array.isArray(val) ? val[2] : val) >= cutoff && map.size <= LEDGER_CAP) break;
+        if (map.size > LEDGER_CAP) {
+          map.delete(key);
+          continue;
+        }
+        if ((Array.isArray(val) ? val[2] : val) >= cutoff) break;
+        if (this.songIdleClock) {
+          // A long outage can cross even the unrelated thirty-day wall TTL.
+          // The scoped expiry pass above is the time authority for these keys.
+          scopedKeys ??= [];
+          if (!scopedKeys[index]) {
+            scopedKeys[index] = new Set();
+            for (const song of this.songs.values())
+              for (const k of song[index + 1]) scopedKeys[index].add(k);
+          }
+          if (scopedKeys[index].has(key)) continue;
+        }
         map.delete(key);
       }
     for (const map of [this.paidRuns, this.paidUsed])
@@ -355,7 +389,10 @@ export class RunLedger {
         paid_runs: Object.fromEntries(this.paidRuns),
         paid_used: Object.fromEntries(this.paidUsed),
         songs: Object.fromEntries(
-          [...this.songs].map(([k, v]) => [k, [v[0], [...v[1]], [...v[2]]]])
+          [...this.songs].map(([k, v]) => [
+            k,
+            [v[0], [...v[1]], [...v[2]], ...(v[3] ? [v[3]] : [])],
+          ])
         ),
       });
       // Replaced atomically after a file and a directory fsync, as the other
@@ -418,6 +455,7 @@ export class RunStore {
     // records are kept for songIdleMs idle, and deleted with the song.
     scope = () => null,
     songIdleMs = SONG_IDLE_MS,
+    songIdleClock = null,
   } = {}) {
     this.scopeOf = () => {
       try {
@@ -428,6 +466,7 @@ export class RunStore {
       }
     };
     this.songIdleMs = songIdleMs;
+    this.songIdleClock = songIdleClock;
     this.ttlMs = ttlMs;
     this.cap = cap;
     this.textBudget = textBudget;
@@ -484,9 +523,14 @@ export class RunStore {
     // An active operation owns both the record and its revision until its
     // final write. Evicting that record mid-call makes put() reset the
     // revision to 1, allowing a stale revision to name a different state.
-    for (const [k, r] of this.map)
-      if (!this.locks.has(k) && t - r.updated_at > (r.song_scope ? this.songIdleMs : this.ttlMs))
-        this.map.delete(k);
+    for (const [k, r] of this.map) {
+      if (this.locks.has(k)) continue;
+      const age =
+        r.song_scope && this.songIdleClock
+          ? this.songIdleClock.scopeAge(r.song_scope, r.song_idle, r.updated_at, t)
+          : t - r.updated_at;
+      if (age > (r.song_scope ? this.songIdleMs : this.ttlMs)) this.map.delete(k);
+    }
     for (const k of this.map.keys()) {
       if (this.map.size <= this.cap) break;
       if (!this.locks.has(k)) this.map.delete(k);
@@ -532,9 +576,11 @@ export class RunStore {
   put(key, rec, inputs = [], { paid = false } = {}) {
     const previous = rec.run_id ? this.map.get(rec.run_id) : null;
     const scope = this.scopeOf() ?? previous?.song_scope ?? null;
+    const stamp = scope && this.songIdleClock?.stamp();
     const r = {
       ...rec,
       ...(scope ? { song_scope: scope } : {}),
+      ...(stamp ? { song_idle: stamp } : {}),
       key,
       run_id: rec.run_id || newRunId(),
       // After a restart or an eviction the record is gone but the ledger is
@@ -589,11 +635,27 @@ export class RunStore {
     if (typeof this.ledger.forgetScope === 'function') this.ledger.forgetScope(scope);
     return count;
   }
+  sweepIdleSongs() {
+    const now = this.now();
+    for (const [key, record] of this.map) {
+      if (!record.song_scope || this.locks.has(key)) continue;
+      const age =
+        this.songIdleClock?.scopeAge(record.song_scope, record.song_idle, record.updated_at, now) ??
+        now - record.updated_at;
+      if (age > this.songIdleMs) this.map.delete(key);
+    }
+    if (this.ledger.dropIdleSongs?.()) this.ledger.save();
+  }
+
   // The song is active now: what it keeps here stays another songIdleMs.
   touchSong(scope) {
     if (!SONG_SCOPE(scope)) return;
     const t = this.now();
-    for (const r of this.map.values()) if (r.song_scope === scope) r.updated_at = t;
+    for (const r of this.map.values())
+      if (r.song_scope === scope) {
+        r.updated_at = t;
+        r.song_idle = this.songIdleClock?.stamp() ?? r.song_idle;
+      }
     this.ledger.touchSong?.(scope);
   }
   size() {

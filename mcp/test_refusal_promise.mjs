@@ -161,8 +161,11 @@ async function rig({ store = new JobStore(null), execute = executeNative, maxAct
     store,
     sessions,
     instructions: client.getInstructions(),
+    wire(name, args) {
+      return client.callTool({ name, arguments: args });
+    },
     async call(name, args) {
-      const r = await client.callTool({ name, arguments: args });
+      const r = await this.wire(name, args);
       const value = r.structuredContent;
       if (value?.status === 'pending') return outcome(await read(value.operation_id));
       if (value) return outcome(value);
@@ -1038,6 +1041,30 @@ row({
   },
 });
 
+row({
+  code: 'JOB_PERSISTENCE_UNAVAILABLE',
+  where: 'workflow_sessions.js waitForUnadmitted(): a latched connector knows the call never ran',
+  shape: 'bare',
+  phrases: ['Nothing ran. Retry this exact call once the session store is working again.'],
+  reach: async (r) => {
+    const { SongIdleClock } = await import('./song_idle_clock.js');
+    const { LYRIC_PHASES } = await import('./contract_version.js');
+    const phase = LYRIC_PHASES[0];
+    const args = { phase };
+    r.store.songIdleClock = new SongIdleClock({ file: null });
+    r.store.latch('induced persistence unavailable');
+    const wire = await r.wire('begin_lyrics', args);
+    assert.equal(wire.isError, true);
+    assert.equal(wire.structuredContent, undefined);
+    const detail = JSON.parse(wire.content.at(-1).text);
+    assert.deepEqual(detail.outcome.call, { tool: 'begin_lyrics', args });
+    assert.equal(detail.session_id, undefined);
+    assert.equal(detail.operation_id, undefined);
+    assert.equal(r.store.records.size, 0);
+    return { shape: 'bare', text: wire.content[0].text };
+  },
+});
+
 test('only failed admissions identify a pre-dispatch storage failure', () => {
   const store = new JobStore(null);
   const sessions = new WorkflowSessions({ store, execute: () => assert.fail() });
@@ -1416,7 +1443,8 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // REPINNED 2026-12-14: bare ~~25~~ 26. One row joined the table: a call on
   // a song deleted when its final result was delivered (SESSION_FINISHED).
   // Two B3 admission refusals are bare; the admitted replacement or opener is on the previous receipt.
-  assert.deepEqual(shapes, { receipt: 34, bare: 29 });
+  // A latched connector can refuse a definitely unadmitted opening.
+  assert.deepEqual(shapes, { receipt: 34, bare: 30 });
 });
 
 test('every coded refusal in the source has a row, and the gate has 18 texts', () => {

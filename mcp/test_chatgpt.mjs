@@ -1,7 +1,7 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -20,7 +20,7 @@ import { automaticFormCandidates, sweepCount } from './lyric_form.js';
 import { catalogSelection, sessionOutcome } from './lyric_workflow.js';
 import { completeEmptySweep, legacyStated, legacySweep, stated } from './statement_fixture.mjs';
 import { buildServer } from './tools.js';
-import { startRecipe, editRecipe, renderRecipe } from './engine.js';
+import { startRecipe, editRecipe, renderRecipe, listTraditions } from './engine.js';
 import { requestContext } from './execution_context.js';
 import { continuationSemanticIdentity, decodeState, encodeState } from './state_codec.js';
 import { PaidLedger, createOperationBudget } from './paid_budget.js';
@@ -2724,3 +2724,244 @@ for (const [reason, damage] of [
     assert.deepEqual(records[1], records[0]);
   });
 }
+
+test('storage waits name exact served calls and preserve prior work without dispatch', async (t) => {
+  const { LYRIC_PHASES } = await import('./contract_version.js');
+  for (const phase of LYRIC_PHASES)
+    await t.test(phase, async (t) => {
+      const { SongIdleClock } = await import('./song_idle_clock.js');
+      const { atomicPrivateWrite } = await import('./job_store.js');
+      const directory = mkdtempSync(join(tmpdir(), 'lyric-idle-served-'));
+      t.after(() => rmSync(directory, { recursive: true, force: true }));
+      const clock = new SongIdleClock({
+        file: join(directory, 'song-idle-clock.json'),
+        write: atomicPrivateWrite,
+      });
+      const store = new JobStore(join(directory, 'sessions'), {
+        songIdleClock: clock,
+        ownsSongIdleClock: true,
+      });
+      clock.start();
+      const execute = t.mock.fn(executeNative);
+      const sessions = new WorkflowSessions({ store, execute });
+      const client = await connect(t, 'lyrics', sessions);
+      const other = await connectShared(t, sessions);
+      const started = data(await call(client, 'begin_lyrics', { phase }));
+      const tool = phase === 'create' ? 'lyric_sweep' : 'lyric_recover';
+      const count = LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue;
+      const seed_from = sessions.drawSweepStart();
+      const args = {
+        session_id: started.session_id,
+        ...(phase === 'create' ? { seed_from, count } : { lines: PASTED }),
+      };
+      console.log(JSON.stringify({ phase, seed_from, count, draw: DRAWN.lines.seed }));
+      const refused = (wire) => {
+        assert.equal(wire.isError, true);
+        return JSON.parse(wire.content.at(-1).text);
+      };
+      const disk = join(directory, 'sessions');
+      const parked = join(directory, 'sessions-parked');
+      renameSync(disk, parked);
+      writeFileSync(disk, '');
+      try {
+        assert.throws(() => store.write(store.get(started.operation_id)));
+      } finally {
+        rmSync(disk);
+        renameSync(parked, disk);
+      }
+      assert(store.failure);
+      assert.equal(clock.running, false);
+      const opening = refused(await call(client, 'begin_lyrics', { phase }));
+      assert.deepEqual(opening.outcome.call, { tool: 'begin_lyrics', args: { phase } });
+      assert.equal(opening.session_id, undefined);
+      assert.equal(opening.operation_id, undefined);
+      const submitted = refused(await call(client, tool, args));
+      assert.match(
+        (await call(client, tool, args)).content[0].text,
+        /^JOB_PERSISTENCE_UNAVAILABLE:/
+      );
+      assert.deepEqual(submitted.outcome.call, { tool, args });
+      assert.equal(submitted.retry_after_seconds, opening.retry_after_seconds);
+      const read = data(
+        await call(client, 'get_operation', { operation_id: started.operation_id })
+      );
+      assert.equal(read.session_id, undefined);
+      assert.deepEqual(read.outcome.call, {
+        tool: 'get_operation',
+        args: { operation_id: started.operation_id },
+      });
+      const again = data(await call(client, read.outcome.call.tool, read.outcome.call.args));
+      assert.equal(again.operation_id, started.operation_id);
+      assert.equal(again.retry_after_seconds, read.retry_after_seconds);
+      assert.equal(execute.mock.callCount(), 0);
+      const offset = randomInt(listTraditions().total);
+      const [tradition] = listTraditions({ offset, limit: 1 }).items;
+      console.log(JSON.stringify({ recipeDraw: offset, tradition: tradition.id }));
+      const recipe = data(await call(other, 'start_recipe', { traditions: [tradition.id] }));
+      assert.equal(recipe.status, 'unsaved');
+
+      // A fresh process is the current way to recover; in-place repair is separate.
+      const recoveredClock = new SongIdleClock({
+        file: join(directory, 'song-idle-clock.json'),
+        write: atomicPrivateWrite,
+      });
+      const recovered = new WorkflowSessions({
+        store: new JobStore(join(directory, 'sessions'), {
+          songIdleClock: recoveredClock,
+          ownsSongIdleClock: true,
+        }),
+        execute,
+      });
+      recoveredClock.start();
+      const current = await connect(t, 'lyrics', recovered);
+      const newOpen = data(
+        await call(current, opening.outcome.call.tool, opening.outcome.call.args)
+      );
+      assert.notEqual(newOpen.session_id, started.session_id);
+      const admitted = data(
+        await call(current, submitted.outcome.call.tool, submitted.outcome.call.args)
+      );
+      await recovered.wait(admitted.operation_id);
+      const saved = data(
+        await call(current, 'get_operation', { operation_id: admitted.operation_id })
+      );
+      assert.equal(saved.status, 'completed');
+      assert.equal(saved.tool_error, undefined);
+      assert.equal(execute.mock.callCount(), 2); // one recipe computation, one newly admitted lyric
+      const old = data(
+        await call(current, 'get_operation', { operation_id: started.operation_id })
+      );
+      assert.equal(old.successor_id, admitted.operation_id);
+    });
+});
+
+test('certified serving still deletes the song immediately with the idle clock enabled', async (t) => {
+  const { LYRIC_PHASES } = await import('./contract_version.js');
+  for (const phase of LYRIC_PHASES)
+    await t.test(phase, async (t) => {
+      const { SongIdleClock } = await import('./song_idle_clock.js');
+      const { atomicPrivateWrite } = await import('./job_store.js');
+      const directory = mkdtempSync(join(tmpdir(), 'lyric-idle-certified-'));
+      t.after(() => rmSync(directory, { recursive: true, force: true }));
+      const clock = new SongIdleClock({
+        file: join(directory, 'clock.json'),
+        write: atomicPrivateWrite,
+      });
+      const store = new JobStore(join(directory, 'sessions'), {
+        songIdleClock: clock,
+        ownsSongIdleClock: true,
+      });
+      clock.start();
+      const forgetSong = t.mock.fn();
+      const { INTEGRATION } = await import('./workflow_sessions.js');
+      const sessions = new WorkflowSessions({ store, forgetSong });
+      const client = await connect(t, 'lyrics', sessions);
+      const start = data(await call(client, 'begin_lyrics', { phase }));
+      // Inject only a completed delivery in storage, not a claim about grading
+      // or which tools the fresh create-phase gate would admit.
+      const { record, session } = sessions.record(start.session_id, 'lyrics');
+      const operation_id = randomBytes(32).toString('hex');
+      console.log(JSON.stringify({ phase, induced: 'certified cleanup', draw: DRAWN.lines.seed }));
+      store.begin(
+        operation_id,
+        {
+          request_id: operation_id,
+          integration: INTEGRATION,
+          continuation_id: start.session_id,
+          action: { tool: 'lyric_check', arguments: { lines: PASTED } },
+        },
+        {},
+        { session },
+        { songScope: record.song_scope }
+      );
+      store.complete(operation_id, 200, {
+        session,
+        result: {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                exit_code: 0,
+                certified: true,
+                findings_measured: true,
+                final_draft: PASTED,
+              }),
+            },
+          ],
+        },
+      });
+      const completed = data(await call(client, 'get_operation', { operation_id }));
+      assert.equal(completed.session_id, undefined);
+      assert.equal(completed.status, 'completed');
+      const { verdictOf } = await import('./workflow_sessions.js');
+      assert.equal(verdictOf(completed.tool_result).exit_code, 0);
+      assert.equal(verdictOf(completed.tool_result).certified, true);
+      assert.equal(store.get(operation_id), null);
+      assert.equal(store.get(start.operation_id), null);
+      assert.equal(forgetSong.mock.callCount(), 1);
+    });
+});
+
+test('two uncertain admissions each keep their own predecessor read', async (t) => {
+  const { SongIdleClock } = await import('./song_idle_clock.js');
+  const { atomicPrivateWrite } = await import('./job_store.js');
+  const { LYRIC_PHASES } = await import('./contract_version.js');
+  for (const phase of LYRIC_PHASES)
+    await t.test(phase, async (t) => {
+      const directory = mkdtempSync(join(tmpdir(), 'lyric-idle-uncertain-'));
+      t.after(() => rmSync(directory, { recursive: true, force: true }));
+      const disk = join(directory, 'sessions');
+      const parked = join(directory, 'sessions-parked');
+      const clock = new SongIdleClock({
+        file: join(directory, 'clock.json'),
+        write: atomicPrivateWrite,
+      });
+      const store = new JobStore(disk, { songIdleClock: clock, ownsSongIdleClock: true });
+      clock.start();
+      const execute = t.mock.fn(() => assert.fail('no dispatch on uncertain admission'));
+      const sessions = new WorkflowSessions({ store, execute });
+      const client = await connect(t, 'lyrics', sessions);
+      const parents = [];
+      for (const _ of LYRIC_PHASES)
+        parents.push(data(await call(client, 'begin_lyrics', { phase })));
+      const name = phase === 'create' ? 'lyric_sweep' : 'lyric_recover';
+      const args =
+        phase === 'create'
+          ? {
+              seed_from: sessions.drawSweepStart(),
+              count: LYRIC_TOOL_SCHEMAS.lyric_sweep.count.minValue,
+            }
+          : { lines: PASTED };
+      console.log(JSON.stringify({ phase, args, parents: parents.map((p) => p.operation_id) }));
+      renameSync(disk, parked);
+      writeFileSync(disk, '');
+      try {
+        for (const parent of parents) {
+          // Clear only the latch between isolated failed admissions. The disk remains
+          // unwritable and the host retains both uncertain admission decisions.
+          store.failure = null;
+          const refused = data(
+            await call(client, name, { session_id: parent.session_id, ...args })
+          );
+          assert.deepEqual(refused.outcome.call, {
+            tool: 'get_operation',
+            args: { operation_id: parent.operation_id },
+          });
+          assert(store.failure);
+        }
+        for (const parent of parents) {
+          const refused = data(
+            await call(client, name, { session_id: parent.session_id, ...args })
+          );
+          assert.deepEqual(refused.outcome.call, {
+            tool: 'get_operation',
+            args: { operation_id: parent.operation_id },
+          });
+        }
+        assert.equal(execute.mock.callCount(), 0);
+      } finally {
+        rmSync(disk);
+        renameSync(parked, disk);
+      }
+    });
+});
