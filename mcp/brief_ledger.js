@@ -30,6 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadChatSecret } from './job_store.js';
 import { SONG_IDLE_MS, SONG_SCOPE } from './song_scope.js';
+import { validIdleStamp } from './song_idle_clock.js';
 
 export const BRIEF_RETAIN_MS = 3 * 60 * 60 * 1000;
 export const BRIEF_CAP = 2000; // free partition, by count, plus the TTL
@@ -173,9 +174,11 @@ export class BriefLedger {
     // activity on the song.
     scope = () => null,
     songIdleMs = SONG_IDLE_MS,
+    songIdleClock = null,
   } = {}) {
     this.scopeOf = scope;
     this.songIdleMs = songIdleMs;
+    this.songIdleClock = songIdleClock;
     // scope digest -> the song's last activity here (memory only).
     this.songSeen = new Map();
     this.file = file;
@@ -288,7 +291,7 @@ export class BriefLedger {
       ['paid', this.paid],
     ])
       for (const e of raw[part])
-        if (!this.expired(e) && !this.get(e.id)) {
+        if (((this.songIdleClock && e.sc) || !this.expired(e)) && !this.get(e.id)) {
           const entry = {
             id: e.id,
             t: e.t,
@@ -300,6 +303,7 @@ export class BriefLedger {
             wires: e.wires.slice(-MAX_WIRES),
             ...(e.retired ? { retired: true } : {}),
             ...(e.sc ? { sc: e.sc } : {}),
+            ...(validIdleStamp(e.songIdle) ? { songIdle: e.songIdle } : {}),
           };
           map.set(e.id, entry);
           this.indexAdd(entry);
@@ -374,7 +378,7 @@ export class BriefLedger {
     }
     if (!SONG_SCOPE(scope) || !this.key) return undefined;
     const sc = this.mac('s', scope);
-    this.songSeen.set(sc, this.now());
+    if (!this.songIdleClock) this.touchSong(scope);
     return sc;
   }
 
@@ -387,7 +391,13 @@ export class BriefLedger {
   // last activity, any other after the retention.
   expired(e, now = this.now()) {
     if (!e.sc) return e.t < now - this.retainMs;
-    return Math.max(e.t, this.songSeen.get(e.sc) ?? 0) < now - this.songIdleMs;
+    const seen = this.songSeen.get(e.sc);
+    if (!this.songIdleClock) return Math.max(e.t, seen ?? 0) < now - this.songIdleMs;
+    const age = this.songIdleClock.scopeAge(e.sc, e.songIdle, e.t, now);
+    return (
+      Math.min(age, seen ? this.songIdleClock.age(seen.stamp, seen.wall, now) : Infinity) >
+      this.songIdleMs
+    );
   }
 
   // True when this server returned that wire (its wireKey) for a live run of
@@ -404,7 +414,13 @@ export class BriefLedger {
 
   // The song is active now: its entries stay another songIdleMs.
   touchSong(scope) {
-    if (SONG_SCOPE(scope) && this.key) this.songSeen.set(this.mac('s', scope), this.now());
+    if (!SONG_SCOPE(scope) || !this.key) return;
+    if (this.songIdleClock && !this.songIdleClock.running) return;
+    const wall = this.now();
+    this.songSeen.set(
+      this.mac('s', scope),
+      this.songIdleClock ? { wall, stamp: this.songIdleClock.stamp() } : wall
+    );
   }
 
   // Deletes every entry the song with this scope captured. Returns the count.
@@ -460,6 +476,19 @@ export class BriefLedger {
     this.indexAdd(e);
   }
 
+  sweepIdleSongs() {
+    let count = 0;
+    const now = this.now();
+    for (const map of [this.free, this.paid])
+      for (const [id, e] of map)
+        if (e.sc && this.expired(e, now)) {
+          this.drop(id);
+          count++;
+        }
+    if (count) this.save();
+    return count;
+  }
+
   // Expired entries go first. Then, while a partition is over its count cap or
   // its item budget, the entries that guard nothing (retired, or with no
   // protected line and no undo item) go oldest first, and only then the
@@ -468,7 +497,10 @@ export class BriefLedger {
   prune(keep = null) {
     const now = this.now();
     let changed = false;
-    for (const [sc, t] of this.songSeen) if (t < now - this.songIdleMs) this.songSeen.delete(sc);
+    for (const [sc, t] of this.songSeen) {
+      const age = this.songIdleClock ? this.songIdleClock.age(t.stamp, t.wall, now) : now - t;
+      if (age > this.songIdleMs) this.songSeen.delete(sc);
+    }
     for (const map of [this.free, this.paid])
       for (const [id, e] of map)
         if (this.expired(e, now)) {
@@ -732,10 +764,12 @@ export class BriefLedger {
     }
     let t = this.now();
     if (prev && prev.t >= t) t = prev.t + 1; // t moves forward, for compare-and-set
+    const stamp = sc && (this.songIdleClock?.stamp() ?? prev?.songIdle);
     this.put(
       {
         id,
         t,
+        ...(stamp ? { songIdle: stamp } : {}),
         status,
         n,
         fo: curFo,

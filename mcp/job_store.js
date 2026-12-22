@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { LYRIC_PHASES } from './contract_version.js';
+import { validIdleStamp } from './song_idle_clock.js';
 import { runtimeAssets } from './runtime_assets.js';
 import { releaseIdentity, runtimeSourceFingerprint } from './build_identity.js';
 import { requestContext, withExecutionContext } from './execution_context.js';
@@ -191,6 +192,8 @@ export class JobStore {
       maxBytes = DEFAULT_MAX_BYTES,
       maxRecordBytes = MAX_RECORD_BYTES,
       now = Date.now,
+      songIdleClock = null,
+      ownsSongIdleClock = false,
     } = {}
   ) {
     if (
@@ -208,6 +211,8 @@ export class JobStore {
     this.maxBytes = maxBytes;
     this.maxRecordBytes = maxRecordBytes;
     this.now = now;
+    this.songIdleClock = songIdleClock;
+    this.ownsSongIdleClock = ownsSongIdleClock;
     this.records = new Map();
     // Each record's serialized size, as `bytes` counts it, so admission can
     // plan reclamation without re-encoding payloads.
@@ -238,12 +243,16 @@ export class JobStore {
       this.records.set(record.request_id, compactRecord(record));
       this.sizes.set(record.request_id, Buffer.byteLength(JSON.stringify(record)));
       this.bytes += this.sizes.get(record.request_id);
+      this.trackSong(record);
     }
     // The process cannot know which upstream work completed before its crash.
     // Persist that uncertainty, retaining both the intent and last checkpoint.
     for (const record of this.records.values()) {
       if (record.state === 'pending') {
-        this.write(interruptedRecord(record, 'process_restarted', this.now()));
+        const interrupted = interruptedRecord(record, 'process_restarted', this.now());
+        if (record.song_scope && this.songIdleClock && !record.song_idle)
+          interrupted.song_idle_wall = record.song_idle_wall ?? record.updated_at;
+        this.write(interrupted);
       }
     }
     this.prune();
@@ -260,6 +269,8 @@ export class JobStore {
       !STATES.has(record.state) ||
       !Number.isFinite(record.created_at) ||
       !Number.isFinite(record.updated_at) ||
+      (record.song_idle !== undefined && !validIdleStamp(record.song_idle)) ||
+      (record.song_idle_wall !== undefined && !Number.isFinite(record.song_idle_wall)) ||
       (record.state !== 'retired' &&
         (!record.intent ||
           typeof record.intent !== 'object' ||
@@ -275,6 +286,37 @@ export class JobStore {
     ) {
       throw new Error('Corrupt job record; recovery is disabled until repaired');
     }
+  }
+
+  latch(message) {
+    this.failure ||= message;
+    if (this.ownsSongIdleClock) this.songIdleClock?.pause();
+  }
+
+  activityStamp(record) {
+    const stamp = record.song_scope && this.songIdleClock?.stamp();
+    return stamp ? { song_idle: stamp } : {};
+  }
+
+  trackSong(record) {
+    if (record.song_scope && this.songIdleClock)
+      this.songIdleClock.track(
+        record.song_scope,
+        record.song_idle,
+        record.song_idle_wall ?? record.updated_at
+      );
+  }
+
+  idleAge(record, now = this.now()) {
+    return record.song_scope && this.songIdleClock
+      ? this.songIdleClock.age(record.song_idle, record.song_idle_wall ?? record.updated_at, now)
+      : now - record.updated_at;
+  }
+
+  expiresAt(record, now = this.now()) {
+    return record.song_scope && this.songIdleClock
+      ? now + this.ttlOf(record) - this.idleAge(record, now)
+      : record.updated_at + this.ttlOf(record);
   }
 
   assertHealthy() {
@@ -323,12 +365,13 @@ export class JobStore {
       if (this.directory)
         atomicPrivateWrite(path.join(this.directory, `${record.request_id}.json`), text);
     } catch (err) {
-      this.failure = err.message;
+      this.latch(err.message);
       throw err;
     }
     this.records.set(record.request_id, compactRecord(record));
     this.sizes.set(record.request_id, bytes);
     this.bytes += bytes - oldBytes;
+    this.trackSong(record);
     return record;
   }
 
@@ -410,7 +453,7 @@ export class JobStore {
     for (const r of this.records.values()) {
       if (r.state === 'pending') running++;
       else if (r.state === 'interrupted') {
-        const expires = r.updated_at + this.ttlOf(r);
+        const expires = this.expiresAt(r);
         if (earliest == null || expires < earliest) earliest = expires;
       }
     }
@@ -433,7 +476,7 @@ export class JobStore {
     let earliest = null;
     for (const r of this.records.values()) {
       if (r.state === 'pending') continue;
-      const expires = r.updated_at + this.ttlOf(r);
+      const expires = this.expiresAt(r);
       if (earliest == null || expires < earliest) earliest = expires;
     }
     return Object.assign(
@@ -461,7 +504,7 @@ export class JobStore {
       // Never expire active work: expiration must not become permission to replay.
       // A record may carry its own idle limit (a lyric session's song is
       // deleted after an hour with no activity: workflow_sessions.js).
-      if (record.state === 'pending' || now - record.updated_at < this.ttlOf(record)) continue;
+      if (record.state === 'pending' || this.idleAge(record, now) < this.ttlOf(record)) continue;
       if (this.directory) {
         try {
           fs.unlinkSync(path.join(this.directory, `${id}.json`));
@@ -472,7 +515,7 @@ export class JobStore {
             fs.closeSync(fd);
           }
         } catch (err) {
-          this.failure = err.message;
+          this.latch(err.message);
           throw err;
         }
       }
@@ -496,7 +539,7 @@ export class JobStore {
         try {
           fs.rmSync(path.join(this.directory, `${id}.json`), { force: true });
         } catch (err) {
-          this.failure = err.message;
+          this.latch(err.message);
           throw err;
         }
       }
@@ -514,7 +557,7 @@ export class JobStore {
           fs.closeSync(fd);
         }
       } catch (err) {
-        this.failure = err.message;
+        this.latch(err.message);
         throw err;
       }
     }
@@ -613,6 +656,7 @@ export class JobStore {
         ? { song_scope: songScope }
         : {}),
     };
+    Object.assign(record, this.activityStamp(record));
     if (inheritedCheckpoint) {
       boundedPayload(inheritedCheckpoint, CHECKPOINT_BYTES, 'Inherited continuation');
       record.checkpoint = copy(inheritedCheckpoint);
@@ -687,6 +731,7 @@ export class JobStore {
     return this.write({
       ...record,
       updated_at: this.now(),
+      ...this.activityStamp(record),
       [safe ? 'checkpoint' : 'progress']: copy(payload),
       // Only the runner can establish that a returned revision superseded
       // its worker journal. Signed error exchanges still need that journal.
@@ -698,7 +743,12 @@ export class JobStore {
     const record = this.records.get(id);
     if (!record || record.state !== 'pending')
       throw new Error('Cannot record usage for an inactive job');
-    return this.write({ ...record, updated_at: this.now(), proposer_usage: copy(payload) });
+    return this.write({
+      ...record,
+      updated_at: this.now(),
+      ...this.activityStamp(record),
+      proposer_usage: copy(payload),
+    });
   }
 
   interrupt(id, reason) {
@@ -722,6 +772,7 @@ export class JobStore {
     return this.write({
       ...(unfinished ? interruptedRecord(record, 'worker_result_unavailable', this.now()) : record),
       state: unfinished ? 'interrupted' : 'completed',
+      ...this.activityStamp(record),
       checkpoint: unfinished ? record.checkpoint : null,
       progress: unfinished ? record.progress : null,
       updated_at: this.now(),
@@ -742,7 +793,7 @@ export class JobStore {
       if (record?.state === 'pending') this.interrupt(id, error.code);
       return;
     }
-    this.failure ||= error.message || 'Response persistence failed';
+    this.latch(error.message || 'Response persistence failed');
     if (record?.state === 'pending') {
       // The old disk receipt remains pending and becomes interrupted on boot.
       // In this process expose uncertainty immediately, retaining its last

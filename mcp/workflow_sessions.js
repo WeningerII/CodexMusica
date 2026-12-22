@@ -702,6 +702,27 @@ const NO_RESULT =
 const NO_KEPT_RESULT =
   "No result from the failed call was kept or replayed. Call begin_lyrics in the same phase and continue from the person's original request.";
 const reopen = (phase) => act('next_call', 'begin_lyrics', { phase });
+// A waiting receipt never projects a write (including one in a raw verdict).
+function storageWait(receipt, id) {
+  const { tool_result: _result, session_id: _session, ...read } = receipt;
+  return {
+    ...read,
+    resumable: false,
+    retry_after_seconds: PENDING_POLL_SECONDS,
+    outcome: act('unknown', 'get_operation', { operation_id: read.successor_id ?? id }),
+    note: SWEEP_STORE_WAIT_NOTE,
+  };
+}
+
+const waitForUnadmitted = (tool, args) =>
+  fail(
+    'Job persistence unavailable',
+    'Nothing ran. Retry this exact call once the session store is working again.',
+    {
+      retry_after_seconds: PENDING_POLL_SECONDS,
+      outcome: act('unknown', tool, args),
+    }
+  );
 const unresolvedWrite = (record, session) =>
   !!(
     record.uncertain_proposal ||
@@ -1736,6 +1757,7 @@ export class WorkflowSessions {
     // Only lyric work is queued in the background; recipe calls are awaited
     // by their own request and do not count against the lyric queue.
     this.queued = new Set();
+    this.uncertainAdmission = null;
   }
 
   lookup(id) {
@@ -1811,6 +1833,8 @@ export class WorkflowSessions {
   }
 
   open(domain, options = {}) {
+    if (domain === 'lyrics' && this.store.songIdleClock && this.store.failure)
+      throw waitForUnadmitted('begin_lyrics', options);
     const session = this.fresh(domain, options);
     const id = capability();
     try {
@@ -1824,9 +1848,17 @@ export class WorkflowSessions {
         { idleMs: this.idleOf(domain), songScope: songScopeOf(session) }
       );
     } catch (error) {
+      if (domain === 'lyrics' && this.store.songIdleClock && this.store.failure)
+        throw waitForUnadmitted('begin_lyrics', options);
       throw storeAdmissionRefusal(error, this.store.maxRecords, domain, 'open', session.task.phase);
     }
-    this.store.complete(id, 200, { session, result: { content: [] } });
+    try {
+      this.store.complete(id, 200, { session, result: { content: [] } });
+    } catch (error) {
+      if (domain === 'lyrics' && this.store.songIdleClock && this.store.failure)
+        throw waitForUnadmitted('begin_lyrics', options);
+      throw error;
+    }
     return this.status(id, domain);
   }
 
@@ -1996,6 +2028,11 @@ export class WorkflowSessions {
             { operation_id: parent.successor_id }
           );
         return this.status(existing.request_id, domain);
+      }
+      if (domain === 'lyrics' && this.store.songIdleClock && this.store.failure) {
+        if (resumed || parent.state === 'pending' || this.uncertainAdmission === sessionId)
+          return this.status(parent.request_id, domain);
+        throw waitForUnadmitted(tool, { ...args, session_id: sessionId });
       }
       if (resumed) {
         if (sweepResumeStopped(parent)) return this.status(parent.request_id, domain);
@@ -2302,6 +2339,12 @@ export class WorkflowSessions {
         { adopt, idleMs: this.idleOf(domain), songScope: songScopeOf(session) }
       );
     } catch (error) {
+      // A failed write can leave a partial admission on disk. Read the known
+      // predecessor instead of promising that resubmission is unadmitted.
+      if (domain === 'lyrics' && this.store.songIdleClock && this.store.failure && sessionId) {
+        this.uncertainAdmission = sessionId;
+        return this.status(sessionId, domain);
+      }
       throw storeAdmissionRefusal(
         error,
         this.store.maxRecords,
@@ -2322,6 +2365,7 @@ export class WorkflowSessions {
   }
 
   async run(id, session, name, args, original, admittedSweep = null) {
+    if (session.task.domain === 'lyrics' && this.store.songIdleClock && this.store.failure) return;
     if (admittedSweep && (this.store.failure || this.store.get(id)?.state !== 'pending')) return;
     // Only the pending -> completed write owns the event. Polls and retries
     // read that receipt, and interrupted work has no finished step yet.
@@ -2627,6 +2671,8 @@ export class WorkflowSessions {
       return this.status(successor.request_id, domain);
     }
     const { record, session } = this.record(id, domain);
+    if (session.task.domain === 'lyrics' && this.store.songIdleClock && this.store.failure)
+      return this.status(id, domain);
     if (record.state !== 'interrupted')
       throw fail(
         'RESUME_NOT_INTERRUPTED',
@@ -2711,9 +2757,16 @@ export class WorkflowSessions {
         resumable: false,
         durable: this.store.durable,
         retention_ms: this.retentionOf(found),
-        expires_at: found.updated_at + this.retentionOf(found),
+        expires_at: this.expiryOf(found),
         uncertain_proposal: false,
       };
+      if (
+        this.store.songIdleClock &&
+        this.store.failure &&
+        found.lyric_phase &&
+        domain !== 'recipe'
+      )
+        return storageWait(retired, id);
       if (!retired.successor_id && found.lyric_phase && domain !== 'recipe' && !this.store.failure)
         return { ...retired, outcome: reopen(found.lyric_phase) };
       return { ...retired, outcome: receiptOutcome(retired, null, domain) };
@@ -2776,9 +2829,15 @@ export class WorkflowSessions {
       resumable,
       durable: this.store.durable,
       retention_ms: this.retentionOf(record),
-      expires_at: record.updated_at + this.retentionOf(record),
+      expires_at: this.expiryOf(record),
       uncertain_proposal: unresolvedWrite(record, session),
     };
+    const done =
+      deliver && detail === undefined && !lines?.length
+        ? this.finalVerdict(record, session, result)
+        : null;
+    if (!done && this.store.songIdleClock && this.store.failure && session.task.domain === 'lyrics')
+      return storageWait(receipt, id);
     if (proof) {
       const recoveredSupplied = savedSuppliedSweep(record, session);
       if (recoveredSupplied) {
@@ -2894,10 +2953,6 @@ export class WorkflowSessions {
               : undefined,
       };
     }
-    const done =
-      deliver && detail === undefined && !lines?.length
-        ? this.finalVerdict(record, session, result)
-        : null;
     if (
       !done &&
       !receipt.successor_id &&
@@ -3027,7 +3082,14 @@ export class WorkflowSessions {
         ...(note ? { note } : {}),
       };
     }
-    const outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
+    let outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
+    if (
+      session.task.domain === 'lyrics' &&
+      this.store.songIdleClock &&
+      record.interruption === 'process_restarted' &&
+      outcome?.kind === 'decision'
+    )
+      outcome = reopen(session.task.phase);
     if (session.task.domain === 'lyrics' && outcome?.call?.tool === 'resume_operation')
       receipt.note =
         'Continue the interrupted operation with resume_operation using this operation ID.';
@@ -3082,6 +3144,12 @@ export class WorkflowSessions {
     if (domain !== 'lyrics') return null;
     const ttl = this.store.ttlMs;
     return Number.isSafeInteger(ttl) && ttl > 0 && ttl < SESSION_IDLE_MS ? null : SESSION_IDLE_MS;
+  }
+
+  expiryOf(record) {
+    return (
+      this.store.expiresAt?.(record, this.now()) ?? record.updated_at + this.retentionOf(record)
+    );
   }
 
   retentionOf(record) {

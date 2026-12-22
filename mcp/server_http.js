@@ -29,7 +29,13 @@ import { buildServer } from './tools.js';
 import { counts } from './engine.js';
 import { createChatRouter } from './chat.js';
 import { Windows, clientIp, mcpLimits } from './ratelimit.js';
-import { JobStore, createJobRouter, liveBuildIdentity, redactJobCapability } from './job_store.js';
+import {
+  atomicPrivateWrite,
+  JobStore,
+  createJobRouter,
+  liveBuildIdentity,
+  redactJobCapability,
+} from './job_store.js';
 import { withExecutionContext } from './execution_context.js';
 import { HTTP_REQUEST_BYTES } from './payload_limits.js';
 import {
@@ -58,6 +64,7 @@ import {
   INTEGRATION as SESSION_INTEGRATION,
 } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
+import { connectorSongIdleClock } from './song_idle_clock.js';
 
 const PORT = process.env.PORT || 3000;
 const MCP_PATH = process.env.MCP_PATH || '/mcp';
@@ -528,7 +535,7 @@ app.use('/library/v1', async (req, res, next) => {
 app.use('/library/v1', libraryErrorHandler);
 let jobStore;
 try {
-  jobStore = new JobStore(runtimeDir('jobs'));
+  jobStore = new JobStore(runtimeDir('jobs'), { songIdleClock: connectorSongIdleClock });
 } catch (err) {
   console.error(
     '[chat] /chat recovery persistence is unusable; /chat is disabled until repaired:',
@@ -542,14 +549,22 @@ try {
 // the /chat store stay readable and continuable from it until they expire.
 let sessionStore;
 try {
-  sessionStore = new JobStore(runtimeDir('sessions'), SESSION_STORE_LIMITS);
+  sessionStore = new JobStore(runtimeDir('sessions'), {
+    ...SESSION_STORE_LIMITS,
+    songIdleClock: connectorSongIdleClock,
+    ownsSongIdleClock: true,
+  });
 } catch (err) {
   console.error(
     '[mcp] session persistence is unusable; recipe calls answer without saving a session and lyric sessions are refused until repaired:',
     err.message
   );
-  sessionStore = new JobStore(null, SESSION_STORE_LIMITS);
-  sessionStore.failure = err.message;
+  sessionStore = new JobStore(null, {
+    ...SESSION_STORE_LIMITS,
+    songIdleClock: connectorSongIdleClock,
+    ownsSongIdleClock: true,
+  });
+  sessionStore.latch(err.message);
 }
 let chatRouter;
 const workflowSessions = new WorkflowSessions({
@@ -557,9 +572,26 @@ const workflowSessions = new WorkflowSessions({
   legacyStore: jobStore,
   build: buildIdentity,
 });
-// A lyric song with no activity for an hour is deleted, receipts and all,
-// whether or not anyone reads it again (workflow_sessions.js sweep()).
-setInterval(() => workflowSessions.sweep(), 60_000).unref();
+// Keep connector song custody on an idle clock that pauses with its store.
+function updateSongIdleClock() {
+  if (!connectorSongIdleClock) return;
+  if (sessionStore.failure) {
+    connectorSongIdleClock.pause();
+    return;
+  }
+  try {
+    if (connectorSongIdleClock.running) connectorSongIdleClock.save();
+    else connectorSongIdleClock.start(atomicPrivateWrite);
+  } catch (error) {
+    // A sibling-only clock write failure is not a connector-store latch.
+    console.error('[sessions] song idle clock was not saved:', error.message);
+  }
+}
+updateSongIdleClock();
+setInterval(() => {
+  updateSongIdleClock();
+  workflowSessions.sweep();
+}, 60_000).unref();
 app.use(
   createJobRouter({
     store: jobStore,

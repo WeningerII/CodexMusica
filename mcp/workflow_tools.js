@@ -570,6 +570,8 @@ export async function buildWorkflowServer({ domain = null, sessions, compatibili
             throw new Error(
               `recover_only exports what the session holds; send only session_id, recover_only and optional recovery_part (not ${extra.join(', ')}).`
             );
+          if (sessions.store.songIdleClock && sessions.store.failure)
+            return response(sessions.status(session_id, taskDomain));
           const exported = sessions.recover(session_id, taskDomain, args);
           const { tool_error: _refused, ...read } = sessions.status(session_id, taskDomain, {
             exported: true,

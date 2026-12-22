@@ -2724,3 +2724,204 @@ for (const [reason, damage] of [
     assert.deepEqual(records[1], records[0]);
   });
 }
+
+test('storage waits name exact served calls and preserve prior work without dispatch', async (t) => {
+  const { SongIdleClock } = await import('./song_idle_clock.js');
+  const { atomicPrivateWrite } = await import('./job_store.js');
+  const directory = mkdtempSync(join(tmpdir(), 'lyric-idle-served-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const clock = new SongIdleClock({
+    file: join(directory, 'song-idle-clock.json'),
+    write: atomicPrivateWrite,
+  });
+  const store = new JobStore(join(directory, 'sessions'), {
+    songIdleClock: clock,
+    ownsSongIdleClock: true,
+  });
+  clock.start();
+  const execute = t.mock.fn(executeNative);
+  const sessions = new WorkflowSessions({ store, execute });
+  const client = await connect(t, 'lyrics', sessions);
+  const other = await connectShared(t, sessions);
+  const phase = 'edit';
+  const started = data(await call(client, 'begin_lyrics', { phase }));
+  const args = { session_id: started.session_id, lines: PASTED };
+  console.log(JSON.stringify({ draw: DRAWN.lines.seed, lines: PASTED }));
+  const refused = (wire) => {
+    assert.equal(wire.isError, true);
+    return JSON.parse(wire.content.at(-1).text);
+  };
+  store.failure = 'induced persistence unavailable';
+  clock.pause();
+  const opening = refused(await call(client, 'begin_lyrics', { phase }));
+  assert.deepEqual(opening.outcome.call, { tool: 'begin_lyrics', args: { phase } });
+  assert.equal(opening.session_id, undefined);
+  assert.equal(opening.operation_id, undefined);
+  const submitted = refused(await call(client, 'lyric_recover', args));
+  assert.deepEqual(submitted.outcome.call, { tool: 'lyric_recover', args });
+  assert.equal(submitted.retry_after_seconds, opening.retry_after_seconds);
+  const read = data(await call(client, 'get_operation', { operation_id: started.operation_id }));
+  assert.equal(read.session_id, undefined);
+  assert.deepEqual(read.outcome.call, {
+    tool: 'get_operation',
+    args: { operation_id: started.operation_id },
+  });
+  const again = data(await call(client, read.outcome.call.tool, read.outcome.call.args));
+  assert.equal(again.operation_id, started.operation_id);
+  assert.equal(again.retry_after_seconds, read.retry_after_seconds);
+  assert.equal(execute.mock.callCount(), 0);
+  const recipe = data(await call(other, 'start_recipe', { traditions: ['bluegrass'] }));
+  assert.equal(recipe.status, 'unsaved');
+
+  // A fresh process is the current way to recover; in-place repair is separate.
+  const recoveredClock = new SongIdleClock({
+    file: join(directory, 'song-idle-clock.json'),
+    write: atomicPrivateWrite,
+  });
+  const recovered = new WorkflowSessions({
+    store: new JobStore(join(directory, 'sessions'), {
+      songIdleClock: recoveredClock,
+      ownsSongIdleClock: true,
+    }),
+    execute,
+  });
+  recoveredClock.start();
+  const current = await connect(t, 'lyrics', recovered);
+  const newOpen = data(await call(current, opening.outcome.call.tool, opening.outcome.call.args));
+  assert.notEqual(newOpen.session_id, started.session_id);
+  const admitted = data(
+    await call(current, submitted.outcome.call.tool, submitted.outcome.call.args)
+  );
+  await recovered.wait(admitted.operation_id);
+  const saved = data(await call(current, 'get_operation', { operation_id: admitted.operation_id }));
+  assert.equal(saved.status, 'completed');
+  assert.equal(saved.tool_error, undefined);
+  assert.equal(execute.mock.callCount(), 2); // one recipe computation, one newly admitted lyric
+  const old = data(await call(current, 'get_operation', { operation_id: started.operation_id }));
+  assert.equal(old.successor_id, admitted.operation_id);
+});
+
+test('certified serving still deletes the song immediately with the idle clock enabled', async (t) => {
+  const { SongIdleClock } = await import('./song_idle_clock.js');
+  const { atomicPrivateWrite } = await import('./job_store.js');
+  const directory = mkdtempSync(join(tmpdir(), 'lyric-idle-certified-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const clock = new SongIdleClock({
+    file: join(directory, 'clock.json'),
+    write: atomicPrivateWrite,
+  });
+  const store = new JobStore(join(directory, 'sessions'), {
+    songIdleClock: clock,
+    ownsSongIdleClock: true,
+  });
+  clock.start();
+  const forgetSong = t.mock.fn();
+  const sessions = new WorkflowSessions({
+    store,
+    forgetSong,
+    // Induced sufficient certified delivery, not a claim about native grading.
+    execute: async (session) => ({
+      session,
+      result: {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              exit_code: 0,
+              certified: true,
+              findings_measured: true,
+              final_draft: PASTED,
+            }),
+          },
+        ],
+      },
+    }),
+  });
+  const client = await connect(t, 'lyrics', sessions);
+  const start = data(await call(client, 'begin_lyrics', { phase: 'edit' }));
+  console.log(
+    JSON.stringify({ induced: 'certified cleanup', draw: DRAWN.lines.seed, lines: PASTED })
+  );
+  const pending = data(
+    await call(client, 'lyric_check', { session_id: start.session_id, lines: PASTED })
+  );
+  await sessions.wait(pending.operation_id);
+  const completed = data(
+    await call(client, 'get_operation', { operation_id: pending.operation_id })
+  );
+  assert.equal(completed.session_id, undefined);
+  assert.equal(completed.status, 'completed');
+  const { verdictOf } = await import('./workflow_sessions.js');
+  assert.equal(verdictOf(completed.tool_result).exit_code, 0);
+  assert.equal(verdictOf(completed.tool_result).certified, true);
+  assert.equal(store.get(pending.operation_id), null);
+  assert.equal(store.get(start.operation_id), null);
+  assert.equal(forgetSong.mock.callCount(), 1);
+});
+
+test('a storage-interrupted revision without a usable checkpoint names a same-phase opener', async (t) => {
+  const { SongIdleClock } = await import('./song_idle_clock.js');
+  const { atomicPrivateWrite } = await import('./job_store.js');
+  const { INTEGRATION } = await import('./workflow_sessions.js');
+  const directory = mkdtempSync(join(tmpdir(), 'lyric-idle-interrupted-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const file = join(directory, 'clock.json');
+  const disk = join(directory, 'sessions');
+  const wall = () => 1_800_000_000_000;
+  const makeClock = () =>
+    new SongIdleClock({ file, write: atomicPrivateWrite, wall, monotonic: () => 0 });
+  let clock = makeClock();
+  const makeStore = () =>
+    new JobStore(disk, { now: wall, songIdleClock: clock, ownsSongIdleClock: true });
+  let store = makeStore();
+  clock.start();
+  const phase = 'edit';
+  const sessions = new WorkflowSessions({ store, now: wall });
+  const initial = sessions.open('lyrics', { phase });
+  const { session, record } = sessions.record(initial.session_id, 'lyrics');
+  const operation_id = randomBytes(32).toString('hex');
+  console.log(JSON.stringify({ draw: DRAWN.lines.seed, draft: PASTED, operation_id }));
+  store.begin(
+    operation_id,
+    {
+      request_id: operation_id,
+      integration: INTEGRATION,
+      continuation_id: initial.session_id,
+      action: { tool: 'lyric_revise', arguments: { draft: PASTED } },
+    },
+    {},
+    { session },
+    { songScope: record.song_scope }
+  );
+  // Durable admission, no resumable progress. Induce the outage before any
+  // callback completes; restart will mark the saved pending receipt interrupted.
+  store.failure = 'induced storage outage after admission';
+  clock.pause();
+  const latched = await connect(t, 'lyrics', sessions);
+  const wait = data(await call(latched, 'resume_operation', { operation_id }));
+  assert.deepEqual(wait.outcome.call, { tool: 'get_operation', args: { operation_id } });
+  const again = data(await call(latched, wait.outcome.call.tool, wait.outcome.call.args));
+  assert.equal(again.operation_id, operation_id);
+  assert.equal(again.status, 'pending');
+
+  clock = makeClock();
+  store = makeStore();
+  clock.start();
+  const execute = t.mock.fn(() => assert.fail('do not dispatch the old admission'));
+  const current = await connect(t, 'lyrics', new WorkflowSessions({ store, execute, now: wall }));
+  const interrupted = data(await call(current, 'get_operation', { operation_id }));
+  assert.equal(interrupted.status, 'interrupted');
+  assert.equal(interrupted.interruption, 'process_restarted');
+  assert.equal(interrupted.resumable, false);
+  assert.deepEqual(interrupted.outcome, {
+    kind: 'next_call',
+    by: 'writer',
+    call: { tool: 'begin_lyrics', args: { phase } },
+  });
+  const opener = data(
+    await call(current, interrupted.outcome.call.tool, interrupted.outcome.call.args)
+  );
+  assert.notEqual(opener.session_id, initial.session_id);
+  assert.deepEqual(data(await call(current, 'get_operation', { operation_id })), interrupted);
+  assert.equal(execute.mock.callCount(), 0);
+});

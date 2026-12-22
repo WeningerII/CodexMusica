@@ -913,3 +913,208 @@ test('signed accepted drafts remain protected after their worker progress is sup
     }
   }
 });
+
+test('durable connector song idle clock pauses across loss and reboot while other receipts age', async (t) => {
+  const { SongIdleClock } = await import('./song_idle_clock.js');
+  const { atomicPrivateWrite } = await import('./job_store.js');
+  const { SONG_IDLE_MS } = await import('./song_scope.js');
+  const root = temp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'song-idle-clock.json');
+  const directory = path.join(root, 'sessions');
+  let wall = Date.now();
+  let tick = 0;
+  const clockFor = () =>
+    new SongIdleClock({ file, wall: () => wall, monotonic: () => tick, write: atomicPrivateWrite });
+  const advance = (ms) => {
+    wall += ms;
+    tick += ms;
+  };
+  let clock = clockFor();
+  const newStore = () =>
+    new JobStore(directory, {
+      ttlMs: SONG_IDLE_MS,
+      now: () => wall,
+      songIdleClock: clock,
+      ownsSongIdleClock: true,
+    });
+  let store = newStore();
+  clock.start();
+  const request_id = id();
+  const scoped = id();
+  const second = id();
+  const early = crypto.randomInt(1, Math.floor(SONG_IDLE_MS / 4));
+  const separation = crypto.randomInt(1, Math.floor(SONG_IDLE_MS / 4));
+  console.log(
+    JSON.stringify({ early, separation, scopes: [scoped.slice(0, 32), second.slice(0, 32)] })
+  );
+  const complete = (key, songScope) => {
+    store.begin(key, { request_id: key }, {}, null, songScope ? { songScope } : {});
+    store.complete(key, 200, {});
+  };
+  complete(request_id);
+  complete(scoped, scoped.slice(0, 32));
+  advance(separation);
+  complete(second, second.slice(0, 32));
+  advance(early);
+  clock.save();
+  store.failure = 'induced receipt write failure';
+  clock.pause();
+  advance(2 * SONG_IDLE_MS);
+  assert.equal(store.get(scoped).state, 'completed');
+
+  tick = 0; // New process, same filesystem and persisted pair.
+  clock = clockFor();
+  store = newStore();
+  clock.start();
+  assert.equal(store.get(request_id), null);
+  assert.equal(store.get(scoped).state, 'completed');
+  assert.equal(store.idleAge(store.get(scoped)), early + separation);
+  assert.equal(store.get(second).state, 'completed');
+  advance(SONG_IDLE_MS - early - separation);
+  assert.equal(store.get(scoped), null);
+  assert.equal(store.get(second).state, 'completed');
+  advance(separation);
+  assert.equal(store.get(second), null);
+});
+
+test('a lost idle-clock pair grants one durable allowance without rewriting legacy receipts', async (t) => {
+  const { SongIdleClock } = await import('./song_idle_clock.js');
+  const { atomicPrivateWrite } = await import('./job_store.js');
+  const { SONG_IDLE_MS } = await import('./song_scope.js');
+  const root = temp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'song-idle-clock.json');
+  const directory = path.join(root, 'sessions');
+  let wall = Date.now();
+  let tick = 0;
+  let clock;
+  const reload = () => {
+    clock = new SongIdleClock({
+      file,
+      wall: () => wall,
+      monotonic: () => tick,
+      write: atomicPrivateWrite,
+    });
+    return new JobStore(directory, { ttlMs: SONG_IDLE_MS, now: () => wall, songIdleClock: clock });
+  };
+  let store = reload();
+  const stamped = id();
+  const legacy = id();
+  const open = (key) =>
+    store.begin(key, { request_id: key }, {}, null, { songScope: key.slice(0, 32) });
+  open(legacy);
+  store.complete(legacy, 200, {});
+  const oldLegacy = store.get(legacy);
+  clock.start();
+  open(stamped);
+  store.complete(stamped, 200, {});
+  const oldGeneration = clock.generation;
+  fs.unlinkSync(file);
+  wall += 2 * SONG_IDLE_MS;
+  tick = 0;
+  store = reload();
+  assert.deepEqual(store.get(legacy), oldLegacy);
+  assert.notEqual(clock.generation, oldGeneration);
+  assert.throws(
+    () =>
+      clock.start(() => {
+        throw new Error('induced baseline save fault');
+      }),
+    /baseline/
+  );
+  tick += SONG_IDLE_MS;
+  assert.equal(store.idleAge(store.get(stamped)), 0);
+  clock.start(atomicPrivateWrite);
+  const first = crypto.randomInt(1, SONG_IDLE_MS);
+  console.log(
+    JSON.stringify({ first, legacyScope: legacy.slice(0, 32), stampedScope: stamped.slice(0, 32) })
+  );
+  wall += first;
+  tick += first;
+  clock.save();
+  wall += 2 * SONG_IDLE_MS;
+  tick = 0;
+  store = reload();
+  clock.start();
+  assert.equal(store.idleAge(store.get(stamped)), first);
+  assert.equal(store.idleAge(store.get(legacy)), first);
+  wall += SONG_IDLE_MS - first;
+  tick += SONG_IDLE_MS - first;
+  assert.equal(store.get(stamped), null);
+  assert.equal(store.get(legacy), null);
+});
+
+test('scoped brief and run evidence pause, while independent records keep wall retention', async (t) => {
+  const { SongIdleClock } = await import('./song_idle_clock.js');
+  const { atomicPrivateWrite } = await import('./job_store.js');
+  const { BriefLedger } = await import('./brief_ledger.js');
+  const { RunLedger } = await import('./run_store.js');
+  const { SONG_IDLE_MS } = await import('./song_scope.js');
+  const root = temp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  let wall = Date.now();
+  let tick = 0;
+  const file = path.join(root, 'clock.json');
+  const briefFile = path.join(root, 'briefs.json');
+  const runFile = path.join(root, 'runs.json');
+  const key = id();
+  const scope = id().slice(0, 32);
+  const scopedId = id();
+  const independentId = id();
+  const scopedWire = id();
+  const independentWire = id();
+  const elapsed = crypto.randomInt(1, SONG_IDLE_MS);
+  console.log(JSON.stringify({ scope, elapsed }));
+  let currentScope = scope;
+  const clockFor = () =>
+    new SongIdleClock({ file, wall: () => wall, monotonic: () => tick, write: atomicPrivateWrite });
+  let clock = clockFor();
+  const briefFor = () =>
+    new BriefLedger({
+      file: briefFile,
+      key,
+      now: () => wall,
+      scope: () => currentScope,
+      songIdleClock: clock,
+      retainMs: SONG_IDLE_MS,
+    });
+  const ledgerFor = () => new RunLedger(runFile, { now: () => wall, songIdleClock: clock });
+  clock.start();
+  let brief = briefFor();
+  let ledger = ledgerFor();
+  await brief.capture({ runId: scopedId, wire: scopedWire });
+  ledger.mark(scopedId, 1, false, [scopedWire], { scope });
+  currentScope = null;
+  await brief.capture({ runId: independentId, wire: independentWire });
+  ledger.mark(independentId, 1, false, [independentWire]);
+  wall += elapsed;
+  tick += elapsed;
+  clock.save();
+  clock.pause();
+  wall += 2 * SONG_IDLE_MS;
+  tick += 2 * SONG_IDLE_MS;
+  assert.equal(ledger.dropIdleSongs(), false);
+  brief.prune();
+  currentScope = scope;
+  assert.equal(brief.minted(scopedWire), true);
+  currentScope = null;
+  assert.equal(brief.minted(independentWire), false);
+  clock = clockFor();
+  tick = 0;
+  brief = briefFor();
+  ledger = ledgerFor();
+  clock.start();
+  assert.equal(ledger.get(scopedId).revision, 1);
+  currentScope = scope;
+  assert.equal(brief.minted(scopedWire), true);
+  // A read may leave a memory touch when healthy; do not use that old process
+  // to prove expiry from the durable state.
+  brief = briefFor();
+  wall += SONG_IDLE_MS - elapsed + 1;
+  tick += SONG_IDLE_MS - elapsed + 1;
+  assert.equal(ledger.dropIdleSongs(), true);
+  assert.equal(ledger.get(scopedId), null);
+  assert.equal(ledger.get(independentId).revision, 1);
+  assert.equal(brief.minted(scopedWire), false);
+});
