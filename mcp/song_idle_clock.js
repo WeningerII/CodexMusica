@@ -56,7 +56,7 @@ export class SongIdleClock {
   }
 
   pause() {
-    this.active = this.now();
+    this.active = this.pair?.active ?? 0;
     this.since = null;
   }
 
@@ -73,8 +73,7 @@ export class SongIdleClock {
     try {
       this.write(this.file, JSON.stringify(pair));
     } catch (error) {
-      this.active = this.pair?.active ?? 0;
-      this.since = null;
+      this.pause();
       throw error;
     }
     this.pair = pair;

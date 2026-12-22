@@ -1177,7 +1177,28 @@ test('clock save failure freezes at the saved baseline while a sibling store kee
   elapsed += firstSave;
   assert.equal(jobs.idleAge(jobs.get(current)), firstSave);
   assert.equal(sessions.idleAge(sessions.get(original)), firstSave * 2);
-  sessions.latch('induced session-only latch');
+  assert.notDeepEqual(clock.stamp(), saved);
+  // Fail a session-store write after more active time than was durably saved.
+  const disk = sessions.directory;
+  const parkedSessions = path.join(root, 'prior-sessions');
+  fs.renameSync(disk, parkedSessions);
+  fs.writeFileSync(disk, '');
+  try {
+    assert.throws(() => sessions.write(sessions.get(original)));
+  } finally {
+    fs.rmSync(disk);
+    fs.renameSync(parkedSessions, disk);
+  }
+  assert(sessions.failure);
+  assert.equal(clock.running, false);
+  assert.deepEqual(clock.stamp(), saved);
+  const reopened = new SongIdleClock({
+    file,
+    write: atomicPrivateWrite,
+    wall: now,
+    monotonic: () => elapsed,
+  });
+  assert.deepEqual(reopened.stamp(), saved);
   const late = id();
   jobs.begin(late, { request_id: late }, {}, null, { songScope: late.slice(0, 32) });
   jobs.complete(late, 200, {});
