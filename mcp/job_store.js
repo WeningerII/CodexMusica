@@ -715,7 +715,7 @@ export class JobStore {
   // reads as never issued. Used for a lyric song once its exit 0 result is
   // delivered (workflow_sessions.js). Pending records are never deleted.
   // Returns how many were deleted.
-  forget(ids, { confirmDurable = false } = {}) {
+  forget(ids, { confirmDurable = false, onRemoved } = {}) {
     this.assertHealthy();
     let count = 0;
     for (const id of ids) {
@@ -733,6 +733,7 @@ export class JobStore {
       this.records.delete(id);
       this.sizes.delete(id);
       count++;
+      onRemoved?.(id);
     }
     if ((count || confirmDurable) && this.directory) this.syncDirectory();
     return count;

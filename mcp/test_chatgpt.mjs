@@ -2981,7 +2981,7 @@ test('served recovery fences the late worker and uses the normal resume route in
       const { JobStore, atomicPrivateWrite } = await import('./job_store.js');
       const { SongIdleClock } = await import('./song_idle_clock.js');
       const { SessionStorageRecovery } = await import('./session_storage_recovery.js');
-      const { WorkflowSessions, executeNative } = await import('./workflow_sessions.js');
+      const { WorkflowSessions, executeNative, verdictOf } = await import('./workflow_sessions.js');
       const { listTraditions } = await import('./engine.js');
       const { buildWorkflowServer } = await import('./workflow_tools.js');
       const { assertSessionWrite, requestContext } = await import('./execution_context.js');
@@ -3024,7 +3024,26 @@ test('served recovery fences the late worker and uses the normal resume route in
         async execute(session, tool, args) {
           if (session.task.domain === 'recipe') return executeNative(session, tool, args);
           launches++;
-          if (launches > 1) return executeNative(session, tool, args);
+          if (launches > 1) {
+            // The SDK, restart routing and durable result are real. Keep
+            // this boundary test independent of a second native search.
+            assert.equal(tool, 'lyric_recover');
+            assert.deepEqual(args.lines, lines);
+            return {
+              session,
+              result: {
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      exit_code: 3,
+                      final_draft: lines,
+                    }),
+                  },
+                ],
+              },
+            };
+          }
           workerContext = requestContext();
           notifyStarted();
           await hold;
@@ -3039,11 +3058,15 @@ test('served recovery fences the late worker and uses the normal resume route in
       const server = await buildWorkflowServer({ sessions, compatibility: true });
       const [a, b] = InMemoryTransport.createLinkedPair();
       const client = new Client({ name: 'storage-recovery', version: '1' });
-      t.after(async () => {
+      let closed = false;
+      const close = async () => {
+        if (closed) return;
         releaseWorker();
         await client.close();
         await server.close();
-      });
+        closed = true;
+      };
+      t.after(close);
       await Promise.all([client.connect(a), server.connect(b)]);
       const call = async (tool, args) => {
         const result = await client.callTool({ name: tool, arguments: args });
@@ -3109,7 +3132,21 @@ test('served recovery fences the late worker and uses the normal resume route in
       assert.equal(later.interruption, interrupted.interruption);
       assert.equal(later.successor_id, resumed.operation_id);
       assert.equal(store.get(active.operation_id).progress, null);
-      assert((await call('get_operation', { operation_id: resumed.operation_id })).tool_result);
+      const ended = await call('get_operation', { operation_id: resumed.operation_id });
+      assert.equal(ended.status, 'completed');
+      assert.equal(verdictOf(ended.tool_result)?.exit_code, 3);
+      assert.deepEqual(
+        verdictOf(store.get(resumed.operation_id).response.body.result)?.final_draft,
+        lines
+      );
+      assert.equal(sessions.active.size, 0);
+      assert.equal(sessions.queued.size, 0);
+      await close();
+      await assert.rejects(
+        a.send({ jsonrpc: '2.0', id: randomInt(1, 2 ** 24), method: 'ping' }),
+        /Not connected/
+      );
+      t.diagnostic(`${phase}: durable successor read and SDK closed`);
     });
 });
 

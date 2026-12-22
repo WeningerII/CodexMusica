@@ -1307,7 +1307,16 @@ test('staged recovery and boot keep the same custody and discard only never-queu
     }
   }
   console.log(JSON.stringify({ custodyDraw: all }));
-  fs.cpSync(disk, bootDirectory, { recursive: true });
+  // A directory copy does not portably preserve private modes.
+  fs.mkdirSync(bootDirectory, { mode: 0o700 });
+  fs.chmodSync(bootDirectory, 0o700);
+  for (const name of fs.readdirSync(disk)) {
+    const copy = path.join(bootDirectory, name);
+    fs.copyFileSync(path.join(disk, name), copy);
+    fs.chmodSync(copy, 0o600);
+    assert.equal(fs.statSync(copy).mode & 0o777, 0o600);
+  }
+  assert.equal(fs.statSync(bootDirectory).mode & 0o777, 0o700);
   now++;
   const boot = new JobStore(bootDirectory, { now: () => now, ownsSongIdleClock: true });
   const staged = await store.stageReload();

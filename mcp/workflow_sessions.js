@@ -1810,9 +1810,7 @@ export class WorkflowSessions {
     if (!record.successor_id) return false;
     const next = this.lookup(record.successor_id);
     return (
-      next &&
-      (next.intent?.continuation_id === record.request_id || next.state === 'retired') &&
-      (!record.song_scope || record.song_scope === next.song_scope)
+      !!next && (next.intent?.continuation_id === record.request_id || next.state === 'retired')
     );
   }
 
@@ -2040,10 +2038,7 @@ export class WorkflowSessions {
       ({ record: parent, session: original } = this.record(sessionId, domain));
       if (parent.successor_id) {
         const { record: existing } = this.record(parent.successor_id, domain);
-        if (
-          existing.intent.continuation_id !== parent.request_id ||
-          (parent.song_scope && existing.song_scope !== parent.song_scope)
-        )
+        if (existing.intent.continuation_id !== parent.request_id)
           throw fail('CONTINUATION_UNAVAILABLE', restartStep(domain));
         if (requestDigest(existing.intent.action) !== requestDigest(action))
           throw fail(
@@ -3256,6 +3251,8 @@ export class WorkflowSessions {
       ids: new Set(this.songChain(record, session)),
       tool,
       exitCode: v.exit_code,
+      removedOwn: new Set(),
+      removedLegacy: new Set(),
     };
     this.pendingSongCleanup.set(key, pending);
     return this.cleanDeliveredSong(key, pending);
@@ -3275,13 +3272,17 @@ export class WorkflowSessions {
         : [];
       if (this.legacyStore && (legacy.length || pending.legacyRemovalStarted)) {
         pending.legacyRemovalStarted = true;
-        this.legacyStore.forget(legacy, { confirmDurable: true });
+        this.legacyStore.forget(legacy, {
+          confirmDurable: true,
+          onRemoved: (id) => pending.removedLegacy.add(id),
+        });
         if (legacy.some((id) => this.legacyStore.records.has(id))) return false;
       }
       const ordinary = [...ids].filter((id) => id !== finalId);
-      this.store.forget(ordinary, { confirmDurable: true });
+      const confirmOwn = { confirmDurable: true, onRemoved: (id) => pending.removedOwn.add(id) };
+      this.store.forget(ordinary, confirmOwn);
       if (ordinary.some((id) => this.store.records.has(id))) return false;
-      this.store.forget([finalId], { confirmDurable: true });
+      this.store.forget([finalId], confirmOwn);
       if (this.store.records.has(finalId)) return false;
     } catch (error) {
       this.log(`[sessions] a finished song's stored data was not all deleted (${error.message})`);
@@ -3296,7 +3297,8 @@ export class WorkflowSessions {
         else break;
       this.finished.set(idDigest(id), { tool, exit_code: exitCode, at: now });
     }
-    this.log(`[sessions] song finished (${tool} exit ${exitCode}): cleanup confirmed`);
+    const deleted = pending.removedOwn.size + pending.removedLegacy.size;
+    this.log(`[sessions] song finished (${tool} exit ${exitCode}): deleted ${deleted} receipt(s)`);
     return true;
   }
 
