@@ -1190,7 +1190,7 @@ row({
   code: 'SESSION_RECORD_TOO_LARGE',
   where: 'workflow_sessions.js storeAdmissionRefusal(): a record over the per-record cap',
   shape: 'bare',
-  phrases: ['Send a smaller request', 'begin_lyrics'],
+  phrases: ['program limit', 'begin_lyrics with phase create'],
   rig: () => ({
     store: new JobStore(null, { maxRecordBytes: 256, maxBytes: 1 << 30, maxRecords: 64 }),
   }),

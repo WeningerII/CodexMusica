@@ -598,19 +598,29 @@ const fail = (code, message, receipt) =>
 // the same call to retry, keeping the store's `code` and `status` so
 // storeRefused() and a recipe's NOT SAVED path still recognise it. Nothing was
 // queued, adopted, linked or retired: the store decides before it writes.
-const storeAdmissionRefusal = (error, maxRecords, domain, admission) => {
+const storeAdmissionRefusal = (error, maxRecords, domain, admission, phase) => {
   if (error?.code === 'JOB_PERSISTENCE_UNAVAILABLE' && admission)
     return Object.assign(error, { failedAdmission: admission });
   // A record over the per-record cap is refused the same way however much
   // room is free, so it is never told to wait.
-  if (error?.code === 'JOB_CAPACITY' && error.oversize)
+  if (error?.code === 'JOB_CAPACITY' && error.oversize) {
+    const opening = domain === 'lyrics' && phase === 'create' ? reopen(phase) : null;
     return Object.assign(
       new Error(
-        'SESSION_RECORD_TOO_LARGE: Insufficient recovery-store capacity for this operation: one of its records would be larger than the store keeps for a single record, so this same call is refused again however much room is free; nothing was queued and no saved session was retired. Send a smaller request, or ' +
-          restartStep(domain).replace(/^./, (c) => c.toLowerCase())
+        'SESSION_RECORD_TOO_LARGE: Insufficient recovery-store capacity for this operation: one of its records would be larger than the store keeps for a single record, so this same call is refused again however much room is free; nothing was queued and no saved session was retired. ' +
+          (opening
+            ? 'This is a program limit. Call begin_lyrics with phase create to open a clean session for the original request.'
+            : 'Send a smaller request, or ' +
+              restartStep(domain).replace(/^./, (c) => c.toLowerCase()))
       ),
-      { code: 'JOB_CAPACITY', status: 503, beforeDispatch: true }
+      {
+        code: 'JOB_CAPACITY',
+        status: 503,
+        beforeDispatch: true,
+        ...(opening ? { receipt: { outcome: opening } } : {}),
+      }
     );
+  }
   // HOW LONG TO WAIT (writer plan, stage 2). The store says what holds the
   // room: running operations, whose end has no known time, so the wait is the
   // interval a pending operation is polled at; or, with none running,
@@ -682,6 +692,8 @@ const editRecoveryCall = (session, args) =>
     : act('decision', 'lyric_recover');
 const NO_RESULT =
   "No result from the failed call was kept. Call begin_lyrics in the same phase and continue from the person's original request.";
+const NO_KEPT_RESULT =
+  "No result from the failed call was kept or replayed. Call begin_lyrics in the same phase and continue from the person's original request.";
 const reopen = (phase) => act('next_call', 'begin_lyrics', { phase });
 const unresolvedWrite = (record, session) =>
   !!(
@@ -1752,7 +1764,7 @@ export class WorkflowSessions {
         { idleMs: this.idleOf(domain), songScope: songScopeOf(session) }
       );
     } catch (error) {
-      throw storeAdmissionRefusal(error, this.store.maxRecords, domain, 'open');
+      throw storeAdmissionRefusal(error, this.store.maxRecords, domain, 'open', session.task.phase);
     }
     this.store.complete(id, 200, { session, result: { content: [] } });
     return this.status(id, domain);
@@ -2234,7 +2246,8 @@ export class WorkflowSessions {
         error,
         this.store.maxRecords,
         domain,
-        resumed ? 'resume' : sessionId ? 'submit' : null
+        resumed ? 'resume' : sessionId ? 'submit' : null,
+        session.task.phase
       );
     }
     if (domain === 'lyrics') this.queued.add(id);
@@ -2922,7 +2935,7 @@ export class WorkflowSessions {
               !kept &&
               (session.task.phase !== 'create' || session.sweep_start_origin !== 'drawn')
             )
-              return receipt;
+              return route(fresh, { note: NO_KEPT_RESULT });
             return route(fresh, kept ? {} : { note: NO_RESULT });
           }
         }

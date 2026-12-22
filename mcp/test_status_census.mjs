@@ -2455,15 +2455,21 @@ async function checkDrawnFault(t) {
   }
 }
 
-const mainCrash = { kind: 'unknown', by: 'writer', call: null };
-function assertMainCrash(read) {
-  assert.deepEqual(JSON.parse(read.tool_result.content.at(-1).text).outcome, mainCrash);
-  assert.equal(Object.hasOwn(read, 'outcome'), false);
-  assert.equal(Object.hasOwn(read, 'note'), false);
+function assertCleanOpening(read, phase, previouslyUnrouted) {
+  assert.deepEqual(read.outcome, nextCall(call('begin_lyrics', { phase })));
+  assert.deepEqual(JSON.parse(read.tool_result.content.at(-1).text).outcome, read.outcome);
+  assert.equal(
+    read.note,
+    'No result from the failed call was kept' +
+      (previouslyUnrouted ? ' or replayed' : '') +
+      ". Call begin_lyrics in the same phase and continue from the person's original request."
+  );
 }
 
 async function checkStartOrigin(t, { given, continuation, manual, legacy }) {
-  const { seed_from } = recoverySweep(t.name);
+  const drawn = recoverySweep(t.name);
+  console.log(JSON.stringify({ origin: t.name, drawn }));
+  const { seed_from } = drawn;
   const { store } = storeFor(t, { maxPayloadRecords: 2 });
   let refuse = continuation;
   const sessions = new WorkflowSessions({
@@ -2533,11 +2539,10 @@ async function checkStartOrigin(t, { given, continuation, manual, legacy }) {
   assert.equal(store.get(parent.operation_id).state, 'retired');
   const read = await send(c, 'get_operation', { operation_id });
   assert.equal(Object.hasOwn(read, 'sweep_start_origin'), false);
-  if (given || legacy) assertMainCrash(read);
-  else assert.deepEqual(read.outcome, nextCall(call('begin_lyrics', { phase: saved.task.phase })));
+  assertCleanOpening(read, saved.task.phase, given || legacy);
 }
 
-test('a bare crash reopens only when the new session draws a fresh start', async (t) => {
+test('a bare crash reopens in the recorded phase for every start origin', async (t) => {
   await t.test(
     'a start-specific failure and an all-input failure both name a fresh call',
     checkDrawnFault
@@ -2551,7 +2556,9 @@ test('a bare crash reopens only when the new session draws a fresh start', async
     'missing origin': { legacy: true },
   }))
     await t.test(name, (child) => checkStartOrigin(child, options));
-  const { seed_from } = recoverySweep(t.name);
+  const drawn = recoverySweep(t.name);
+  console.log(JSON.stringify({ induced: t.name, drawn }));
+  const { seed_from } = drawn;
   let fault;
   const sessions = new WorkflowSessions({
     store: storeFor(t).store,
@@ -2577,31 +2584,28 @@ test('a bare crash reopens only when the new session draws a fresh start', async
     return read;
   };
   const verdictOf = (read) => JSON.parse(read.tool_result.content.at(-1).text);
-  async function checkCrash(session_id, name, args, redraw) {
+  async function checkCrash(session_id, name, args) {
+    const { session } = sessions.record(session_id, 'lyrics');
+    const phase = session.task.phase;
     fault = name;
     const read = await sendAndRead(session_id, name, args);
     const verdict = verdictOf(read);
     assert.equal(verdict.exit_code, 1);
     assert.equal(verdict.measurement_status, 'no_authenticated_verdict');
     assert.equal(verdict.certified, false);
-    if (!redraw) return assertMainCrash(read);
-    assert.equal(
-      read.note,
-      "No result from the failed call was kept. Call begin_lyrics in the same phase and continue from the person's original request."
-    );
-    assert.deepEqual(read.outcome, nextCall(call('begin_lyrics', { phase: creation })));
-    assert.deepEqual(verdict.outcome, read.outcome);
+    const saved = sessions.record(read.operation_id, 'lyrics').session;
+    assertCleanOpening(read, phase, phase !== creation || saved.sweep_start_origin !== 'drawn');
     const again = receiptOf(await follow(client, read));
     assert.notEqual(again.session_id, session_id);
     assert.deepEqual(
       withoutSong(sessions.record(again.session_id, 'lyrics').session),
-      withoutSong(sessions.fresh('lyrics'))
+      withoutSong(sessions.fresh('lyrics', { phase }))
     );
   }
   for (const given of [true, false]) {
     const input = given ? { seed_from } : {};
     const open = async (phase) => (await send(client, 'begin_lyrics', { phase })).session_id;
-    await checkCrash(await open(creation), 'lyric_sweep', input, !given);
+    await checkCrash(await open(creation), 'lyric_sweep', input);
     const sweep = async () => {
       fault = null;
       const read = await sendAndRead(await open(creation), 'lyric_sweep', input);
@@ -2613,22 +2617,22 @@ test('a bare crash reopens only when the new session draws a fresh start', async
       return { session_id: read.session_id, ...next };
     };
     const first = await sweep();
-    await checkCrash(first.session_id, first.tool, first.args, !given);
+    await checkCrash(first.session_id, first.tool, first.args);
     const second = await sweep();
     const planned = await sendAndRead(second.session_id, second.tool, second.args);
     const { lines, request, sha256 } = sessions.record(planned.session_id, 'lyrics').session.native
       .task.workflow.plan;
-    const draft = drawBatch({ draft: { n: lines, tag: sha256, plain: true } }).draft.lines.map(
-      (row) => row.line
-    );
-    await checkCrash(planned.session_id, 'lyric_revise', { seed: request.seed, draft }, !given);
+    const { draft: sample } = drawBatch({ draft: { n: lines, tag: sha256, plain: true } });
+    const draft = sample.lines.map((row) => row.line);
+    console.log(JSON.stringify({ given, plan: request.seed, draw: sample.seed, draft }));
+    await checkCrash(planned.session_id, 'lyric_revise', { seed: request.seed, draft });
     for (const phase of phases) {
       if (phase === creation) continue;
       const task = sessions.fresh('lyrics', { phase }).task;
       assert.ok(creationRefusal(task, 'lyric_sweep', input));
-      await checkCrash(await open(phase), 'lyric_check', { lines: draft }, false);
-      await checkCrash(await open(phase), 'lyric_recover', { lines: draft }, false);
-      await checkCrash(await open(phase), 'lyric_revise', { draft }, false);
+      await checkCrash(await open(phase), 'lyric_check', { lines: draft });
+      await checkCrash(await open(phase), 'lyric_recover', { lines: draft });
+      await checkCrash(await open(phase), 'lyric_revise', { draft });
     }
   }
 });
