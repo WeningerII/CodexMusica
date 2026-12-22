@@ -30,6 +30,7 @@ export class SongIdleClock {
     this.pair = null;
     this.scopes = new Map();
     this.aliases = new Map();
+    this.connectorScopes = this.newConnectorTracking();
     this.aliasOf = null;
     try {
       const info = fs.lstatSync(file);
@@ -79,44 +80,74 @@ export class SongIdleClock {
     this.pair = pair;
   }
 
+  // The caller holds the connector lane closed throughout this write.
+  async stageResume(write) {
+    if (this.running) throw new Error('Idle clock must be frozen during storage recovery');
+    const pair = { wall: this.wall(), active: this.active, generation: this.generation };
+    await write(this.file, JSON.stringify(pair));
+    return pair;
+  }
+
+  commitResume(pair, write = this.write) {
+    this.pair = pair;
+    this.active = pair.active;
+    this.write = write;
+    this.since = this.monotonic();
+  }
+
   stamp() {
     return this.pair ? { generation: this.generation, active: this.now() } : undefined;
   }
 
-  track(scope, stamp, wall) {
-    const old = this.scopes.get(scope);
+  newConnectorTracking() {
+    return { scopes: new Map(), aliases: new Map() };
+  }
+
+  track(scope, stamp, wall, target = this) {
+    const old = target.scopes.get(scope);
     if (old && this.age(old.stamp, old.wall) <= this.age(stamp, wall)) return;
     const alias = this.aliasOf?.(scope);
-    this.scopes.set(scope, { stamp, wall, alias });
-    if (alias) this.aliases.set(alias, scope);
+    target.scopes.set(scope, { stamp, wall, alias });
+    if (alias) target.aliases.set(alias, scope);
   }
 
   bindAlias(aliasOf) {
     this.aliasOf = aliasOf;
-    this.aliases.clear();
-    for (const [scope, record] of this.scopes) {
-      record.alias = aliasOf(scope);
-      if (record.alias) this.aliases.set(record.alias, scope);
+    for (const target of [this, this.connectorScopes]) {
+      target.aliases.clear();
+      for (const [scope, record] of target.scopes) {
+        record.alias = aliasOf(scope);
+        if (record.alias) target.aliases.set(record.alias, scope);
+      }
     }
   }
 
   forget(scope) {
-    const alias = this.scopes.get(scope)?.alias;
-    if (alias) this.aliases.delete(alias);
-    this.scopes.delete(scope);
+    for (const target of [this, this.connectorScopes]) {
+      const alias = target.scopes.get(scope)?.alias;
+      if (alias) target.aliases.delete(alias);
+      target.scopes.delete(scope);
+    }
   }
 
   expiredScopes() {
     const expired = [];
-    for (const [scope, record] of this.scopes)
-      if (this.age(record.stamp, record.wall) >= SONG_IDLE_MS) expired.push(scope);
+    const all = new Set([...this.scopes.keys(), ...this.connectorScopes.scopes.keys()]);
+    for (const scope of all) if (this.knownAge(scope) >= SONG_IDLE_MS) expired.push(scope);
     return expired;
   }
 
+  knownAge(scope, wall = this.wall()) {
+    let age = Infinity;
+    for (const target of [this, this.connectorScopes]) {
+      const known = target.scopes.get(target.aliases.get(scope) ?? scope);
+      if (known) age = Math.min(age, this.age(known.stamp, known.wall, wall));
+    }
+    return age;
+  }
+
   scopeAge(scope, stamp, since, wall = this.wall()) {
-    const known = this.scopes.get(this.aliases.get(scope) ?? scope);
-    const local = this.age(stamp, since, wall);
-    return known ? Math.min(local, this.age(known.stamp, known.wall, wall)) : local;
+    return Math.min(this.age(stamp, since, wall), this.knownAge(scope, wall));
   }
 
   age(stamp, since, wall = this.wall()) {

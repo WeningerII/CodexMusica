@@ -65,6 +65,8 @@ import {
 } from './workflow_sessions.js';
 import { buildWorkflowServer } from './workflow_tools.js';
 import { connectorSongIdleClock } from './song_idle_clock.js';
+import { clearRecoveryScratch, SessionStorageRecovery } from './session_storage_recovery.js';
+import { TOOL_BUDGET_MS, TOOL_DELIVERY_MARGIN_MS } from './budget.js';
 
 const PORT = process.env.PORT || 3000;
 const MCP_PATH = process.env.MCP_PATH || '/mcp';
@@ -548,8 +550,10 @@ try {
 // failure or capacity can stop the other. Sessions an earlier release wrote to
 // the /chat store stay readable and continuable from it until they expire.
 let sessionStore;
+const sessionDirectory = runtimeDir('sessions');
 try {
-  sessionStore = new JobStore(runtimeDir('sessions'), {
+  if (sessionDirectory) await clearRecoveryScratch(sessionDirectory);
+  sessionStore = new JobStore(sessionDirectory, {
     ...SESSION_STORE_LIMITS,
     songIdleClock: connectorSongIdleClock,
     ownsSongIdleClock: true,
@@ -572,6 +576,14 @@ const workflowSessions = new WorkflowSessions({
   legacyStore: jobStore,
   build: buildIdentity,
 });
+const sessionRecovery = new SessionStorageRecovery({
+  sessions: workflowSessions,
+  directory: sessionDirectory,
+  clock: connectorSongIdleClock,
+  clockWrite: atomicPrivateWrite,
+  drainMs: TOOL_BUDGET_MS + TOOL_DELIVERY_MARGIN_MS,
+  monotonic: () => performance.now(),
+});
 // Keep connector song custody on an idle clock that pauses with its store.
 function updateSongIdleClock() {
   if (!connectorSongIdleClock) return;
@@ -589,6 +601,14 @@ function updateSongIdleClock() {
 }
 updateSongIdleClock();
 setInterval(() => {
+  if (sessionStore.failure) {
+    void sessionRecovery
+      .tick()
+      .catch((error) =>
+        console.error('[sessions] storage recovery is still blocked:', error.message)
+      );
+    return;
+  }
   updateSongIdleClock();
   workflowSessions.sweep();
 }, 60_000).unref();

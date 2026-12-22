@@ -7,7 +7,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { priceFor } from './gemini_agent.js';
-import { requestContext, remainingExecutionMs } from './execution_context.js';
+import { assertSessionWrite, requestContext, remainingExecutionMs } from './execution_context.js';
 
 const positive = (v, fallback) =>
   Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : fallback;
@@ -371,6 +371,7 @@ export async function openKitchenBudget(context = requestContext()) {
       }
       const message = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if (message.action === 'reserve') {
+        assertSessionWrite(context);
         if (closed || remainingExecutionMs(context) <= 0)
           throw fail('MAX_TURN_MS', 'The kitchen deadline has expired.');
         const before = budget.snapshot().reservedUsd;

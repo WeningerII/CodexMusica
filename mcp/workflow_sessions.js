@@ -1758,6 +1758,8 @@ export class WorkflowSessions {
     // by their own request and do not count against the lyric queue.
     this.queued = new Set();
     this.uncertainAdmissions = new Set();
+    this.storageGeneration = 0;
+    this.unlinkedAdmissionParents = this.store.unlinkedAdmissionParents();
   }
 
   lookup(id) {
@@ -1776,7 +1778,7 @@ export class WorkflowSessions {
         'SESSION_RETIRED',
         `This id's saved state was retired: its retention ended, or newer work needed the space. ${restartStep(domain)}`
       );
-    if (!record && this.finishedSong(id))
+    if (this.finishedSong(id))
       throw fail(
         'SESSION_FINISHED',
         `This song finished: its result (exit 0, certified) was delivered, and everything its session stored was deleted then. ${restartStep(domain)}`
@@ -1969,6 +1971,9 @@ export class WorkflowSessions {
   resumable(record, session) {
     if (
       sweepResumeStopped(record) ||
+      record.storage_unlinked_admission ||
+      (record.interruption === 'storage_recovered_pending' &&
+        record.intent?.action?.tool !== 'lyric_revise') ||
       record.state !== 'interrupted' ||
       this.store.failure ||
       lyricOpening(record, session)
@@ -2034,6 +2039,20 @@ export class WorkflowSessions {
           return this.status(parent.request_id, domain);
         throw waitForUnadmitted(tool, { ...args, session_id: sessionId });
       }
+      if (
+        domain === 'lyrics' &&
+        (parent.storage_unlinked_admission || this.unlinkedAdmissionParents.has(sessionId))
+      )
+        return this.status(parent.request_id, domain);
+      if (
+        parent.interruption === 'storage_recovered_pending' &&
+        (resumed
+          ? !this.resumable(parent, original)
+          : parent.uncertain_proposal ||
+            (parent.intent.action?.tool === tool &&
+              requestDigest(parent.intent.action?.arguments) === requestDigest(args)))
+      )
+        return this.status(parent.request_id, domain);
       if (resumed) {
         if (sweepResumeStopped(parent)) return this.status(parent.request_id, domain);
         if (parent.state !== 'interrupted')
@@ -2354,9 +2373,11 @@ export class WorkflowSessions {
       );
     }
     if (domain === 'lyrics') this.queued.add(id);
+    const generation = this.storageGeneration;
     const promise = new Promise((resolve) => setImmediate(resolve))
-      .then(() => this.run(id, session, tool, args, action.arguments, anchor))
+      .then(() => this.run(id, session, tool, args, action.arguments, anchor, generation))
       .finally(() => {
+        if (this.active.get(id) !== promise) return;
         this.active.delete(id);
         this.queued.delete(id);
       });
@@ -2364,13 +2385,31 @@ export class WorkflowSessions {
     return this.status(id, domain);
   }
 
-  async run(id, session, name, args, original, admittedSweep = null) {
-    if (session.task.domain === 'lyrics' && this.store.songIdleClock && this.store.failure) return;
+  async run(
+    id,
+    session,
+    name,
+    args,
+    original,
+    admittedSweep = null,
+    generation = this.storageGeneration
+  ) {
+    const fenced = this.store.songIdleClock != null;
+    const ownsWrite = () =>
+      !fenced || (generation === this.storageGeneration && !this.store.failure);
+    const checkWrite = () => {
+      if (!ownsWrite())
+        throw Object.assign(new Error('Connector storage no longer owns this operation'), {
+          code: 'JOB_PERSISTENCE_UNAVAILABLE',
+        });
+    };
+    if (!ownsWrite()) return;
     if (admittedSweep && (this.store.failure || this.store.get(id)?.state !== 'pending')) return;
     // Only the pending -> completed write owns the event. Polls and retries
     // read that receipt, and interrupted work has no finished step yet.
     const { supplied_sweep: suppliedJournal, ...workerSession } = session;
     const complete = (body) => {
+      checkWrite();
       if (name === 'lyric_sweep') {
         if (suppliedJournal) body.session.supplied_sweep = suppliedJournal;
         body = finishSuppliedSweep(body, this.store.get(id), original, args);
@@ -2417,6 +2456,7 @@ export class WorkflowSessions {
       out = await withExecutionContext(
         {
           task: session.task,
+          sessionWriteAllowed: fenced ? ownsWrite : undefined,
           signal: controller.signal,
           budget,
           jobId: id,
@@ -2450,8 +2490,14 @@ export class WorkflowSessions {
               : undefined,
           // Files what this operation stores under its song (song_scope.js).
           songScope: scope,
-          onCheckpoint: (value) => this.store.checkpoint(id, value),
-          onProposerUsage: (value) => this.store.proposerUsage(id, value),
+          onCheckpoint: (value) => {
+            checkWrite();
+            return this.store.checkpoint(id, value);
+          },
+          onProposerUsage: (value) => {
+            checkWrite();
+            return this.store.proposerUsage(id, value);
+          },
         },
         () => this.execute(suppliedJournal ? workerSession : session, name, args)
       );
@@ -2460,6 +2506,7 @@ export class WorkflowSessions {
       // storage fault: the finished result is kept, the session is marked
       // uncertain so its run cannot be replayed, and the store stays healthy.
       const accountingError = closeBudget(budget);
+      if (!ownsWrite()) return;
       if (verdictOf(out.result)?.sweep_pass === 'custody') return;
       if (accountingError || budget.snapshot().unknownUsd > 0) {
         out.session.uncertain = true;
@@ -2497,6 +2544,7 @@ export class WorkflowSessions {
     } catch (error) {
       try {
         const accountingError = closeBudget(budget);
+        if (!ownsWrite()) return;
         // Tool refusals from the maintained client occur before dispatch.
         // Once a provider/checkpoint was recorded, preserve that journal and
         // uncertainty instead of replacing it with an ordinary error response.
@@ -2836,8 +2884,20 @@ export class WorkflowSessions {
       deliver && detail === undefined && !lines?.length
         ? this.finalVerdict(record, session, result)
         : null;
-    if (!done && this.store.songIdleClock && this.store.failure && session.task.domain === 'lyrics')
+    if (this.store.songIdleClock && this.store.failure && session.task.domain === 'lyrics')
       return storageWait(receipt, id);
+    if (
+      !done &&
+      session.task.domain === 'lyrics' &&
+      (record.storage_unlinked_admission || this.unlinkedAdmissionParents.has(id))
+    ) {
+      delete receipt.session_id;
+      return {
+        ...receipt,
+        outcome: act('unknown', 'get_operation', { operation_id: id }),
+        note: 'The saved admission has no matching continuation. Read this operation; do not resend the write.',
+      };
+    }
     if (proof) {
       const recoveredSupplied = savedSuppliedSweep(record, session);
       if (recoveredSupplied) {
@@ -2990,6 +3050,33 @@ export class WorkflowSessions {
       const failed =
         verdict?.exit_code === 1 && verdict.measurement_status === 'no_authenticated_verdict';
       const unresolved = receipt.uncertain_proposal || verdict?.uncertain_proposal;
+      if (record.interruption === 'storage_recovered_pending') {
+        if (resumable) return route(act('next_call', 'resume_operation', { operation_id: id }));
+        if (!exported && canExport(record, session))
+          return route(act('next_call', 'lyric_revise', { recover_only: true }));
+        if (unresolved)
+          return route(act('unknown', 'get_operation', { operation_id: id }), {
+            note: 'The previous write is uncertain. Read the saved operation without resending it.',
+          });
+        const task = session.native?.task;
+        const retained = accepted && retainedDraftCall(task, accepted);
+        if (
+          retained &&
+          (retained.tool !== receipt.tool ||
+            requestDigest(retained.args) !== requestDigest(record.intent.action?.arguments))
+        )
+          return route(act('next_call', retained.tool, retained.args));
+        const original = record.intent.action?.arguments;
+        if (
+          accepted ||
+          task?.workflow?.plan ||
+          ['draft', 'draft_text', 'lines', 'lines_text'].some((field) => original?.[field]?.length)
+        )
+          return route(act('unknown', 'get_operation', { operation_id: id }), {
+            note: 'The interrupted operation still holds saved work. Read it without resending the interrupted call.',
+          });
+        return route(fresh);
+      }
       if (this.store.failure && (interrupted || failed || unresolved))
         return route(act('unknown', 'get_operation', { operation_id: id }), {
           retry_after_seconds: PENDING_POLL_SECONDS,
@@ -3096,13 +3183,15 @@ export class WorkflowSessions {
       return { ...receipt, outcome: { kind: outcome.kind, by: outcome.by } };
     const read = outcome ? { ...receipt, outcome } : receipt;
     if (!done) return read;
-    this.deleteSong(record, session, done);
+    const cleanupConfirmed = this.deleteSong(record, session, done);
     const { session_id: _gone, successor_id: _next, ...rest } = read;
     const last = {
       ...rest,
       retention_ms: RESULT_KEPT_MS,
       expires_at: this.now() + RESULT_KEPT_MS,
-      note: `${rest.note ? `${rest.note} ` : ''}This song is finished: exit 0, certified. Everything its session stored was deleted when this result was delivered, so nothing of it reaches another song. Only this result stays readable here, with get_operation and detail, for ${RESULT_KEPT_MS / 60000} minutes; nothing continues from it. To write another song, call begin_lyrics.`,
+      note: cleanupConfirmed
+        ? `${rest.note ? `${rest.note} ` : ''}This song is finished: exit 0, certified. Everything its session stored was deleted when this result was delivered, so nothing of it reaches another song. Only this result stays readable here, with get_operation and detail, for ${RESULT_KEPT_MS / 60000} minutes; nothing continues from it. To write another song, call begin_lyrics.`
+        : 'This song is finished: exit 0, certified. Storage cleanup could not be confirmed. Read this certified result with get_operation; do not resubmit the finished write.',
     };
     this.keepResult(id, {
       read: last,
@@ -3190,6 +3279,7 @@ export class WorkflowSessions {
     const scope = songScopeOf(session);
     const ids = this.songChain(record, session);
     let deleted = 0;
+    let confirmed = true;
     try {
       deleted += this.store.forget(ids);
       if (this.legacyStore) {
@@ -3198,12 +3288,15 @@ export class WorkflowSessions {
         );
         if (legacy.length) deleted += this.legacyStore.forget(legacy);
       }
+      confirmed = !ids.some((id) => this.store.records.has(id));
     } catch (error) {
+      confirmed = false;
       this.log(`[sessions] a finished song's receipts were not all deleted (${error.message})`);
     }
     try {
       if (scope) this.forgetSong(scope);
     } catch (error) {
+      confirmed = false;
       this.log(`[sessions] a finished song's stored data was not all deleted (${error.message})`);
     }
     const now = this.now();
@@ -3214,8 +3307,9 @@ export class WorkflowSessions {
     for (const i of ids) this.finished.set(idDigest(i), { tool, exit_code: v.exit_code, at: now });
     // The one line kept: the tool, its exit code and how many receipts went.
     this.log(
-      `[sessions] song finished (${tool} exit ${v.exit_code}): deleted ${deleted} receipt(s)`
+      `[sessions] song finished (${tool} exit ${v.exit_code}): ${confirmed ? `deleted ${deleted} receipt(s)` : 'cleanup unconfirmed'}`
     );
+    return confirmed;
   }
 
   // Run on a timer by the server: deletes every receipt past its idle limit

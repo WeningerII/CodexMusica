@@ -43,7 +43,7 @@ import { checkEvidenceInvocation } from './lyrics_evidence_binding.js';
 
 import { createPythonBridge } from './python_bridge.js';
 import { probeReaderScheme } from './reader_scheduler.js';
-import { requestContext } from './execution_context.js';
+import { assertSessionWrite, requestContext } from './execution_context.js';
 import {
   answeredLines,
   draftFromText,
@@ -511,6 +511,7 @@ connectorSongIdleClock?.bindAlias((scope) => (BRIEFS.key ? BRIEFS.mac('s', scope
 // SONG_IDLE_MS is deleted by sweepIdleSongs, which the server runs on a timer.
 const SONG_SEEN = new Map();
 export function forgetSong(scope) {
+  assertSessionWrite();
   SONG_SEEN.delete(scope);
   connectorSongIdleClock?.forget(scope);
   BRIEFS.forgetScope(scope);
@@ -520,6 +521,7 @@ export function forgetSong(scope) {
 }
 // The song is active: what it keeps stays another hour from now.
 export function touchSong(scope, now = Date.now()) {
+  assertSessionWrite();
   if (connectorSongIdleClock && !connectorSongIdleClock.running) return;
   if (scope) {
     SONG_SEEN.delete(scope);

@@ -1,7 +1,14 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  promises as asyncFileSystem,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -2964,4 +2971,137 @@ test('two uncertain admissions each keep their own predecessor read', async (t) 
         renameSync(parked, disk);
       }
     });
+});
+
+// Exercise the actual served connector and its corpus outside the image-only storage probe.
+test('served recovery refuses a late connector worker and does not replay its interrupted call', async (t) => {
+  const { JobStore, atomicPrivateWrite } = await import('./job_store.js');
+  const { SongIdleClock } = await import('./song_idle_clock.js');
+  const { SessionStorageRecovery } = await import('./session_storage_recovery.js');
+  const { WorkflowSessions, executeNative } = await import('./workflow_sessions.js');
+  const { listTraditions } = await import('./engine.js');
+  const { buildWorkflowServer } = await import('./workflow_tools.js');
+  const { assertSessionWrite, requestContext } = await import('./execution_context.js');
+  const { drawBatch } = await import('./corpus_lines.mjs');
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+  const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+  const { randomInt } = await import('node:crypto');
+  const { lines: draw } = drawBatch({
+    lines: { n: 4, tag: 'sessions/storage-recovery', words: '3-8', plain: true, keyed: true },
+  });
+  const lines = draw.lines.map((entry) => entry.line);
+  const root = await asyncFileSystem.mkdtemp(join(tmpdir(), 'session-served-recovery-'));
+  t.after(() => asyncFileSystem.rm(root, { recursive: true, force: true }));
+  const directory = join(root, 'sessions');
+  let tick = 0;
+  const clock = new SongIdleClock({
+    file: join(root, 'clock.json'),
+    write: atomicPrivateWrite,
+    monotonic: () => tick,
+  });
+  clock.start();
+  const store = new JobStore(directory, { songIdleClock: clock, ownsSongIdleClock: true });
+  const chatStore = new JobStore(join(root, 'jobs'), { songIdleClock: clock });
+  const chart = new Map(chatStore.records);
+  const { randomBytes } = await import('node:crypto');
+  let notifyStarted;
+  let releaseWorker;
+  let workerContext;
+  let launches = 0;
+  let staleCallbacksDenied = false;
+  const started = new Promise((resolve) => {
+    notifyStarted = resolve;
+  });
+  const hold = new Promise((resolve) => {
+    releaseWorker = resolve;
+  });
+  const sessions = new WorkflowSessions({
+    store,
+    legacyStore: chatStore,
+    async execute(session, tool, args) {
+      if (session.task.domain === 'recipe') return executeNative(session, tool, args);
+      launches++;
+      workerContext = requestContext();
+      notifyStarted();
+      await hold;
+      assert.throws(() => assertSessionWrite(), { code: 'JOB_PERSISTENCE_UNAVAILABLE' });
+      assert.throws(() => workerContext.onCheckpoint({ stale: true }), {
+        code: 'JOB_PERSISTENCE_UNAVAILABLE',
+      });
+      staleCallbacksDenied = true;
+      return { session, result: { content: [{ type: 'text', text: 'discarded late result' }] } };
+    },
+  });
+  const server = await buildWorkflowServer({ sessions, compatibility: true });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 'storage-recovery', version: '1' });
+  t.after(async () => {
+    releaseWorker();
+    await client.close();
+    await server.close();
+  });
+  await Promise.all([client.connect(a), server.connect(b)]);
+  const call = async (tool, args) => {
+    const result = await client.callTool({ name: tool, arguments: args });
+    assert(result.structuredContent, JSON.stringify(result));
+    return result.structuredContent;
+  };
+  const parent = await call('begin_lyrics', { phase: 'edit' });
+  const request = { session_id: parent.session_id, lines };
+  const active = await call('lyric_recover', request);
+  await started;
+  const before = sessions.active.get(active.operation_id);
+  const duration = randomInt(2, 120);
+  console.log(JSON.stringify({ seed: draw.seed, duration, operation_id: active.operation_id }));
+  store.latch('induced store unavailable');
+  tick = store.latchedAt;
+  const recovery = new SessionStorageRecovery({
+    sessions,
+    directory,
+    clock,
+    clockWrite: atomicPrivateWrite,
+    drainMs: duration,
+    monotonic: () => tick,
+  });
+  const wait = await call('get_operation', { operation_id: active.operation_id });
+  assert.deepEqual(wait.outcome.call, {
+    tool: 'get_operation',
+    args: { operation_id: active.operation_id },
+  });
+  assert.equal(await recovery.tick(), false);
+  const request_id = randomBytes(32).toString('hex');
+  chart.set(request_id, null);
+  chatStore.begin(request_id, { request_id }, {}, null, { songScope: request_id.slice(0, 32) });
+  chatStore.complete(request_id, 200, {});
+  const independentChatMaps = chatStore.records;
+  const recipeDraw = randomInt(listTraditions().total);
+  const [tradition] = listTraditions({ offset: recipeDraw, limit: 1 }).items;
+  console.log(JSON.stringify({ recipeDraw, tradition: tradition.id }));
+  const recipe = await call('start_recipe', { traditions: [tradition.id] });
+  assert.equal(recipe.status, 'unsaved');
+  assert.equal(recipe.session_id, undefined);
+  tick += duration;
+  assert.equal(await recovery.tick(), true);
+  assert.equal(chatStore.records, independentChatMaps);
+  assert.equal(chatStore.records.size, chart.size);
+  assert.equal(chatStore.get(request_id).state, 'completed');
+  assert(clock.scopes.has(request_id.slice(0, 32)));
+  const interrupted = await call('get_operation', wait.outcome.call.args);
+  assert.equal(interrupted.interruption, 'storage_recovered_pending');
+  assert.equal(interrupted.restarts_in_a_row, undefined);
+  assert.equal(interrupted.resumable, false);
+  assert.equal(
+    (await call('resume_operation', { operation_id: active.operation_id })).operation_id,
+    active.operation_id
+  );
+  const retried = await call('lyric_recover', request);
+  assert.equal(retried.operation_id, active.operation_id);
+  releaseWorker();
+  await before;
+  assert.equal(launches, 1);
+  assert.equal(staleCallbacksDenied, true);
+  const later = await call('get_operation', { operation_id: active.operation_id });
+  assert.equal(later.tool_result, undefined);
+  assert.equal(later.interruption, interrupted.interruption);
+  assert.equal(store.get(active.operation_id).progress, null);
 });
