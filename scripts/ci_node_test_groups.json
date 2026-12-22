@@ -738,7 +738,7 @@
           "group": "remaining"
         },
         {
-          "name": "a bare crash reopens only when the new session draws a fresh start",
+          "name": "a bare crash reopens in the recorded phase for every start origin",
           "group": "remaining"
         },
         {

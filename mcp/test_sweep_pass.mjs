@@ -1300,9 +1300,13 @@ test('an authenticated completion at the global cap selects the clean opener', (
 test('a real served named-pin refusal keeps raw correction and names one released pin', async () => {
   const seed = randomInt(MAX_SWEEP_START + 1);
   const candidates = await automaticFormCandidates({ seed_from: seed });
-  const chosen = candidates[randomInt(candidates.length)];
+  const index = randomInt(candidates.length);
+  const chosen = candidates[index];
   const invalid = Math.max(...candidates.map((entry) => entry.variant)) + candidates.length;
   const request = { catalog_form: chosen.id, catalog_variant: invalid };
+  console.log(
+    JSON.stringify({ served_pin_seed: seed, index, selected_variant: chosen.variant, ...request })
+  );
   const dir = mkdtempSync(path.join(tmpdir(), 'supplied-served-refusal-'));
   const sessions = new WorkflowSessions({ store: new JobStore(dir), drawSweepStart: () => seed });
   const server = await buildWorkflowServer({ domain: 'lyrics', sessions });

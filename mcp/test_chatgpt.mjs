@@ -1770,6 +1770,152 @@ test('a full store with nothing running names the time the same call is admitted
   assert.notEqual(admitted.isError, true, admitted.content[0].text);
 });
 
+async function followCleanOpening(client, sessions, outcome, old, phase) {
+  assert.deepEqual(outcome, {
+    kind: 'next_call',
+    by: 'writer',
+    call: { tool: 'begin_lyrics', args: { phase } },
+  });
+  const { tool, args } = outcome.call;
+  const opened = data(await call(client, tool, args));
+  assert.equal(opened.status, 'completed');
+  assert.notEqual(opened.session_id, old.session_id);
+  assert.equal(opened.session_id, opened.operation_id);
+  const { session } = sessions.record(opened.session_id, 'lyrics');
+  assert.equal(session.task.phase, phase);
+  assert.equal(session.writer, 'interview');
+  assert.equal(session.native.continuation, null);
+  const again = data(await call(client, 'get_operation', { operation_id: old.operation_id }));
+  assert.deepEqual(again, old);
+}
+
+test('served induced oversize refuses the successor before dispatch and preserves the original receipt', async (t) => {
+  const { LYRIC_PHASES } = await import('./contract_version.js');
+  for (const phase of LYRIC_PHASES)
+    await t.test(phase, async (child) => {
+      const { store } = storeFor(child);
+      const execute = child.mock.fn(executeNative);
+      const sessions = new WorkflowSessions({ store, execute });
+      const client = await connect(child, 'lyrics', sessions);
+      const opened = data(await call(client, 'begin_lyrics', { phase }));
+      const { session_id } = opened;
+      // Induce only the size boundary. Adding the successor link must cross the real cap.
+      const parent = store.get(session_id);
+      parent.build.padding = '';
+      parent.build.padding = ' '.repeat(
+        store.maxRecordBytes - Buffer.byteLength(JSON.stringify(parent))
+      );
+      store.write(parent);
+      assert.equal(store.sizeOf(session_id), store.maxRecordBytes);
+      const old = data(await call(client, 'get_operation', { operation_id: session_id }));
+      const create = phase === 'create';
+      const name = create ? 'lyric_sweep' : 'lyric_recover';
+      const args = create ? { seed_from: sessions.drawSweepStart() } : { lines: PASTED };
+      console.log(
+        JSON.stringify({
+          induced: 'oversize',
+          phase,
+          limit: store.maxRecordBytes,
+          ...(create ? args : { draw: DRAWN.lines.seed, lines: PASTED }),
+        })
+      );
+      const refused = await call(client, name, { session_id, ...args });
+      assert.equal(refused.isError, true);
+      assert.equal(refused.structuredContent, undefined);
+      assert.equal(refused.content.length, 2);
+      assert.match(refused.content[0].text, /^SESSION_RECORD_TOO_LARGE: .*program limit/);
+      assert.ok(refused.content[0].text.includes(`begin_lyrics with phase ${phase}`));
+      assert.doesNotMatch(refused.content[0].text, /smaller|retry/i);
+      const { outcome, ...rest } = JSON.parse(refused.content[1].text);
+      assert.deepEqual(rest, { tool_error: true });
+      assert.deepEqual([...store.records.keys()], [session_id]);
+      await followCleanOpening(client, sessions, outcome, old, phase);
+      assert.deepEqual(store.get(session_id), parent);
+      assert.equal(execute.mock.callCount(), 0);
+    });
+});
+
+test('served induced loss of a completed native result names only a clean opening in the same phase', async (t) => {
+  const { LYRIC_PHASES } = await import('./contract_version.js');
+  const { verdictOf } = await import('./workflow_sessions.js');
+  const { runVerb } = readerPythonBridge;
+  for (const phase of LYRIC_PHASES)
+    await t.test(phase, async (child) => {
+      const { store } = storeFor(child);
+      const execute = child.mock.fn(executeNative);
+      const sessions = new WorkflowSessions({ store, execute });
+      const client = await connect(child, 'lyrics', sessions);
+      const { session_id } = data(await call(client, 'begin_lyrics', { phase }));
+      const create = phase === 'create';
+      const name = create ? 'lyric_sweep' : 'lyric_recover';
+      const args = create ? { seed_from: sessions.drawSweepStart() } : { lines: PASTED };
+      console.log(
+        JSON.stringify({
+          induced: 'native result loss',
+          phase,
+          ...(create ? args : { draw: DRAWN.lines.seed, lines: PASTED }),
+        })
+      );
+      let completed = 0;
+      child.mock.method(readerPythonBridge, 'runVerb', async (argv, options) => {
+        const native = await runVerb(argv, options);
+        if (argv.some((arg) => arg.startsWith('--catalog-check='))) return native;
+        assert.ok(native.lyric_result);
+        completed++;
+        return { code: 1, stdout: '', stderr: '' };
+      });
+      const { operation_id } = data(await call(client, name, { session_id, ...args }));
+      await sessions.wait(operation_id);
+      const old = data(await call(client, 'get_operation', { operation_id }));
+      const { record, session } = sessions.record(operation_id, 'lyrics');
+      assert.equal(store.failure, null);
+      assert.equal(session.writer, 'interview');
+      assert.equal(session.task.phase, phase);
+      assert.deepEqual(record.intent.action.arguments, args);
+      if (create) {
+        assert.equal(session.sweep_start_origin, 'given');
+        assert.equal(record.intent.effective_seed_from, args.seed_from);
+        console.log(
+          JSON.stringify({
+            count: record.intent.effective_count,
+            order: record.intent.supplied_sweep_draw,
+            replacement: record.intent.sweep_replacement_start,
+          })
+        );
+      }
+      assert.equal(old.status, 'completed');
+      assert.equal(old.tool, name);
+      assert.equal(old.operation_id, operation_id);
+      assert.equal(old.session_id, operation_id);
+      assert.equal(old.resumable, false);
+      assert.equal(old.uncertain_proposal, false);
+      assert.equal(old.tool_error, undefined);
+      assert.equal(old.accepted_draft, undefined);
+      assert.equal(old.successor_id, undefined);
+      const v = verdictOf(old.tool_result);
+      assert.equal(v.exit_code, 1);
+      assert.equal(v.measurement_status, 'no_authenticated_verdict');
+      assert.equal(v.certified, false);
+      assert.ok(
+        !v.checkpoint &&
+          !v.state &&
+          !v.final_draft &&
+          !session.recovery &&
+          !session.native.continuation
+      );
+      assert.equal(completed, 1);
+      const raw = verdictOf(record.response.body.result);
+      assert.equal(raw.exit_code, v.exit_code);
+      assert.equal(raw.measurement_status, v.measurement_status);
+      assert.equal(raw.outcome?.call ?? null, null);
+      assert.deepEqual(old.outcome, v.outcome);
+      assert.match(old.note, /No result from the failed call was kept or replayed/);
+      await followCleanOpening(client, sessions, old.outcome, old, phase);
+      assert.equal(execute.mock.callCount(), 1);
+      assert.equal(completed, 1);
+    });
+});
+
 test('P8: a record over the per-record cap is refused as too large, never told to wait', () => {
   const store = new JobStore(null, { maxRecordBytes: 256, maxBytes: 1 << 30, maxRecords: 64 });
   const sessions = new WorkflowSessions({ store, execute: async () => ({}) });
@@ -1783,8 +1929,9 @@ test('P8: a record over the per-record cap is refused as too large, never told t
         error.message
       ) &&
       /refused again however much room is free/.test(error.message) &&
-      /Send a smaller request, or call begin_lyrics/.test(error.message) &&
-      /to open a new lyrics session\.$/.test(error.message) &&
+      /program limit. Call begin_lyrics with phase create/.test(error.message) &&
+      /to open a clean session for the original request\.$/.test(error.message) &&
+      error.receipt.outcome.call.tool === 'begin_lyrics' &&
       !/Retry this same call/.test(error.message)
   );
   assert.deepEqual({ size: store.records.size, bytes: store.bytes }, before);
