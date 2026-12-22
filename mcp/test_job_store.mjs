@@ -1118,3 +1118,70 @@ test('scoped brief and run evidence pause, while independent records keep wall r
   assert.equal(ledger.get(independentId).revision, 1);
   assert.equal(brief.minted(scopedWire), false);
 });
+
+test('clock save failure freezes at the saved baseline while a sibling store keeps writing', async (t) => {
+  const { SongIdleClock } = await import('./song_idle_clock.js');
+  const { atomicPrivateWrite } = await import('./job_store.js');
+  const { SONG_IDLE_MS } = await import('./song_scope.js');
+  const root = temp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'clock.json');
+  const parked = path.join(root, 'prior-clock.json');
+  const base = Date.now();
+  let elapsed = 0;
+  const now = () => base + elapsed;
+  const clock = new SongIdleClock({
+    file,
+    write: atomicPrivateWrite,
+    wall: now,
+    monotonic: () => elapsed,
+  });
+  const sessions = new JobStore(path.join(root, 'sessions'), {
+    now,
+    songIdleClock: clock,
+    ownsSongIdleClock: true,
+  });
+  const jobs = new JobStore(path.join(root, 'jobs'), { now, songIdleClock: clock });
+  clock.start();
+  const original = id();
+  sessions.begin(original, { request_id: original }, {}, null, {
+    songScope: original.slice(0, 32),
+  });
+  sessions.complete(original, 200, {});
+  const firstSave = crypto.randomInt(1, Math.floor(SONG_IDLE_MS / 4));
+  elapsed = firstSave;
+  clock.save();
+  const saved = clock.stamp();
+  fs.renameSync(file, parked);
+  fs.mkdirSync(file);
+  elapsed = SONG_IDLE_MS + firstSave;
+  assert.throws(() => clock.save());
+  assert.equal(clock.running, false);
+  assert.deepEqual(clock.stamp(), saved);
+  assert.equal(sessions.failure, null);
+  sessions.prune();
+  assert(sessions.get(original));
+  const current = id();
+  jobs.begin(current, { request_id: current }, {}, null, { songScope: current.slice(0, 32) });
+  jobs.complete(current, 200, {});
+  assert.deepEqual(jobs.get(current).song_idle, saved);
+  elapsed += SONG_IDLE_MS;
+  assert.throws(() => clock.start());
+  assert.equal(clock.running, false);
+  assert.equal(jobs.idleAge(jobs.get(current)), 0);
+  fs.rmdirSync(file);
+  fs.renameSync(parked, file);
+  clock.start();
+  assert(clock.running);
+  assert.deepEqual(clock.stamp(), saved);
+  elapsed += firstSave;
+  assert.equal(jobs.idleAge(jobs.get(current)), firstSave);
+  assert.equal(sessions.idleAge(sessions.get(original)), firstSave * 2);
+  sessions.latch('induced session-only latch');
+  const late = id();
+  jobs.begin(late, { request_id: late }, {}, null, { songScope: late.slice(0, 32) });
+  jobs.complete(late, 200, {});
+  assert.deepEqual(jobs.get(late).song_idle, clock.stamp());
+  assert.equal(jobs.idleAge(jobs.get(late)), 0);
+  console.log(JSON.stringify({ firstSave, frozenAt: saved.active }));
+});

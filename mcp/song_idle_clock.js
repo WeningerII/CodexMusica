@@ -64,18 +64,24 @@ export class SongIdleClock {
   // no active allowance starts until the new baseline is durably written.
   start(write = this.write) {
     this.write = write;
-    if (!this.pair) this.save();
+    if (!this.running) this.save();
     if (!this.running) this.since = this.monotonic();
   }
 
   save() {
     const pair = { wall: this.wall(), active: this.now(), generation: this.generation };
-    this.write(this.file, JSON.stringify(pair));
+    try {
+      this.write(this.file, JSON.stringify(pair));
+    } catch (error) {
+      this.active = this.pair?.active ?? 0;
+      this.since = null;
+      throw error;
+    }
     this.pair = pair;
   }
 
   stamp() {
-    return this.running ? { generation: this.generation, active: this.now() } : undefined;
+    return this.pair ? { generation: this.generation, active: this.now() } : undefined;
   }
 
   track(scope, stamp, wall) {

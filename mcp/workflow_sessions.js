@@ -716,7 +716,7 @@ function storageWait(receipt, id) {
 
 const waitForUnadmitted = (tool, args) =>
   fail(
-    'Job persistence unavailable',
+    'JOB_PERSISTENCE_UNAVAILABLE',
     'Nothing ran. Retry this exact call once the session store is working again.',
     {
       retry_after_seconds: PENDING_POLL_SECONDS,
@@ -1757,7 +1757,7 @@ export class WorkflowSessions {
     // Only lyric work is queued in the background; recipe calls are awaited
     // by their own request and do not count against the lyric queue.
     this.queued = new Set();
-    this.uncertainAdmission = null;
+    this.uncertainAdmissions = new Set();
   }
 
   lookup(id) {
@@ -2030,7 +2030,7 @@ export class WorkflowSessions {
         return this.status(existing.request_id, domain);
       }
       if (domain === 'lyrics' && this.store.songIdleClock && this.store.failure) {
-        if (resumed || parent.state === 'pending' || this.uncertainAdmission === sessionId)
+        if (resumed || parent.state === 'pending' || this.uncertainAdmissions.has(sessionId))
           return this.status(parent.request_id, domain);
         throw waitForUnadmitted(tool, { ...args, session_id: sessionId });
       }
@@ -2342,7 +2342,7 @@ export class WorkflowSessions {
       // A failed write can leave a partial admission on disk. Read the known
       // predecessor instead of promising that resubmission is unadmitted.
       if (domain === 'lyrics' && this.store.songIdleClock && this.store.failure && sessionId) {
-        this.uncertainAdmission = sessionId;
+        this.uncertainAdmissions.add(sessionId);
         return this.status(sessionId, domain);
       }
       throw storeAdmissionRefusal(
@@ -3082,14 +3082,7 @@ export class WorkflowSessions {
         ...(note ? { note } : {}),
       };
     }
-    let outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
-    if (
-      session.task.domain === 'lyrics' &&
-      this.store.songIdleClock &&
-      record.interruption === 'process_restarted' &&
-      outcome?.kind === 'decision'
-    )
-      outcome = reopen(session.task.phase);
+    const outcome = receiptOutcome(receipt, session, domain, record.intent.action?.arguments);
     if (session.task.domain === 'lyrics' && outcome?.call?.tool === 'resume_operation')
       receipt.note =
         'Continue the interrupted operation with resume_operation using this operation ID.';
