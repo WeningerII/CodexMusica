@@ -427,9 +427,10 @@ export class BriefLedger {
   }
 
   // Deletes every entry the song with this scope captured. Returns the count.
-  forgetScope(scope) {
+  forgetScope(scope, { confirmDurable = false } = {}) {
     assertSessionWrite();
-    if (!SONG_SCOPE(scope) || !this.key) return 0;
+    if (!SONG_SCOPE(scope)) return confirmDurable ? false : 0;
+    if (!this.key || (this.file && this.loadFailed)) return confirmDurable ? false : 0;
     const sc = this.mac('s', scope);
     let count = 0;
     for (const map of [this.free, this.paid])
@@ -439,8 +440,8 @@ export class BriefLedger {
           count++;
         }
     this.songSeen.delete(sc);
-    if (count) this.save();
-    return count;
+    if (count || (confirmDurable && this.file && !this.isHealthy)) this.save();
+    return confirmDurable ? !this.file || this.isHealthy : count;
   }
 
   get(id) {

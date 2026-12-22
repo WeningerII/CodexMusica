@@ -649,6 +649,19 @@ row({
   },
 });
 row({
+  code: 'SESSION_FINISHED',
+  where: 'workflow_sessions.js record(): a delivered song whose storage cleanup is still held',
+  shape: 'bare',
+  phrases: ['Storage cleanup is not yet confirmed', 'begin_lyrics'],
+  reach: async (r) => {
+    const id = r.seed('lyrics', undefined, { phase: 'edit' });
+    const { record, session } = r.sessions.record(id, 'lyrics');
+    r.store.latch('induced cleanup fault');
+    r.sessions.deleteSong(record, session, { tool: 'lyric_check', v: { exit_code: 0 } });
+    return r.call('lyric_check', { session_id: id, lines: draft });
+  },
+});
+row({
   code: 'SESSION_SCOPE',
   where: 'workflow_sessions.js record(): a recipe id on a lyric tool',
   shape: 'bare',
@@ -778,6 +791,18 @@ row({
   },
 });
 row({
+  code: 'CONTINUATION_UNAVAILABLE',
+  where: 'workflow_sessions.js submit(): a claimed successor does not continue this receipt',
+  shape: 'bare',
+  phrases: ['begin_lyrics'],
+  reach: async (r) => {
+    const id = r.seed('lyrics');
+    const other = r.seed('lyrics');
+    r.store.write({ ...r.store.get(id), successor_id: other });
+    return r.call('lyric_plan', { session_id: id, seed: 16 });
+  },
+});
+row({
   code: 'RESUME_NOT_INTERRUPTED',
   where: 'workflow_sessions.js resume(): the operation is not interrupted',
   shape: 'bare',
@@ -809,6 +834,16 @@ function interrupted(r, tool, edit, progress = null) {
   r.store.interrupt(id, 'operation_interrupted');
   return id;
 }
+row({
+  code: 'CONTINUATION_UNCERTAIN',
+  where: 'workflow_sessions.js submit(): the identical interrupted write remains uncertain',
+  shape: 'bare',
+  phrases: ['begin_lyrics'],
+  reach: async (r) =>
+    r.call('lyric_sweep', {
+      session_id: interrupted(r, 'lyric_sweep', (s) => ({ ...s, uncertain: true })),
+    }),
+});
 row({
   code: 'SESSION_BUSY',
   where: 'workflow_sessions.js submit(): an interrupted operation that can resume',
@@ -1444,7 +1479,8 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // a song deleted when its final result was delivered (SESSION_FINISHED).
   // Two B3 admission refusals are bare; the admitted replacement or opener is on the previous receipt.
   // A latched connector can refuse a definitely unadmitted opening.
-  assert.deepEqual(shapes, { receipt: 34, bare: 30 });
+  // Held certified cleanup, an invalid successor and an uncertain write repeat.
+  assert.deepEqual(shapes, { receipt: 34, bare: 33 });
 });
 
 test('every coded refusal in the source has a row, and the gate has 18 texts', () => {

@@ -510,15 +510,17 @@ connectorSongIdleClock?.bindAlias((scope) => (BRIEFS.key ? BRIEFS.mac('s', scope
 // When each song stored something last (song scope -> ms). A song idle for
 // SONG_IDLE_MS is deleted by sweepIdleSongs, which the server runs on a timer.
 const SONG_SEEN = new Map();
-export function forgetSong(scope) {
+export function forgetSong(scope, { confirmDurable = false } = {}) {
   assertSessionWrite();
   SONG_SEEN.delete(scope);
   connectorSongIdleClock?.forget(scope);
-  BRIEFS.forgetScope(scope);
-  RUNS.forgetScope(scope);
+  const briefs = BRIEFS.forgetScope(scope, { confirmDurable });
+  const runs = RUNS.forgetScope(scope, { confirmDurable });
   bridge.forgetScope(scope);
   lookupBridge.forgetScope(scope);
+  return !confirmDurable || (briefs === true && runs === true);
 }
+
 // The song is active: what it keeps stays another hour from now.
 export function touchSong(scope, now = Date.now()) {
   assertSessionWrite();

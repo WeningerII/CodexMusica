@@ -318,13 +318,14 @@ export class RunLedger {
       song[3] = this.songIdleClock?.stamp() ?? song[3];
     }
   }
-  forgetScope(scope) {
+  forgetScope(scope, { confirmDurable = false } = {}) {
     assertSessionWrite();
-    if (!SONG_SCOPE(scope) || !this.dropSong(scope)) return false;
-    this.save();
-    return true;
+    if (!SONG_SCOPE(scope)) return false;
+    const changed = this.dropSong(scope);
+    if (changed || (confirmDurable && this.file && !this.healthy)) this.save();
+    return confirmDurable ? !this.file || (!this.loadFailed && this.healthy) : changed;
   }
-  // runId may be null: a call with no run record still uses up its wires.
+
   mark(runId, revision, finished = false, usedKeys = [], { paid = false, scope = null } = {}) {
     assertSessionWrite();
     const t = this.now();
@@ -641,17 +642,21 @@ export class RunStore {
     this.map.delete(runId);
   }
   // Deletes every record of one song, and its ledger entries.
-  forgetScope(scope) {
+  forgetScope(scope, { confirmDurable = false } = {}) {
     assertSessionWrite();
-    if (!SONG_SCOPE(scope)) return 0;
+    if (!SONG_SCOPE(scope)) return confirmDurable ? false : 0;
     let count = 0;
     for (const [k, r] of [...this.map])
       if (r.song_scope === scope && !this.locked(k)) {
         this.map.delete(k);
         count++;
       }
-    if (typeof this.ledger.forgetScope === 'function') this.ledger.forgetScope(scope);
-    return count;
+    if (!confirmDurable) {
+      if (typeof this.ledger.forgetScope === 'function') this.ledger.forgetScope(scope);
+      return count;
+    }
+    if ([...this.map.values()].some((record) => record.song_scope === scope)) return false;
+    return this.ledger.forgetScope(scope, { confirmDurable }) === true;
   }
   sweepIdleSongs() {
     const now = this.now();

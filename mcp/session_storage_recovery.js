@@ -124,7 +124,7 @@ export class SessionStorageRecovery {
     await probeSessionStorage(directory, io);
     const staged = await store.stageReload(directory, io);
     const write = (file, text) => atomicPrivateWriteAsync(file, text, io);
-    const blocked = await store.stagePendingRecovery(staged, (id, text) =>
+    await store.stagePendingRecovery(staged, (id, text) =>
       write(path.join(directory, `${id}.json`), text)
     );
     for (const file of staged.tempFiles) await io.unlink(file);
@@ -137,7 +137,6 @@ export class SessionStorageRecovery {
     store.directory = directory;
     store.durable = true;
     sessions.uncertainAdmissions.clear();
-    sessions.unlinkedAdmissionParents = blocked;
     sessions.active.clear();
     sessions.queued.clear();
     if (staged.songTracking) clock.connectorScopes = staged.songTracking;
@@ -145,6 +144,7 @@ export class SessionStorageRecovery {
     store.failure = null;
     store.latchedAt = undefined;
     this.fence = null;
-    return true;
+    sessions.sweepDeliveredSongs?.();
+    return !store.failure;
   }
 }

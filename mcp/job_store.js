@@ -236,26 +236,44 @@ export class JobStore {
     requirePrivateJobDirectory(fs.lstatSync(this.directory));
     const files = fs.readdirSync(this.directory);
     this.checkLoadFileCount(files.length);
+    const loadedAt = this.now();
+    let removed = false;
     for (const name of files) {
       const file = path.join(this.directory, name);
       if (!recordFileName(name)) {
         fs.unlinkSync(file); // an uncommitted atomic replacement
+        removed = true;
         continue;
       }
       this.checkRecordFile(fs.lstatSync(file));
-      this.trackSong(this.loadRecord(this, name, fs.readFileSync(file, 'utf8')));
-    }
-    // The process cannot know which upstream work completed before its crash.
-    // Persist that uncertainty, retaining both the intent and last checkpoint.
-    for (const record of this.records.values()) {
-      if (record.state === 'pending') {
-        const interrupted = interruptedRecord(record, 'process_restarted', this.now());
-        if (record.song_scope && this.songIdleClock && !record.song_idle)
-          interrupted.song_idle_wall = record.song_idle_wall ?? record.updated_at;
-        this.write(interrupted);
+      const record = this.parseLoadedRecord(name, fs.readFileSync(file, 'utf8'), loadedAt);
+      const parentFile = this.admissionPredecessorFile(record, this.directory);
+      let parent = null;
+      if (parentFile) {
+        try {
+          this.checkRecordFile(fs.lstatSync(parentFile));
+          parent = this.parseLoadedRecord(
+            path.basename(parentFile),
+            fs.readFileSync(parentFile, 'utf8'),
+            loadedAt
+          );
+        } catch (err) {
+          if (err.code !== 'ENOENT') throw err;
+        }
+      }
+      if (!record || this.neverAdmittedChild(record, parent)) {
+        fs.unlinkSync(file);
+        removed = true;
+      } else {
+        this.keepLoadedRecord(this, record);
+        this.trackSong(record);
       }
     }
-    this.prune();
+    for (const record of this.reconcilePending(this, 'process_restarted', loadedAt))
+      this.saveReloadedRecord(this, record, (id, text) =>
+        atomicPrivateWrite(path.join(this.directory, `${id}.json`), text)
+      );
+    if (removed) this.syncDirectory();
     if (this.records.size > maxRecords || this.bytes > maxBytes)
       throw new Error('Job store exceeds configured capacity');
   }
@@ -270,20 +288,66 @@ export class JobStore {
       throw new Error('Invalid job record file');
   }
 
-  loadRecord(target, name, text) {
+  parseLoadedRecord(name, text, now) {
     if (Buffer.byteLength(text) > this.maxRecordBytes) throw new Error('Invalid job record file');
     const record = JSON.parse(text);
     this.validate(record);
     if (name !== `${record.request_id}.json`) throw new Error('Job record identity mismatch');
-    const bytes = Buffer.byteLength(JSON.stringify(record));
-    target.records.set(record.request_id, compactRecord(record));
-    target.sizes.set(record.request_id, bytes);
-    target.bytes += bytes;
+    if (record.state !== 'pending' && this.idleAge(record, now) >= this.ttlOf(record)) return null;
     return record;
   }
 
-  // Never expose or mutate the serving maps as part of a reload. Boot and
-  // recovery parse and validate through the same routines.
+  keepLoadedRecord(target, record) {
+    const bytes = Buffer.byteLength(JSON.stringify(record));
+    if (target.records.size + 1 > this.maxRecords || target.bytes + bytes > this.maxBytes)
+      throw new Error('Job store exceeds configured capacity');
+    target.records.set(record.request_id, compactRecord(record));
+    target.sizes.set(record.request_id, bytes);
+    target.bytes += bytes;
+  }
+
+  admissionPredecessorFile(record, directory) {
+    if (
+      !this.ownsSongIdleClock ||
+      !record?.song_scope ||
+      record.state !== 'pending' ||
+      !record.intent.integration ||
+      !ID.test(record.intent.continuation_id) ||
+      record.successor_id ||
+      record.progress ||
+      record.proposer_usage ||
+      record.response ||
+      record.uncertain_proposal
+    )
+      return null;
+    const checkpoint = record.checkpoint;
+    if (
+      !checkpoint?.session ||
+      !Object.keys(checkpoint).every(
+        (key) =>
+          key === 'session' || (key === 'accepted_lines' && record.intent.action?.resumed === true)
+      )
+    )
+      return null;
+    return path.join(directory, `${record.intent.continuation_id}.json`);
+  }
+
+  neverAdmittedChild(record, predecessor) {
+    // begin writes the child then the parent link. Only after both durable
+    // writes return can submit queue its worker. Never infer that missing
+    // proof from a different scope, a missing parent or a later checkpoint.
+    return (
+      predecessor &&
+      predecessor.intent?.integration === record.intent.integration &&
+      predecessor.song_scope === record.song_scope &&
+      ['completed', 'interrupted'].includes(predecessor.state) &&
+      predecessor.successor_id !== record.request_id
+    );
+  }
+
+  // Never expose or mutate the serving maps as part of a reload. The same
+  // expiry and orphan classification drops records before charging capacity
+  // at boot or here. Only an initial pending child needs a second file read.
   async stageReload(directory = this.directory, io = fs.promises) {
     const staged = {
       records: new Map(),
@@ -294,76 +358,73 @@ export class JobStore {
     };
     requirePrivateJobDirectory(await io.lstat(directory));
     let files = 0;
-    for await (const { name } of await io.opendir(directory)) {
-      this.checkLoadFileCount(++files);
-      const file = path.join(directory, name);
-      const info = await io.lstat(file);
-      if (!recordFileName(name)) {
-        this.checkRecordFile(info);
-        staged.tempFiles.push(file);
-        continue;
-      }
+    const now = this.now();
+    const read = async (file) => {
       const handle = await io.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
-      let record;
       try {
         this.checkRecordFile(await handle.stat());
-        record = this.loadRecord(staged, name, await handle.readFile('utf8'));
+        return this.parseLoadedRecord(path.basename(file), await handle.readFile('utf8'), now);
       } finally {
         await handle.close();
       }
-      if (staged.songTracking) this.trackSong(record, staged.songTracking);
-      if (staged.records.size > this.maxRecords || staged.bytes > this.maxBytes)
-        throw new Error('Job store exceeds configured capacity');
+    };
+    for await (const { name } of await io.opendir(directory)) {
+      this.checkLoadFileCount(++files);
+      const file = path.join(directory, name);
+      if (!recordFileName(name)) {
+        staged.tempFiles.push(file);
+        continue;
+      }
+      const record = await read(file);
+      const parentFile = this.admissionPredecessorFile(record, directory);
+      let parent = null;
+      if (parentFile) {
+        try {
+          parent = await read(parentFile);
+        } catch (err) {
+          if (err.code !== 'ENOENT') throw err;
+        }
+      }
+      if (!record || this.neverAdmittedChild(record, parent)) staged.tempFiles.push(file);
+      else {
+        this.keepLoadedRecord(staged, record);
+        if (staged.songTracking) this.trackSong(record, staged.songTracking);
+      }
     }
     return staged;
   }
 
-  unlinkedAdmissionParents() {
-    const ids = new Set();
-    for (const record of this.records.values())
-      if (record.storage_unlinked_admission === true && record.intent?.continuation_id)
-        ids.add(record.intent.continuation_id);
-    return ids;
+  *reconcilePending(target, reason, now) {
+    for (const stored of target.records.values()) {
+      if (stored.state !== 'pending') continue;
+      const record = interruptedRecord(stored, reason, now);
+      if (stored.song_scope && this.songIdleClock && !stored.song_idle)
+        record.song_idle_wall = stored.song_idle_wall ?? stored.updated_at;
+      yield record;
+    }
   }
 
-  // Pending conversion only changes records we actually read from disk. A
-  // completed response never takes this path, even if memory last saw it pending.
+  saveReloadedRecord(target, record, save) {
+    this.validate(record);
+    const id = record.request_id;
+    const text = JSON.stringify(record);
+    const bytes = Buffer.byteLength(text);
+    const total = target.bytes - target.sizes.get(id) + bytes;
+    if (bytes > this.maxRecordBytes || total > this.maxBytes)
+      throw new Error('Recovered interruption exceeds durable capacity');
+    const install = () => {
+      target.records.set(id, compactRecord(record));
+      target.sizes.set(id, bytes);
+      target.bytes = total;
+    };
+    const written = save(id, text);
+    if (written?.then) return written.then(install);
+    install();
+  }
+
   async stagePendingRecovery(staged, save) {
-    const orphanParents = new Set();
-    for (const record of staged.records.values()) {
-      const predecessorId = record.intent?.continuation_id;
-      const predecessor = staged.records.get(predecessorId);
-      const successor = staged.records.get(record.successor_id);
-      if (successor?.intent && successor.intent.continuation_id !== record.request_id)
-        throw new Error('Recovered continuation lineage disagrees with its predecessor');
-      if (predecessor?.successor_id && predecessor.successor_id !== record.request_id)
-        throw new Error('Multiple competing durable successors require reconciliation');
-      const orphan =
-        record.state === 'pending' &&
-        predecessorId != null &&
-        predecessor?.successor_id !== record.request_id;
-      if (orphan || record.storage_unlinked_admission === true) {
-        if (predecessorId == null || record.successor_id)
-          throw new Error('Inconsistent unlinked storage admission');
-        orphanParents.add(predecessorId);
-      }
-      if (record.state !== 'pending') continue;
-      const interrupted = interruptedRecord(record, 'storage_recovered_pending', this.now());
-      if (orphan) interrupted.storage_unlinked_admission = true;
-      if (record.song_scope && this.songIdleClock && !record.song_idle)
-        interrupted.song_idle_wall = record.song_idle_wall ?? record.updated_at;
-      this.validate(interrupted);
-      const text = JSON.stringify(interrupted);
-      const bytes = Buffer.byteLength(text);
-      const total = staged.bytes - staged.sizes.get(record.request_id) + bytes;
-      if (bytes > this.maxRecordBytes || total > this.maxBytes)
-        throw new Error('Recovered interruption exceeds durable capacity');
-      await save(record.request_id, text);
-      staged.records.set(record.request_id, compactRecord(interrupted));
-      staged.sizes.set(record.request_id, bytes);
-      staged.bytes = total;
-    }
-    return orphanParents;
+    for (const record of this.reconcilePending(staged, 'storage_recovered', this.now()))
+      await this.saveReloadedRecord(staged, record, save);
   }
 
   validate(record) {
@@ -636,11 +697,25 @@ export class JobStore {
     }
   }
 
+  syncDirectory() {
+    try {
+      const fd = fs.openSync(this.directory, 'r');
+      try {
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch (err) {
+      this.latch(err.message);
+      throw err;
+    }
+  }
+
   // Deletes these records outright, file and all: no stub is left, so the id
   // reads as never issued. Used for a lyric song once its exit 0 result is
   // delivered (workflow_sessions.js). Pending records are never deleted.
   // Returns how many were deleted.
-  forget(ids) {
+  forget(ids, { confirmDurable = false } = {}) {
     this.assertHealthy();
     let count = 0;
     for (const id of ids) {
@@ -659,19 +734,7 @@ export class JobStore {
       this.sizes.delete(id);
       count++;
     }
-    if (count && this.directory) {
-      try {
-        const fd = fs.openSync(this.directory, 'r');
-        try {
-          fs.fsyncSync(fd);
-        } finally {
-          fs.closeSync(fd);
-        }
-      } catch (err) {
-        this.latch(err.message);
-        throw err;
-      }
-    }
+    if ((count || confirmDurable) && this.directory) this.syncDirectory();
     return count;
   }
 

@@ -1233,38 +1233,119 @@ test('staged reload validates the same durable records, sizes and totals as boot
   assert.equal(store.records, current);
 });
 
-test('staged recovery distinguishes a disk-owned successor from an unlinked admission', async (t) => {
+test('staged recovery and boot keep the same custody and discard only never-queued connector children', async (t) => {
   const root = temp();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const disk = path.join(root, 'staged');
+  const bootDirectory = path.join(root, 'boot');
+  const { INTEGRATION, WorkflowSessions } = await import('./workflow_sessions.js');
   const { atomicPrivateWriteAsync } = await import('./session_storage_recovery.js');
-  const store = new JobStore(root);
-  const [linkedParent, linked, unlinkedParent, unlinked] = Array.from({ length: 4 }, id);
-  console.log(JSON.stringify({ linkedParent, linked, unlinkedParent, unlinked }));
-  for (const [parent, child] of [
-    [linkedParent, linked],
-    [unlinkedParent, unlinked],
-  ]) {
-    store.begin(parent, { request_id: parent }, {});
-    store.complete(parent, 200, {});
-    store.begin(child, { request_id: child, continuation_id: parent }, {});
+  const { LYRIC_PHASES } = await import('./contract_version.js');
+  let now = Date.now();
+  const store = new JobStore(disk, { now: () => now, ownsSongIdleClock: true });
+  const host = new WorkflowSessions({ store });
+  const verdict = { content: [] };
+  const all = [];
+  for (const phase of LYRIC_PHASES) {
+    for (const kind of [
+      'linked',
+      'unlinked',
+      'competing',
+      'missing-parent',
+      'progress',
+      'invalid-cross-link',
+    ]) {
+      const session = host.fresh('lyrics', { phase });
+      const [parent, child, competing, unrelated] = [id(), id(), id(), id()];
+      const scope = id().slice(0, 32);
+      const open = (request_id) => {
+        store.begin(
+          request_id,
+          { request_id, integration: INTEGRATION, action: 'open' },
+          {},
+          { session },
+          { songScope: scope }
+        );
+        store.complete(request_id, 200, { session, result: verdict });
+      };
+      open(parent);
+      open(unrelated);
+      store.begin(
+        child,
+        {
+          request_id: child,
+          integration: INTEGRATION,
+          continuation_id: parent,
+          action: { tool: 'lyric_recover', arguments: {} },
+        },
+        {},
+        { session },
+        { songScope: scope }
+      );
+      const prior = store.get(parent);
+      const parentFile = path.join(disk, `${parent}.json`);
+      if (kind === 'missing-parent') fs.unlinkSync(parentFile);
+      else if (kind !== 'linked') {
+        delete prior.successor_id;
+        if (kind === 'competing') {
+          open(competing);
+          const candidate = store.get(competing);
+          candidate.intent.continuation_id = parent;
+          candidate.digest = requestDigest(candidate.intent);
+          fs.writeFileSync(path.join(disk, `${competing}.json`), JSON.stringify(candidate));
+          prior.successor_id = competing;
+        }
+        if (kind === 'invalid-cross-link') prior.successor_id = unrelated;
+        fs.writeFileSync(parentFile, JSON.stringify(prior));
+      }
+      if (kind === 'progress' || kind === 'invalid-cross-link') {
+        const wrote = store.get(child);
+        wrote.progress = { ordinal: crypto.randomInt(1, 20) };
+        fs.writeFileSync(path.join(disk, `${child}.json`), JSON.stringify(wrote));
+      }
+      all.push({ phase, kind, parent, child, competing, unrelated });
+    }
   }
-  const { successor_id: _removed, ...parent } = store.get(unlinkedParent);
-  await atomicPrivateWriteAsync(path.join(root, `${unlinkedParent}.json`), JSON.stringify(parent));
+  console.log(JSON.stringify({ custodyDraw: all }));
+  fs.cpSync(disk, bootDirectory, { recursive: true });
+  now++;
+  const boot = new JobStore(bootDirectory, { now: () => now, ownsSongIdleClock: true });
   const staged = await store.stageReload();
-  const save = (id, text) => atomicPrivateWriteAsync(path.join(root, `${id}.json`), text);
-  const blocked = await store.stagePendingRecovery(staged, save);
-  assert.deepEqual([...blocked], [unlinkedParent]);
-  assert.equal(staged.records.get(linkedParent).successor_id, linked);
-  assert.equal(staged.records.get(linked).interruption, 'storage_recovered_pending');
-  assert.equal(staged.records.get(unlinked).storage_unlinked_admission, true);
-  assert.equal(staged.records.get(unlinkedParent).successor_id, undefined);
-  assert.equal(store.get(unlinked).state, 'pending');
-  const retry = await store.stageReload();
-  assert.deepEqual([...(await store.stagePendingRecovery(retry, save))], [unlinkedParent]);
-  assert.deepEqual(retry.records, staged.records);
-  const { WorkflowSessions } = await import('./workflow_sessions.js');
-  const reopened = new WorkflowSessions({ store: new JobStore(root) });
-  assert.deepEqual([...reopened.unlinkedAdmissionParents], [unlinkedParent]);
+  await store.stagePendingRecovery(staged, (key, wire) =>
+    atomicPrivateWriteAsync(path.join(disk, `${key}.json`), wire)
+  );
+  for (const file of staged.tempFiles) fs.unlinkSync(file);
+  const normalize = (records) =>
+    Object.fromEntries(
+      [...records].map(([id, rec]) => [
+        id,
+        rec.interruption === 'storage_recovered'
+          ? { ...rec, interruption: 'process_restarted' }
+          : rec,
+      ])
+    );
+  assert.deepEqual(normalize(staged.records), normalize(boot.records));
+  assert.deepEqual(staged.sizes, boot.sizes);
+  assert.equal(staged.bytes, boot.bytes);
+  for (const { kind, parent, child, competing, unrelated } of all) {
+    const wasRemoved = kind === 'unlinked' || kind === 'competing';
+    assert.equal(staged.records.has(child), !wasRemoved);
+    assert.equal(fs.existsSync(path.join(disk, `${child}.json`)), !wasRemoved);
+    if (kind === 'competing') {
+      assert.equal(staged.records.get(parent).successor_id, competing);
+      assert(staged.records.has(competing));
+    }
+    if (kind === 'invalid-cross-link') assert(staged.records.has(unrelated));
+  }
+  const reopened = new WorkflowSessions({
+    store: boot,
+    execute: async (session) => ({ session, result: verdict }),
+  });
+  const unlinked = all.find(({ kind }) => kind === 'unlinked');
+  const admission = reopened.submit(unlinked.parent, 'lyrics', 'lyric_recover', {});
+  assert.notEqual(admission.operation_id, unlinked.child);
+  assert.equal(boot.get(unlinked.parent).successor_id, admission.operation_id);
+  await reopened.wait(admission.operation_id);
 });
 
 // In-place connector storage recovery uses the same persistence lane as JobStore.
@@ -1364,7 +1445,7 @@ test('staged recovery distinguishes a disk-owned successor from an unlinked admi
     assert.equal(clock.running, true);
     assert.equal(sessions.active.size, 0);
     assert.equal(sessions.uncertainAdmissions.size, 0);
-    assert.equal(store.get(request_id).interruption, 'storage_recovered_pending');
+    assert.equal(store.get(request_id).interruption, 'storage_recovered');
   });
 
   test('the probe requires open, write, file sync, rename, directory sync and removal', async (t) => {
@@ -1530,77 +1611,121 @@ test('staged recovery distinguishes a disk-owned successor from an unlinked admi
     console.log(JSON.stringify({ runLockDraw: key }));
   });
 
-  test('certified delivery distinguishes confirmed cleanup from a failing artifact deletion', async (t) => {
-    const { JobStore } = await import('./job_store.js');
+  test('certified delivery while blocked closes the song and cleans up on the first healthy pass', async (t) => {
+    const { JobStore, atomicPrivateWrite } = await import('./job_store.js');
     const { SongIdleClock } = await import('./song_idle_clock.js');
-    const { WorkflowSessions, INTEGRATION } = await import('./workflow_sessions.js');
-    const { randomBytes } = await import('node:crypto');
+    const { SessionStorageRecovery } = await import('./session_storage_recovery.js');
+    const { WorkflowSessions, INTEGRATION, verdictOf } = await import('./workflow_sessions.js');
+    const { LYRIC_PHASES } = await import('./contract_version.js');
     const { buildWorkflowServer } = await import('./workflow_tools.js');
     const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
     const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
-    for (const failCleanup of [false, true])
-      await t.test(failCleanup ? 'artifact cleanup fails' : 'healthy cleanup', async (t) => {
-        const clock = new SongIdleClock({ file: null });
-        const store = new JobStore(null, { songIdleClock: clock });
-        const sessions = new WorkflowSessions({
-          store,
-          forgetSong() {
-            if (failCleanup) throw new Error('induced artifact cleanup failure');
-          },
-        });
-        const server = await buildWorkflowServer({ sessions, domain: 'lyrics' });
-        const client = new Client({ name: 'cleanup-control', version: '1' });
-        const [a, b] = InMemoryTransport.createLinkedPair();
-        await Promise.all([client.connect(a), server.connect(b)]);
-        t.after(async () => {
-          await client.close();
-          await server.close();
-        });
-        const request_id = randomBytes(32).toString('hex');
-        const parent = (
-          await client.callTool({ name: 'begin_lyrics', arguments: { phase: 'edit' } })
-        ).structuredContent;
-        const { record, session } = sessions.record(parent.session_id, 'lyrics');
-        store.begin(
-          request_id,
-          {
+    for (const phase of LYRIC_PHASES)
+      for (const blocked of [false, true])
+        await t.test(`${phase}, ${blocked ? 'blocked then healthy' : 'healthy'}`, async (t) => {
+          const root = temp();
+          t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+          const directory = path.join(root, 'sessions');
+          const clock = new SongIdleClock({
+            file: path.join(root, 'clock.json'),
+            write: atomicPrivateWrite,
+          });
+          const store = new JobStore(directory, { songIdleClock: clock, ownsSongIdleClock: true });
+          clock.start();
+          let allowLedgerSave = !blocked;
+          const forgetSong = t.mock.fn(() => allowLedgerSave);
+          const sessions = new WorkflowSessions({ store, forgetSong });
+          const server = await buildWorkflowServer({ sessions, domain: 'lyrics' });
+          const client = new Client({ name: 'cleanup-control', version: '1' });
+          const [a, b] = InMemoryTransport.createLinkedPair();
+          await Promise.all([client.connect(a), server.connect(b)]);
+          t.after(async () => {
+            await client.close();
+            await server.close();
+          });
+          const request_id = id();
+          const parent = (await client.callTool({ name: 'begin_lyrics', arguments: { phase } }))
+            .structuredContent;
+          const { record, session } = sessions.record(parent.session_id, 'lyrics');
+          store.begin(
             request_id,
-            integration: INTEGRATION,
-            continuation_id: parent.session_id,
-            action: { tool: 'lyric_check', arguments: {} },
-          },
-          {},
-          { session },
-          { songScope: record.song_scope }
-        );
-        store.complete(request_id, 200, {
-          session,
-          result: {
-            content: [
-              {
-                type: 'text',
-                text: JSON.stringify({ exit_code: 0, certified: true, findings_measured: true }),
-              },
-            ],
-          },
+            {
+              request_id,
+              integration: INTEGRATION,
+              continuation_id: parent.session_id,
+              action: { tool: 'lyric_check', arguments: {} },
+            },
+            {},
+            { session },
+            { songScope: record.song_scope }
+          );
+          store.complete(request_id, 200, {
+            session,
+            result: {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({ exit_code: 0, certified: true, findings_measured: true }),
+                },
+              ],
+            },
+          });
+          if (blocked) {
+            const parked = `${directory}-parked`;
+            fs.renameSync(directory, parked);
+            fs.writeFileSync(directory, '');
+            try {
+              const failed = id();
+              assert.throws(() => store.begin(failed, { request_id: failed }, {}));
+              assert(store.failure);
+            } finally {
+              fs.rmSync(directory);
+              fs.renameSync(parked, directory);
+            }
+          }
+          const call = { name: 'get_operation', arguments: { operation_id: request_id } };
+          const first = (await client.callTool(call)).structuredContent;
+          assert(first?.tool_result);
+          assert.equal(verdictOf(first.tool_result)?.exit_code, 0);
+          assert.equal(verdictOf(first.tool_result)?.certified, true);
+          assert.equal(first.session_id, undefined);
+          assert.match(
+            first.note,
+            blocked
+              ? /Storage cleanup could not be confirmed/
+              : /Everything its session stored was deleted/
+          );
+          if (blocked) {
+            assert.doesNotMatch(first.note, /Everything its session stored was deleted/);
+            assert.equal(forgetSong.mock.callCount(), 0);
+            assert(store.records.has(request_id));
+            assert.throws(() => sessions.record(parent.session_id, 'lyrics'), {
+              code: 'SESSION_FINISHED',
+            });
+            const recover = new SessionStorageRecovery({
+              sessions,
+              directory,
+              clock,
+              clockWrite: atomicPrivateWrite,
+              drainMs: 0,
+            });
+            assert.equal(await recover.tick(), true);
+            assert.equal(forgetSong.mock.callCount(), 1);
+            assert(
+              store.records.has(request_id),
+              'retain final receipt until both ledger writes are durable'
+            );
+            allowLedgerSave = true;
+            sessions.sweepDeliveredSongs();
+            assert.equal(forgetSong.mock.callCount(), 2);
+          }
+          assert.deepEqual((await client.callTool(call)).structuredContent, first);
+          assert.equal(store.get(request_id), null);
+          assert.equal(store.get(parent.session_id), null);
+          if (blocked) assert.equal(sessions.pendingSongCleanup.size, 0);
+          assert(!fs.existsSync(path.join(directory, `${request_id}.json`)));
+          console.log(JSON.stringify({ request_id, phase, blocked }));
         });
-        const call = { name: 'get_operation', arguments: { operation_id: request_id } };
-        const first = (await client.callTool(call)).structuredContent;
-        assert(first?.tool_result);
-        assert.equal(first.session_id, undefined);
-        assert.match(
-          first.note,
-          failCleanup
-            ? /Storage cleanup could not be confirmed/
-            : /Everything its session stored was deleted/
-        );
-        if (failCleanup)
-          assert.doesNotMatch(first.note, /Everything its session stored was deleted/);
-        const repeat = (await client.callTool(call)).structuredContent;
-        assert.deepEqual(repeat, first);
-        assert.equal(store.get(request_id), null);
-        console.log(JSON.stringify({ request_id, failCleanup }));
-      });
   });
 
   test('failed recovery baseline leaves old custody frozen, and a new latch can recover again', async (t) => {
@@ -1661,7 +1786,7 @@ test('staged recovery distinguishes a disk-owned successor from an unlinked admi
     failBaseline = false;
     assert.equal(await recovery.tick(), true);
     assert.equal(sessions.storageGeneration, 1);
-    assert.equal(store.get(request_id).interruption, 'storage_recovered_pending');
+    assert.equal(store.get(request_id).interruption, 'storage_recovered');
     assert.deepEqual(clock.stamp(), saved);
     elapsed += savedAfter;
     clock.save();

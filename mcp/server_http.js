@@ -602,6 +602,7 @@ function updateSongIdleClock() {
 updateSongIdleClock();
 setInterval(() => {
   if (sessionStore.failure) {
+    workflowSessions.sweepResultCache();
     void sessionRecovery
       .tick()
       .catch((error) =>

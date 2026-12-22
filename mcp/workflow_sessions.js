@@ -1741,6 +1741,9 @@ export class WorkflowSessions {
     this.finished = new Map();
     // operation id digest -> a finished song's final result, for its own reads.
     this.results = new Map();
+    // Delivery can succeed when storage cannot. This queue retains only
+    // custody, independently of the short-lived certified read cache.
+    this.pendingSongCleanup = new Map();
     this.store = store;
     this.legacyStore = legacyStore;
     this.build = build;
@@ -1759,7 +1762,6 @@ export class WorkflowSessions {
     this.queued = new Set();
     this.uncertainAdmissions = new Set();
     this.storageGeneration = 0;
-    this.unlinkedAdmissionParents = this.store.unlinkedAdmissionParents();
   }
 
   lookup(id) {
@@ -1777,6 +1779,11 @@ export class WorkflowSessions {
       throw fail(
         'SESSION_RETIRED',
         `This id's saved state was retired: its retention ended, or newer work needed the space. ${restartStep(domain)}`
+      );
+    if (this.cleanupPendingFor(id, record))
+      throw fail(
+        'SESSION_FINISHED',
+        `This song finished: its result (exit 0, certified) was delivered. Storage cleanup is not yet confirmed. ${restartStep(domain)}`
       );
     if (this.finishedSong(id))
       throw fail(
@@ -1797,6 +1804,16 @@ export class WorkflowSessions {
         `This id belongs to a ${session.task.domain} session, not a ${domain} one; use it only with the ${session.task.domain} tools. ${restartStep(domain)}`
       );
     return { record, session };
+  }
+
+  linkedSuccessor(record) {
+    if (!record.successor_id) return false;
+    const next = this.lookup(record.successor_id);
+    return (
+      next &&
+      (next.intent?.continuation_id === record.request_id || next.state === 'retired') &&
+      (!record.song_scope || record.song_scope === next.song_scope)
+    );
   }
 
   // One hop only: the live successor of a receipt retired for space, checked
@@ -1971,9 +1988,6 @@ export class WorkflowSessions {
   resumable(record, session) {
     if (
       sweepResumeStopped(record) ||
-      record.storage_unlinked_admission ||
-      (record.interruption === 'storage_recovered_pending' &&
-        record.intent?.action?.tool !== 'lyric_revise') ||
       record.state !== 'interrupted' ||
       this.store.failure ||
       lyricOpening(record, session)
@@ -2026,6 +2040,11 @@ export class WorkflowSessions {
       ({ record: parent, session: original } = this.record(sessionId, domain));
       if (parent.successor_id) {
         const { record: existing } = this.record(parent.successor_id, domain);
+        if (
+          existing.intent.continuation_id !== parent.request_id ||
+          (parent.song_scope && existing.song_scope !== parent.song_scope)
+        )
+          throw fail('CONTINUATION_UNAVAILABLE', restartStep(domain));
         if (requestDigest(existing.intent.action) !== requestDigest(action))
           throw fail(
             'STALE_SESSION',
@@ -2040,19 +2059,13 @@ export class WorkflowSessions {
         throw waitForUnadmitted(tool, { ...args, session_id: sessionId });
       }
       if (
-        domain === 'lyrics' &&
-        (parent.storage_unlinked_admission || this.unlinkedAdmissionParents.has(sessionId))
+        !resumed &&
+        parent.state === 'interrupted' &&
+        unresolvedWrite(parent, original) &&
+        action.tool === parent.intent.action?.tool &&
+        requestDigest(action.arguments) === requestDigest(parent.intent.action?.arguments)
       )
-        return this.status(parent.request_id, domain);
-      if (
-        parent.interruption === 'storage_recovered_pending' &&
-        (resumed
-          ? !this.resumable(parent, original)
-          : parent.uncertain_proposal ||
-            (parent.intent.action?.tool === tool &&
-              requestDigest(parent.intent.action?.arguments) === requestDigest(args)))
-      )
-        return this.status(parent.request_id, domain);
+        throw fail('CONTINUATION_UNCERTAIN', restartStep(domain));
       if (resumed) {
         if (sweepResumeStopped(parent)) return this.status(parent.request_id, domain);
         if (parent.state !== 'interrupted')
@@ -2792,6 +2805,20 @@ export class WorkflowSessions {
   // receipt of its session and everything it stored elsewhere. The receipt
   // returned is the last thing the song gives.
   status(id, domain, { detail, lines, exported = false, deliver = false } = {}) {
+    const kept = domain == null || domain === 'lyrics' ? this.keptResult(id) : null;
+    if (kept) {
+      if (detail !== undefined || lines?.length)
+        checkDetail(
+          { state: 'completed', intent: { action: { tool: kept.tool } } },
+          kept.result,
+          detail,
+          lines
+        );
+      return {
+        ...kept.read,
+        tool_result: publicToolResult(kept.result, kept.task, { tool: kept.tool, detail, lines }),
+      };
+    }
     const found = this.lookup(id);
     if (found?.state === 'retired') {
       const retired = {
@@ -2819,20 +2846,6 @@ export class WorkflowSessions {
         return { ...retired, outcome: reopen(found.lyric_phase) };
       return { ...retired, outcome: receiptOutcome(retired, null, domain) };
     }
-    const kept = !found && (domain == null || domain === 'lyrics') ? this.keptResult(id) : null;
-    if (kept) {
-      if (detail !== undefined || lines?.length)
-        checkDetail(
-          { state: 'completed', intent: { action: { tool: kept.tool } } },
-          kept.result,
-          detail,
-          lines
-        );
-      return {
-        ...kept.read,
-        tool_result: publicToolResult(kept.result, kept.task, { tool: kept.tool, detail, lines }),
-      };
-    }
     const { record, session } = this.record(id, domain);
     const saved = record.response?.body?.result;
     const badSweep =
@@ -2858,7 +2871,7 @@ export class WorkflowSessions {
       operation_id: id,
       status: record.state,
       ...(continues ? { session_id: id } : {}),
-      ...(record.successor_id ? { successor_id: record.successor_id } : {}),
+      ...(this.linkedSuccessor(record) ? { successor_id: record.successor_id } : {}),
       ...(record.intent.action?.tool ? { tool: record.intent.action.tool } : {}),
       ...(result
         ? {
@@ -2884,20 +2897,8 @@ export class WorkflowSessions {
       deliver && detail === undefined && !lines?.length
         ? this.finalVerdict(record, session, result)
         : null;
-    if (this.store.songIdleClock && this.store.failure && session.task.domain === 'lyrics')
+    if (!done && this.store.songIdleClock && this.store.failure && session.task.domain === 'lyrics')
       return storageWait(receipt, id);
-    if (
-      !done &&
-      session.task.domain === 'lyrics' &&
-      (record.storage_unlinked_admission || this.unlinkedAdmissionParents.has(id))
-    ) {
-      delete receipt.session_id;
-      return {
-        ...receipt,
-        outcome: act('unknown', 'get_operation', { operation_id: id }),
-        note: 'The saved admission has no matching continuation. Read this operation; do not resend the write.',
-      };
-    }
     if (proof) {
       const recoveredSupplied = savedSuppliedSweep(record, session);
       if (recoveredSupplied) {
@@ -3050,33 +3051,6 @@ export class WorkflowSessions {
       const failed =
         verdict?.exit_code === 1 && verdict.measurement_status === 'no_authenticated_verdict';
       const unresolved = receipt.uncertain_proposal || verdict?.uncertain_proposal;
-      if (record.interruption === 'storage_recovered_pending') {
-        if (resumable) return route(act('next_call', 'resume_operation', { operation_id: id }));
-        if (!exported && canExport(record, session))
-          return route(act('next_call', 'lyric_revise', { recover_only: true }));
-        if (unresolved)
-          return route(act('unknown', 'get_operation', { operation_id: id }), {
-            note: 'The previous write is uncertain. Read the saved operation without resending it.',
-          });
-        const task = session.native?.task;
-        const retained = accepted && retainedDraftCall(task, accepted);
-        if (
-          retained &&
-          (retained.tool !== receipt.tool ||
-            requestDigest(retained.args) !== requestDigest(record.intent.action?.arguments))
-        )
-          return route(act('next_call', retained.tool, retained.args));
-        const original = record.intent.action?.arguments;
-        if (
-          accepted ||
-          task?.workflow?.plan ||
-          ['draft', 'draft_text', 'lines', 'lines_text'].some((field) => original?.[field]?.length)
-        )
-          return route(act('unknown', 'get_operation', { operation_id: id }), {
-            note: 'The interrupted operation still holds saved work. Read it without resending the interrupted call.',
-          });
-        return route(fresh);
-      }
       if (this.store.failure && (interrupted || failed || unresolved))
         return route(act('unknown', 'get_operation', { operation_id: id }), {
           retry_after_seconds: PENDING_POLL_SECONDS,
@@ -3275,41 +3249,80 @@ export class WorkflowSessions {
     return [...ids];
   }
 
+  cleanupPendingFor(id, record) {
+    if (record?.song_scope && this.pendingSongCleanup.has(record.song_scope)) return true;
+    for (const pending of this.pendingSongCleanup.values()) if (pending.ids.has(id)) return true;
+    return false;
+  }
+
   deleteSong(record, session, { tool, v }) {
     const scope = songScopeOf(session);
-    const ids = this.songChain(record, session);
-    let deleted = 0;
-    let confirmed = true;
+    const key = scope ?? idDigest(record.request_id);
+    const pending = {
+      scope,
+      finalId: record.request_id,
+      ids: new Set(this.songChain(record, session)),
+      tool,
+      exitCode: v.exit_code,
+    };
+    this.pendingSongCleanup.set(key, pending);
+    return this.cleanDeliveredSong(key, pending);
+  }
+
+  cleanDeliveredSong(key, pending) {
+    if (this.store.failure) return false;
+    const { scope, ids, tool, exitCode, finalId } = pending;
+    // Keep the completed source intact until ancillary cleanup has been
+    // durably confirmed. A failed attempt remains closed, not re-executable.
     try {
-      deleted += this.store.forget(ids);
-      if (this.legacyStore) {
-        const legacy = ids.filter(
-          (i) => this.legacyStore.get(i)?.intent?.integration === INTEGRATION
-        );
-        if (legacy.length) deleted += this.legacyStore.forget(legacy);
+      if (scope && this.forgetSong(scope, { confirmDurable: true }) === false)
+        throw new Error('one or more song ledgers have not saved deletion');
+      if (scope) for (const id of this.store.songRecords(scope)) ids.add(id);
+      const legacy = this.legacyStore
+        ? [...ids].filter((id) => this.legacyStore.get(id)?.intent?.integration === INTEGRATION)
+        : [];
+      if (this.legacyStore && (legacy.length || pending.legacyRemovalStarted)) {
+        pending.legacyRemovalStarted = true;
+        this.legacyStore.forget(legacy, { confirmDurable: true });
+        if (legacy.some((id) => this.legacyStore.records.has(id))) return false;
       }
-      confirmed = !ids.some((id) => this.store.records.has(id));
+      const ordinary = [...ids].filter((id) => id !== finalId);
+      this.store.forget(ordinary, { confirmDurable: true });
+      if (ordinary.some((id) => this.store.records.has(id))) return false;
+      this.store.forget([finalId], { confirmDurable: true });
+      if (this.store.records.has(finalId)) return false;
     } catch (error) {
-      confirmed = false;
-      this.log(`[sessions] a finished song's receipts were not all deleted (${error.message})`);
-    }
-    try {
-      if (scope) this.forgetSong(scope);
-    } catch (error) {
-      confirmed = false;
       this.log(`[sessions] a finished song's stored data was not all deleted (${error.message})`);
+      return false;
     }
+    this.pendingSongCleanup.delete(key);
     const now = this.now();
-    for (const [k, m] of this.finished)
-      if (now - m.at > FINISHED_KEPT_MS || this.finished.size >= FINISHED_CAP)
-        this.finished.delete(k);
-      else break;
-    for (const i of ids) this.finished.set(idDigest(i), { tool, exit_code: v.exit_code, at: now });
-    // The one line kept: the tool, its exit code and how many receipts went.
-    this.log(
-      `[sessions] song finished (${tool} exit ${v.exit_code}): ${confirmed ? `deleted ${deleted} receipt(s)` : 'cleanup unconfirmed'}`
-    );
-    return confirmed;
+    for (const id of ids) {
+      for (const [k, m] of this.finished)
+        if (now - m.at > FINISHED_KEPT_MS || this.finished.size >= FINISHED_CAP)
+          this.finished.delete(k);
+        else break;
+      this.finished.set(idDigest(id), { tool, exit_code: exitCode, at: now });
+    }
+    this.log(`[sessions] song finished (${tool} exit ${exitCode}): cleanup confirmed`);
+    return true;
+  }
+
+  sweepDeliveredSongs() {
+    if (this.store.failure) return;
+    // A ledger serializes its whole map on save. One scope per pass avoids
+    // multiplying that cost by the backlog in a single server tick.
+    const head = this.pendingSongCleanup.entries().next().value;
+    if (!head) return;
+    const [key, pending] = head;
+    if (!this.cleanDeliveredSong(key, pending)) {
+      this.pendingSongCleanup.delete(key);
+      this.pendingSongCleanup.set(key, pending);
+    }
+  }
+
+  sweepResultCache(now = this.now()) {
+    for (const [k, m] of this.results) if (now - m.at > RESULT_KEPT_MS) this.results.delete(k);
   }
 
   // Run on a timer by the server: deletes every receipt past its idle limit
@@ -3317,8 +3330,8 @@ export class WorkflowSessions {
   // its receipts. Nothing waits for a later read to find them.
   sweep() {
     let songs = 0;
-    const now = this.now();
-    for (const [k, m] of this.results) if (now - m.at > RESULT_KEPT_MS) this.results.delete(k);
+    this.sweepResultCache();
+    this.sweepDeliveredSongs();
     try {
       if (!this.store.failure) this.store.prune();
     } catch (error) {
