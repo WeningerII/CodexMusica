@@ -1790,36 +1790,49 @@ async function followCleanOpening(client, sessions, outcome, old, phase) {
 }
 
 test('served induced oversize refuses the successor before dispatch and preserves the original receipt', async (t) => {
-  const { store } = storeFor(t);
-  const execute = t.mock.fn(executeNative);
-  const sessions = new WorkflowSessions({ store, execute });
-  const client = await connect(t, 'lyrics', sessions);
-  const phase = 'create';
-  const opened = data(await call(client, 'begin_lyrics', { phase }));
-  const { session_id } = opened;
-  // Induce only the size boundary. Adding the successor link must cross the real cap.
-  const parent = store.get(session_id);
-  parent.build.padding = '';
-  parent.build.padding = ' '.repeat(
-    store.maxRecordBytes - Buffer.byteLength(JSON.stringify(parent))
-  );
-  store.write(parent);
-  assert.equal(store.sizeOf(session_id), store.maxRecordBytes);
-  const old = data(await call(client, 'get_operation', { operation_id: session_id }));
-  const seed_from = sessions.drawSweepStart();
-  console.log(JSON.stringify({ induced: 'oversize', seed_from, limit: store.maxRecordBytes }));
-  const refused = await call(client, 'lyric_sweep', { session_id, seed_from });
-  assert.equal(refused.isError, true);
-  assert.equal(refused.structuredContent, undefined);
-  assert.equal(refused.content.length, 2);
-  assert.match(refused.content[0].text, /^SESSION_RECORD_TOO_LARGE: .*program limit/);
-  assert.doesNotMatch(refused.content[0].text, /smaller|retry/i);
-  const { outcome, ...rest } = JSON.parse(refused.content[1].text);
-  assert.deepEqual(rest, { tool_error: true });
-  assert.deepEqual([...store.records.keys()], [session_id]);
-  await followCleanOpening(client, sessions, outcome, old, phase);
-  assert.deepEqual(store.get(session_id), parent);
-  assert.equal(execute.mock.callCount(), 0);
+  const { LYRIC_PHASES } = await import('./contract_version.js');
+  for (const phase of LYRIC_PHASES)
+    await t.test(phase, async (child) => {
+      const { store } = storeFor(child);
+      const execute = child.mock.fn(executeNative);
+      const sessions = new WorkflowSessions({ store, execute });
+      const client = await connect(child, 'lyrics', sessions);
+      const opened = data(await call(client, 'begin_lyrics', { phase }));
+      const { session_id } = opened;
+      // Induce only the size boundary. Adding the successor link must cross the real cap.
+      const parent = store.get(session_id);
+      parent.build.padding = '';
+      parent.build.padding = ' '.repeat(
+        store.maxRecordBytes - Buffer.byteLength(JSON.stringify(parent))
+      );
+      store.write(parent);
+      assert.equal(store.sizeOf(session_id), store.maxRecordBytes);
+      const old = data(await call(client, 'get_operation', { operation_id: session_id }));
+      const create = phase === 'create';
+      const name = create ? 'lyric_sweep' : 'lyric_recover';
+      const args = create ? { seed_from: sessions.drawSweepStart() } : { lines: PASTED };
+      console.log(
+        JSON.stringify({
+          induced: 'oversize',
+          phase,
+          limit: store.maxRecordBytes,
+          ...(create ? args : { draw: DRAWN.lines.seed, lines: PASTED }),
+        })
+      );
+      const refused = await call(client, name, { session_id, ...args });
+      assert.equal(refused.isError, true);
+      assert.equal(refused.structuredContent, undefined);
+      assert.equal(refused.content.length, 2);
+      assert.match(refused.content[0].text, /^SESSION_RECORD_TOO_LARGE: .*program limit/);
+      assert.ok(refused.content[0].text.includes(`begin_lyrics with phase ${phase}`));
+      assert.doesNotMatch(refused.content[0].text, /smaller|retry/i);
+      const { outcome, ...rest } = JSON.parse(refused.content[1].text);
+      assert.deepEqual(rest, { tool_error: true });
+      assert.deepEqual([...store.records.keys()], [session_id]);
+      await followCleanOpening(client, sessions, outcome, old, phase);
+      assert.deepEqual(store.get(session_id), parent);
+      assert.equal(execute.mock.callCount(), 0);
+    });
 });
 
 test('served induced loss of a completed native result names only a clean opening in the same phase', async (t) => {

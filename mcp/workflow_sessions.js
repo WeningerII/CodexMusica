@@ -604,12 +604,12 @@ const storeAdmissionRefusal = (error, maxRecords, domain, admission, phase) => {
   // A record over the per-record cap is refused the same way however much
   // room is free, so it is never told to wait.
   if (error?.code === 'JOB_CAPACITY' && error.oversize) {
-    const opening = domain === 'lyrics' && phase === 'create' ? reopen(phase) : null;
+    const opening = domain === 'lyrics' ? reopen(phase) : null;
     return Object.assign(
       new Error(
         'SESSION_RECORD_TOO_LARGE: Insufficient recovery-store capacity for this operation: one of its records would be larger than the store keeps for a single record, so this same call is refused again however much room is free; nothing was queued and no saved session was retired. ' +
           (opening
-            ? 'This is a program limit. Call begin_lyrics with phase create to open a clean session for the original request.'
+            ? `This is a program limit. Call begin_lyrics with phase ${phase} to open a clean session for the original request.`
             : 'Send a smaller request, or ' +
               restartStep(domain).replace(/^./, (c) => c.toLowerCase()))
       ),
