@@ -1,3 +1,4 @@
+import { clearRecoveryScratch, probeSessionStorage } from './session_storage_recovery.js';
 import assert from 'node:assert/strict';
 import { readBakedBuildIdentity } from './build_identity.js';
 import crypto from 'node:crypto';
@@ -1206,3 +1207,609 @@ test('clock save failure freezes at the saved baseline while a sibling store kee
   assert.equal(jobs.idleAge(jobs.get(late)), 0);
   console.log(JSON.stringify({ firstSave, frozenAt: saved.active }));
 });
+
+test('staged reload validates the same durable records, sizes and totals as boot', async (t) => {
+  const root = temp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const store = new JobStore(root);
+  const keys = Array.from({ length: crypto.randomInt(2, 7) }, id);
+  console.log(JSON.stringify({ stagedReloadKeys: keys }));
+  for (const request_id of keys) {
+    store.begin(request_id, { request_id }, {});
+    store.complete(request_id, 200, {});
+  }
+  const current = store.records;
+  const staged = await store.stageReload();
+  const boot = new JobStore(root);
+  assert.equal(store.records, current);
+  assert.notEqual(staged.records, current);
+  assert.deepEqual(staged.records, boot.records);
+  assert.deepEqual(staged.sizes, boot.sizes);
+  assert.equal(staged.bytes, boot.bytes);
+  const record = path.join(root, `${keys[0]}.json`);
+  fs.chmodSync(record, 0o644);
+  assert.throws(() => new JobStore(root), /Invalid job record file/);
+  await assert.rejects(store.stageReload(), /Invalid job record file/);
+  assert.equal(store.records, current);
+});
+
+test('staged recovery and boot keep the same custody and discard only never-queued connector children', async (t) => {
+  const root = temp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const disk = path.join(root, 'staged');
+  const bootDirectory = path.join(root, 'boot');
+  const { INTEGRATION, WorkflowSessions } = await import('./workflow_sessions.js');
+  const { atomicPrivateWriteAsync } = await import('./session_storage_recovery.js');
+  const { LYRIC_PHASES } = await import('./contract_version.js');
+  let now = Date.now();
+  const store = new JobStore(disk, { now: () => now, ownsSongIdleClock: true });
+  const host = new WorkflowSessions({ store });
+  const verdict = { content: [] };
+  const all = [];
+  for (const phase of LYRIC_PHASES) {
+    for (const kind of [
+      'linked',
+      'unlinked',
+      'competing',
+      'missing-parent',
+      'progress',
+      'invalid-cross-link',
+    ]) {
+      const session = host.fresh('lyrics', { phase });
+      const [parent, child, competing, unrelated] = [id(), id(), id(), id()];
+      const scope = id().slice(0, 32);
+      const open = (request_id) => {
+        store.begin(
+          request_id,
+          { request_id, integration: INTEGRATION, action: 'open' },
+          {},
+          { session },
+          { songScope: scope }
+        );
+        store.complete(request_id, 200, { session, result: verdict });
+      };
+      open(parent);
+      open(unrelated);
+      store.begin(
+        child,
+        {
+          request_id: child,
+          integration: INTEGRATION,
+          continuation_id: parent,
+          action: { tool: 'lyric_recover', arguments: {} },
+        },
+        {},
+        { session },
+        { songScope: scope }
+      );
+      const prior = store.get(parent);
+      const parentFile = path.join(disk, `${parent}.json`);
+      if (kind === 'missing-parent') fs.unlinkSync(parentFile);
+      else if (kind !== 'linked') {
+        delete prior.successor_id;
+        if (kind === 'competing') {
+          open(competing);
+          const candidate = store.get(competing);
+          candidate.intent.continuation_id = parent;
+          candidate.digest = requestDigest(candidate.intent);
+          fs.writeFileSync(path.join(disk, `${competing}.json`), JSON.stringify(candidate));
+          prior.successor_id = competing;
+        }
+        if (kind === 'invalid-cross-link') prior.successor_id = unrelated;
+        fs.writeFileSync(parentFile, JSON.stringify(prior));
+      }
+      if (kind === 'progress' || kind === 'invalid-cross-link') {
+        const wrote = store.get(child);
+        wrote.progress = { ordinal: crypto.randomInt(1, 20) };
+        fs.writeFileSync(path.join(disk, `${child}.json`), JSON.stringify(wrote));
+      }
+      all.push({ phase, kind, parent, child, competing, unrelated });
+    }
+  }
+  console.log(JSON.stringify({ custodyDraw: all }));
+  // A directory copy does not portably preserve private modes.
+  fs.mkdirSync(bootDirectory, { mode: 0o700 });
+  fs.chmodSync(bootDirectory, 0o700);
+  for (const name of fs.readdirSync(disk)) {
+    const copy = path.join(bootDirectory, name);
+    fs.copyFileSync(path.join(disk, name), copy);
+    fs.chmodSync(copy, 0o600);
+    assert.equal(fs.statSync(copy).mode & 0o777, 0o600);
+  }
+  assert.equal(fs.statSync(bootDirectory).mode & 0o777, 0o700);
+  now++;
+  const boot = new JobStore(bootDirectory, { now: () => now, ownsSongIdleClock: true });
+  const staged = await store.stageReload();
+  await store.stagePendingRecovery(staged, (key, wire) =>
+    atomicPrivateWriteAsync(path.join(disk, `${key}.json`), wire)
+  );
+  for (const file of staged.tempFiles) fs.unlinkSync(file);
+  const normalize = (records) =>
+    Object.fromEntries(
+      [...records].map(([id, rec]) => [
+        id,
+        rec.interruption === 'storage_recovered'
+          ? { ...rec, interruption: 'process_restarted' }
+          : rec,
+      ])
+    );
+  assert.deepEqual(normalize(staged.records), normalize(boot.records));
+  assert.deepEqual(staged.sizes, boot.sizes);
+  assert.equal(staged.bytes, boot.bytes);
+  for (const { kind, parent, child, competing, unrelated } of all) {
+    const wasRemoved = kind === 'unlinked' || kind === 'competing';
+    assert.equal(staged.records.has(child), !wasRemoved);
+    assert.equal(fs.existsSync(path.join(disk, `${child}.json`)), !wasRemoved);
+    if (kind === 'competing') {
+      assert.equal(staged.records.get(parent).successor_id, competing);
+      assert(staged.records.has(competing));
+    }
+    if (kind === 'invalid-cross-link') assert(staged.records.has(unrelated));
+  }
+  const reopened = new WorkflowSessions({
+    store: boot,
+    execute: async (session) => ({ session, result: verdict }),
+  });
+  const unlinked = all.find(({ kind }) => kind === 'unlinked');
+  const admission = reopened.submit(unlinked.parent, 'lyrics', 'lyric_recover', {});
+  assert.notEqual(admission.operation_id, unlinked.child);
+  assert.equal(boot.get(unlinked.parent).successor_id, admission.operation_id);
+  await reopened.wait(admission.operation_id);
+});
+
+// In-place connector storage recovery uses the same persistence lane as JobStore.
+{
+  const asyncFileSystem = fs.promises;
+  const tmpdir = os.tmpdir;
+  test('the asynchronous sibling probe leaves nothing, including after a failed durable rename', async (t) => {
+    const root = await asyncFileSystem.mkdtemp(path.join(tmpdir(), 'session-reload-probe-'));
+    t.after(() => asyncFileSystem.rm(root, { recursive: true, force: true }));
+    const sessions = path.join(root, 'sessions');
+    await asyncFileSystem.mkdir(sessions, { mode: 0o700 });
+    const broken = {
+      ...asyncFileSystem,
+      async rename() {
+        throw new Error('induced rename failure');
+      },
+    };
+    await assert.rejects(probeSessionStorage(sessions, broken), /induced rename failure/);
+    assert.deepEqual(await asyncFileSystem.readdir(root), ['sessions']);
+    await probeSessionStorage(sessions);
+    await clearRecoveryScratch(sessions);
+    assert.deepEqual(await asyncFileSystem.readdir(root), ['sessions']);
+    assert.deepEqual(await asyncFileSystem.readdir(sessions), []);
+  });
+
+  test('one recovery owner waits within the drain bound, then publishes disk and clock together', async (t) => {
+    const { JobStore, atomicPrivateWrite } = await import('./job_store.js');
+    const { SongIdleClock } = await import('./song_idle_clock.js');
+    const { SessionStorageRecovery } = await import('./session_storage_recovery.js');
+    const { randomBytes, randomInt } = await import('node:crypto');
+    const root = await asyncFileSystem.mkdtemp(path.join(tmpdir(), 'session-reload-owner-'));
+    t.after(() => asyncFileSystem.rm(root, { recursive: true, force: true }));
+    const directory = path.join(root, 'sessions');
+    const clockPath = path.join(root, 'clock.json');
+    const duration = randomInt(2, 120);
+    let tick = 0;
+    const clock = new SongIdleClock({
+      file: clockPath,
+      write: atomicPrivateWrite,
+      monotonic: () => tick,
+    });
+    const store = new JobStore(directory, { songIdleClock: clock, ownsSongIdleClock: true });
+    clock.start();
+    const request_id = randomBytes(32).toString('hex');
+    store.begin(request_id, { request_id }, {});
+    store.latch('induced latch');
+    // The fake clock source is aligned to the latch for this controlled test.
+    tick = store.latchedAt;
+    const sessions = {
+      store,
+      storageGeneration: 0,
+      active: new Map([[request_id, new Promise(() => {})]]),
+      queued: new Set([request_id]),
+      uncertainAdmissions: new Set([request_id]),
+    };
+    let release;
+    let atSave;
+    const saving = new Promise((resolve) => {
+      atSave = resolve;
+    });
+    const hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    const io = {
+      ...asyncFileSystem,
+      async rename(from, to) {
+        if (to === clockPath) {
+          atSave();
+          await hold;
+        }
+        return asyncFileSystem.rename(from, to);
+      },
+    };
+    const recovery = new SessionStorageRecovery({
+      sessions,
+      directory,
+      clock,
+      clockWrite: atomicPrivateWrite,
+      drainMs: duration,
+      monotonic: () => tick,
+      io,
+    });
+    console.log(JSON.stringify({ request_id, duration }));
+    const old = store.records;
+    assert.equal(await recovery.tick(), false);
+    assert.equal(sessions.storageGeneration, 1);
+    tick += duration;
+    const admitted = recovery.tick();
+    await saving;
+    assert.equal(recovery.tick(), admitted);
+    assert.equal(store.records, old);
+    assert(store.failure);
+    assert.equal(clock.running, false);
+    release();
+    assert.equal(await admitted, true);
+    assert.equal(store.failure, null);
+    assert.equal(clock.running, true);
+    assert.equal(sessions.active.size, 0);
+    assert.equal(sessions.uncertainAdmissions.size, 0);
+    assert.equal(store.get(request_id).interruption, 'storage_recovered');
+  });
+
+  test('the probe requires open, write, file sync, rename, directory sync and removal', async (t) => {
+    const faults = ['open', 'write', 'file_sync', 'rename', 'directory_sync', 'unlink'];
+    for (const fault of faults)
+      await t.test(fault, async (t) => {
+        const root = await asyncFileSystem.mkdtemp(path.join(tmpdir(), 'session-probe-fault-'));
+        t.after(() => asyncFileSystem.rm(root, { recursive: true, force: true }));
+        const sessions = path.join(root, 'sessions');
+        await asyncFileSystem.mkdir(sessions, { mode: 0o700 });
+        const fail = (step) => {
+          if (step === fault) throw new Error(`induced ${step}`);
+        };
+        const io = {
+          ...asyncFileSystem,
+          async open(file, ...args) {
+            const directory = file === root;
+            if (!directory) fail('open');
+            const handle = await asyncFileSystem.open(file, ...args);
+            return {
+              async writeFile(data) {
+                fail('write');
+                return handle.writeFile(data);
+              },
+              async sync() {
+                fail(directory ? 'directory_sync' : 'file_sync');
+                return handle.sync();
+              },
+              close: () => handle.close(),
+            };
+          },
+          async rename(...args) {
+            fail('rename');
+            return asyncFileSystem.rename(...args);
+          },
+          async unlink(file) {
+            if (!file.endsWith('.tmp')) fail('unlink');
+            return asyncFileSystem.unlink(file);
+          },
+        };
+        await assert.rejects(probeSessionStorage(sessions, io), new RegExp(`induced ${fault}`));
+        await probeSessionStorage(sessions);
+        assert.deepEqual(await asyncFileSystem.readdir(root), ['sessions']);
+      });
+  });
+
+  test('sliced staging accepts the configured record and byte ceiling without publishing early', async () => {
+    const { JobStore, requestDigest } = await import('./job_store.js');
+    const { SESSION_STORE_LIMITS } = await import('./workflow_sessions.js');
+    const { createHash, randomBytes } = await import('node:crypto');
+    const seed = randomBytes(16).toString('hex');
+    const { maxRecords, maxBytes } = SESSION_STORE_LIMITS;
+    const recordBytes = Math.floor(maxBytes / maxRecords);
+    const time = Date.now();
+    const keys = Array.from({ length: maxRecords }, (_, i) =>
+      createHash('sha256').update(`${seed}:${i}`).digest('hex')
+    );
+    const store = new JobStore(null, SESSION_STORE_LIMITS);
+    const { maxRecordBytes } = store;
+    function recordText(id, bytes) {
+      const intent = { request_id: id };
+      const record = {
+        version: 1,
+        request_id: id,
+        digest: requestDigest(intent),
+        state: 'completed',
+        created_at: time,
+        updated_at: time,
+        intent,
+        build: { pad: '' },
+        response: { status: 200 },
+      };
+      record.build.pad = ' '.repeat(bytes - Buffer.byteLength(JSON.stringify(record)));
+      return JSON.stringify(record);
+    }
+    const fileInfo = (size) => ({ isFile: () => true, mode: 0o600, size });
+    let yielding = 0;
+    let feeding = false;
+    const heartbeat = setInterval(() => {
+      if (feeding) yielding++;
+    }, 1);
+    const io = {
+      async lstat(file) {
+        return file === '/virtual-sessions'
+          ? { isDirectory: () => true, mode: 0o700 }
+          : fileInfo(recordBytes);
+      },
+      async *opendir() {
+        for (const key of keys) yield { name: `${key}.json` };
+      },
+      async open(file) {
+        const key = path.basename(file, '.json');
+        return {
+          async stat() {
+            return fileInfo(recordBytes);
+          },
+          async readFile() {
+            return recordText(key, recordBytes);
+          },
+          async close() {},
+        };
+      },
+    };
+    // The virtual feed models a directory whose reads yield in slices. Separately,
+    // the real filesystem probes assert latching, partial I/O and reader isolation.
+    const read = io.open;
+    let opened = 0;
+    io.open = async (file) => {
+      if (++opened % 64 === 0) await new Promise((resolve) => setImmediate(resolve));
+      return read(file);
+    };
+    try {
+      feeding = true;
+      const staged = await store.stageReload('/virtual-sessions', io);
+      assert.equal(staged.records.size, maxRecords);
+      assert.equal(staged.sizes.size, maxRecords);
+      assert.equal(staged.bytes, recordBytes * maxRecords);
+      assert.equal(store.records.size, 0);
+      assert(yielding > 0);
+      const largest = keys[0];
+      const largestIO = {
+        ...io,
+        async *opendir() {
+          yield { name: `${largest}.json` };
+        },
+        async open() {
+          return {
+            async stat() {
+              return fileInfo(maxRecordBytes);
+            },
+            async readFile() {
+              return recordText(largest, maxRecordBytes);
+            },
+            async close() {},
+          };
+        },
+      };
+      assert.equal((await store.stageReload('/virtual-sessions', largestIO)).bytes, maxRecordBytes);
+      console.log(
+        JSON.stringify({ seed, maxRecords, bytes: staged.bytes, maxRecordBytes, yielding })
+      );
+    } finally {
+      clearInterval(heartbeat);
+    }
+  });
+
+  test('a detached connector lock cannot block or unlock newer work', async () => {
+    const { RunStore } = await import('./run_store.js');
+    const { withExecutionContext } = await import('./execution_context.js');
+    const { randomBytes } = await import('node:crypto');
+    const key = randomBytes(32).toString('hex');
+    let alive = true;
+    const runs = new RunStore();
+    const old = withExecutionContext({ sessionWriteAllowed: () => alive }, () => runs.acquire(key));
+    assert.equal(runs.acquire(key), null);
+    alive = false;
+    const fresh = runs.acquire(key);
+    assert.equal(typeof fresh, 'function');
+    old();
+    assert.equal(runs.acquire(key), null);
+    fresh();
+    assert.equal(typeof runs.acquire(key), 'function');
+    console.log(JSON.stringify({ runLockDraw: key }));
+  });
+
+  test('certified delivery while blocked closes the song and cleans up on the first healthy pass', async (t) => {
+    const { JobStore, atomicPrivateWrite } = await import('./job_store.js');
+    const { SongIdleClock } = await import('./song_idle_clock.js');
+    const { SessionStorageRecovery } = await import('./session_storage_recovery.js');
+    const { WorkflowSessions, INTEGRATION, verdictOf } = await import('./workflow_sessions.js');
+    const { LYRIC_PHASES } = await import('./contract_version.js');
+    const { buildWorkflowServer } = await import('./workflow_tools.js');
+    const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+    const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+    for (const phase of LYRIC_PHASES)
+      for (const blocked of [false, true])
+        await t.test(`${phase}, ${blocked ? 'blocked then healthy' : 'healthy'}`, async (t) => {
+          const root = temp();
+          t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+          const directory = path.join(root, 'sessions');
+          const clock = new SongIdleClock({
+            file: path.join(root, 'clock.json'),
+            write: atomicPrivateWrite,
+          });
+          const store = new JobStore(directory, { songIdleClock: clock, ownsSongIdleClock: true });
+          clock.start();
+          let allowLedgerSave = !blocked;
+          const forgetSong = t.mock.fn(() => allowLedgerSave);
+          const sessions = new WorkflowSessions({ store, forgetSong });
+          const server = await buildWorkflowServer({ sessions, domain: 'lyrics' });
+          const client = new Client({ name: 'cleanup-control', version: '1' });
+          const [a, b] = InMemoryTransport.createLinkedPair();
+          await Promise.all([client.connect(a), server.connect(b)]);
+          t.after(async () => {
+            await client.close();
+            await server.close();
+          });
+          const request_id = id();
+          const parent = (await client.callTool({ name: 'begin_lyrics', arguments: { phase } }))
+            .structuredContent;
+          const { record, session } = sessions.record(parent.session_id, 'lyrics');
+          store.begin(
+            request_id,
+            {
+              request_id,
+              integration: INTEGRATION,
+              continuation_id: parent.session_id,
+              action: { tool: 'lyric_check', arguments: {} },
+            },
+            {},
+            { session },
+            { songScope: record.song_scope }
+          );
+          store.complete(request_id, 200, {
+            session,
+            result: {
+              content: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({ exit_code: 0, certified: true, findings_measured: true }),
+                },
+              ],
+            },
+          });
+          if (blocked) {
+            const parked = `${directory}-parked`;
+            fs.renameSync(directory, parked);
+            fs.writeFileSync(directory, '');
+            try {
+              const failed = id();
+              assert.throws(() => store.begin(failed, { request_id: failed }, {}));
+              assert(store.failure);
+            } finally {
+              fs.rmSync(directory);
+              fs.renameSync(parked, directory);
+            }
+          }
+          const call = { name: 'get_operation', arguments: { operation_id: request_id } };
+          const first = (await client.callTool(call)).structuredContent;
+          assert(first?.tool_result);
+          assert.equal(verdictOf(first.tool_result)?.exit_code, 0);
+          assert.equal(verdictOf(first.tool_result)?.certified, true);
+          assert.equal(first.session_id, undefined);
+          assert.match(
+            first.note,
+            blocked
+              ? /Storage cleanup could not be confirmed/
+              : /Everything its session stored was deleted/
+          );
+          if (blocked) {
+            assert.doesNotMatch(first.note, /Everything its session stored was deleted/);
+            assert.equal(forgetSong.mock.callCount(), 0);
+            assert(store.records.has(request_id));
+            assert.throws(() => sessions.record(parent.session_id, 'lyrics'), {
+              code: 'SESSION_FINISHED',
+            });
+            const recover = new SessionStorageRecovery({
+              sessions,
+              directory,
+              clock,
+              clockWrite: atomicPrivateWrite,
+              drainMs: 0,
+            });
+            assert.equal(await recover.tick(), true);
+            assert.equal(forgetSong.mock.callCount(), 1);
+            assert(
+              store.records.has(request_id),
+              'retain final receipt until both ledger writes are durable'
+            );
+            allowLedgerSave = true;
+            sessions.sweepDeliveredSongs();
+            assert.equal(forgetSong.mock.callCount(), 2);
+          }
+          assert.deepEqual((await client.callTool(call)).structuredContent, first);
+          assert.equal(store.get(request_id), null);
+          assert.equal(store.get(parent.session_id), null);
+          if (blocked) assert.equal(sessions.pendingSongCleanup.size, 0);
+          assert(!fs.existsSync(path.join(directory, `${request_id}.json`)));
+          console.log(JSON.stringify({ request_id, phase, blocked }));
+        });
+  });
+
+  test('failed recovery baseline leaves old custody frozen, and a new latch can recover again', async (t) => {
+    const { JobStore, atomicPrivateWrite } = await import('./job_store.js');
+    const { SongIdleClock } = await import('./song_idle_clock.js');
+    const { SessionStorageRecovery } = await import('./session_storage_recovery.js');
+    const { randomBytes, randomInt } = await import('node:crypto');
+    const root = await asyncFileSystem.mkdtemp(path.join(tmpdir(), 'session-storage-relapse-'));
+    t.after(() => asyncFileSystem.rm(root, { recursive: true, force: true }));
+    const directory = path.join(root, 'sessions');
+    const clockPath = path.join(root, 'clock.json');
+    const savedAfter = randomInt(2, 260);
+    let elapsed = 0;
+    const clock = new SongIdleClock({
+      file: clockPath,
+      write: atomicPrivateWrite,
+      monotonic: () => elapsed,
+    });
+    const store = new JobStore(directory, { songIdleClock: clock, ownsSongIdleClock: true });
+    clock.start();
+    elapsed = savedAfter;
+    clock.save();
+    const saved = clock.stamp();
+    const sessions = {
+      store,
+      storageGeneration: 0,
+      active: new Map(),
+      queued: new Set(),
+      uncertainAdmissions: new Set(),
+    };
+    let failBaseline = true;
+    const recovery = new SessionStorageRecovery({
+      sessions,
+      directory,
+      clock,
+      clockWrite: atomicPrivateWrite,
+      drainMs: savedAfter,
+      monotonic: () => elapsed,
+      io: {
+        ...asyncFileSystem,
+        async rename(from, to) {
+          if (failBaseline && to === clockPath) throw new Error('induced baseline failure');
+          return asyncFileSystem.rename(from, to);
+        },
+      },
+    });
+    const request_id = randomBytes(32).toString('hex');
+    store.begin(request_id, { request_id }, {}, null, { songScope: request_id.slice(0, 32) });
+    store.latch('induced first latch');
+    const old = store.records;
+    elapsed += savedAfter;
+    await assert.rejects(recovery.tick(), /induced baseline failure/);
+    assert.equal(store.get(request_id).state, 'pending');
+    assert.equal(store.records, old);
+    assert.equal(clock.running, false);
+    assert.deepEqual(clock.stamp(), saved);
+    assert(store.failure);
+    failBaseline = false;
+    assert.equal(await recovery.tick(), true);
+    assert.equal(sessions.storageGeneration, 1);
+    assert.equal(store.get(request_id).interruption, 'storage_recovered');
+    assert.deepEqual(clock.stamp(), saved);
+    elapsed += savedAfter;
+    clock.save();
+    const next = clock.stamp();
+    assert.equal(next.active, 2 * savedAfter);
+    const second = randomBytes(32).toString('hex');
+    store.begin(second, { request_id: second }, {}, null, { songScope: second.slice(0, 32) });
+    store.complete(second, 200, {});
+    store.latch('induced relapse');
+    elapsed += savedAfter;
+    assert.equal(await recovery.tick(), true);
+    assert.equal(sessions.storageGeneration, 2);
+    assert.deepEqual(clock.stamp(), next);
+    assert.equal(store.get(second).state, 'completed');
+    console.log(JSON.stringify({ first: request_id, second, savedAfter }));
+  });
+}

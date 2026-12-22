@@ -1741,6 +1741,9 @@ export class WorkflowSessions {
     this.finished = new Map();
     // operation id digest -> a finished song's final result, for its own reads.
     this.results = new Map();
+    // Delivery can succeed when storage cannot. This queue retains only
+    // custody, independently of the short-lived certified read cache.
+    this.pendingSongCleanup = new Map();
     this.store = store;
     this.legacyStore = legacyStore;
     this.build = build;
@@ -1758,6 +1761,7 @@ export class WorkflowSessions {
     // by their own request and do not count against the lyric queue.
     this.queued = new Set();
     this.uncertainAdmissions = new Set();
+    this.storageGeneration = 0;
   }
 
   lookup(id) {
@@ -1776,7 +1780,12 @@ export class WorkflowSessions {
         'SESSION_RETIRED',
         `This id's saved state was retired: its retention ended, or newer work needed the space. ${restartStep(domain)}`
       );
-    if (!record && this.finishedSong(id))
+    if (this.cleanupPendingFor(id, record))
+      throw fail(
+        'SESSION_FINISHED',
+        `This song finished: its result (exit 0, certified) was delivered. Storage cleanup is not yet confirmed. ${restartStep(domain)}`
+      );
+    if (this.finishedSong(id))
       throw fail(
         'SESSION_FINISHED',
         `This song finished: its result (exit 0, certified) was delivered, and everything its session stored was deleted then. ${restartStep(domain)}`
@@ -1795,6 +1804,14 @@ export class WorkflowSessions {
         `This id belongs to a ${session.task.domain} session, not a ${domain} one; use it only with the ${session.task.domain} tools. ${restartStep(domain)}`
       );
     return { record, session };
+  }
+
+  linkedSuccessor(record) {
+    if (!record.successor_id) return false;
+    const next = this.lookup(record.successor_id);
+    return (
+      !!next && (next.intent?.continuation_id === record.request_id || next.state === 'retired')
+    );
   }
 
   // One hop only: the live successor of a receipt retired for space, checked
@@ -2021,6 +2038,8 @@ export class WorkflowSessions {
       ({ record: parent, session: original } = this.record(sessionId, domain));
       if (parent.successor_id) {
         const { record: existing } = this.record(parent.successor_id, domain);
+        if (existing.intent.continuation_id !== parent.request_id)
+          throw fail('CONTINUATION_UNAVAILABLE', restartStep(domain));
         if (requestDigest(existing.intent.action) !== requestDigest(action))
           throw fail(
             'STALE_SESSION',
@@ -2354,9 +2373,11 @@ export class WorkflowSessions {
       );
     }
     if (domain === 'lyrics') this.queued.add(id);
+    const generation = this.storageGeneration;
     const promise = new Promise((resolve) => setImmediate(resolve))
-      .then(() => this.run(id, session, tool, args, action.arguments, anchor))
+      .then(() => this.run(id, session, tool, args, action.arguments, anchor, generation))
       .finally(() => {
+        if (this.active.get(id) !== promise) return;
         this.active.delete(id);
         this.queued.delete(id);
       });
@@ -2364,13 +2385,31 @@ export class WorkflowSessions {
     return this.status(id, domain);
   }
 
-  async run(id, session, name, args, original, admittedSweep = null) {
-    if (session.task.domain === 'lyrics' && this.store.songIdleClock && this.store.failure) return;
+  async run(
+    id,
+    session,
+    name,
+    args,
+    original,
+    admittedSweep = null,
+    generation = this.storageGeneration
+  ) {
+    const fenced = this.store.songIdleClock != null;
+    const ownsWrite = () =>
+      !fenced || (generation === this.storageGeneration && !this.store.failure);
+    const checkWrite = () => {
+      if (!ownsWrite())
+        throw Object.assign(new Error('Connector storage no longer owns this operation'), {
+          code: 'JOB_PERSISTENCE_UNAVAILABLE',
+        });
+    };
+    if (!ownsWrite()) return;
     if (admittedSweep && (this.store.failure || this.store.get(id)?.state !== 'pending')) return;
     // Only the pending -> completed write owns the event. Polls and retries
     // read that receipt, and interrupted work has no finished step yet.
     const { supplied_sweep: suppliedJournal, ...workerSession } = session;
     const complete = (body) => {
+      checkWrite();
       if (name === 'lyric_sweep') {
         if (suppliedJournal) body.session.supplied_sweep = suppliedJournal;
         body = finishSuppliedSweep(body, this.store.get(id), original, args);
@@ -2417,6 +2456,7 @@ export class WorkflowSessions {
       out = await withExecutionContext(
         {
           task: session.task,
+          sessionWriteAllowed: fenced ? ownsWrite : undefined,
           signal: controller.signal,
           budget,
           jobId: id,
@@ -2450,8 +2490,14 @@ export class WorkflowSessions {
               : undefined,
           // Files what this operation stores under its song (song_scope.js).
           songScope: scope,
-          onCheckpoint: (value) => this.store.checkpoint(id, value),
-          onProposerUsage: (value) => this.store.proposerUsage(id, value),
+          onCheckpoint: (value) => {
+            checkWrite();
+            return this.store.checkpoint(id, value);
+          },
+          onProposerUsage: (value) => {
+            checkWrite();
+            return this.store.proposerUsage(id, value);
+          },
         },
         () => this.execute(suppliedJournal ? workerSession : session, name, args)
       );
@@ -2460,6 +2506,7 @@ export class WorkflowSessions {
       // storage fault: the finished result is kept, the session is marked
       // uncertain so its run cannot be replayed, and the store stays healthy.
       const accountingError = closeBudget(budget);
+      if (!ownsWrite()) return;
       if (verdictOf(out.result)?.sweep_pass === 'custody') return;
       if (accountingError || budget.snapshot().unknownUsd > 0) {
         out.session.uncertain = true;
@@ -2497,6 +2544,7 @@ export class WorkflowSessions {
     } catch (error) {
       try {
         const accountingError = closeBudget(budget);
+        if (!ownsWrite()) return;
         // Tool refusals from the maintained client occur before dispatch.
         // Once a provider/checkpoint was recorded, preserve that journal and
         // uncertainty instead of replacing it with an ordinary error response.
@@ -2744,6 +2792,20 @@ export class WorkflowSessions {
   // receipt of its session and everything it stored elsewhere. The receipt
   // returned is the last thing the song gives.
   status(id, domain, { detail, lines, exported = false, deliver = false } = {}) {
+    const kept = domain == null || domain === 'lyrics' ? this.keptResult(id) : null;
+    if (kept) {
+      if (detail !== undefined || lines?.length)
+        checkDetail(
+          { state: 'completed', intent: { action: { tool: kept.tool } } },
+          kept.result,
+          detail,
+          lines
+        );
+      return {
+        ...kept.read,
+        tool_result: publicToolResult(kept.result, kept.task, { tool: kept.tool, detail, lines }),
+      };
+    }
     const found = this.lookup(id);
     if (found?.state === 'retired') {
       const retired = {
@@ -2771,20 +2833,6 @@ export class WorkflowSessions {
         return { ...retired, outcome: reopen(found.lyric_phase) };
       return { ...retired, outcome: receiptOutcome(retired, null, domain) };
     }
-    const kept = !found && (domain == null || domain === 'lyrics') ? this.keptResult(id) : null;
-    if (kept) {
-      if (detail !== undefined || lines?.length)
-        checkDetail(
-          { state: 'completed', intent: { action: { tool: kept.tool } } },
-          kept.result,
-          detail,
-          lines
-        );
-      return {
-        ...kept.read,
-        tool_result: publicToolResult(kept.result, kept.task, { tool: kept.tool, detail, lines }),
-      };
-    }
     const { record, session } = this.record(id, domain);
     const saved = record.response?.body?.result;
     const badSweep =
@@ -2810,7 +2858,7 @@ export class WorkflowSessions {
       operation_id: id,
       status: record.state,
       ...(continues ? { session_id: id } : {}),
-      ...(record.successor_id ? { successor_id: record.successor_id } : {}),
+      ...(this.linkedSuccessor(record) ? { successor_id: record.successor_id } : {}),
       ...(record.intent.action?.tool ? { tool: record.intent.action.tool } : {}),
       ...(result
         ? {
@@ -3096,13 +3144,15 @@ export class WorkflowSessions {
       return { ...receipt, outcome: { kind: outcome.kind, by: outcome.by } };
     const read = outcome ? { ...receipt, outcome } : receipt;
     if (!done) return read;
-    this.deleteSong(record, session, done);
+    const cleanupConfirmed = this.deleteSong(record, session, done);
     const { session_id: _gone, successor_id: _next, ...rest } = read;
     const last = {
       ...rest,
       retention_ms: RESULT_KEPT_MS,
       expires_at: this.now() + RESULT_KEPT_MS,
-      note: `${rest.note ? `${rest.note} ` : ''}This song is finished: exit 0, certified. Everything its session stored was deleted when this result was delivered, so nothing of it reaches another song. Only this result stays readable here, with get_operation and detail, for ${RESULT_KEPT_MS / 60000} minutes; nothing continues from it. To write another song, call begin_lyrics.`,
+      note: cleanupConfirmed
+        ? `${rest.note ? `${rest.note} ` : ''}This song is finished: exit 0, certified. Everything its session stored was deleted when this result was delivered, so nothing of it reaches another song. Only this result stays readable here, with get_operation and detail, for ${RESULT_KEPT_MS / 60000} minutes; nothing continues from it. To write another song, call begin_lyrics.`
+        : 'This song is finished: exit 0, certified. Storage cleanup could not be confirmed. Read this certified result with get_operation; do not resubmit the finished write.',
     };
     this.keepResult(id, {
       read: last,
@@ -3186,36 +3236,84 @@ export class WorkflowSessions {
     return [...ids];
   }
 
+  cleanupPendingFor(id, record) {
+    if (record?.song_scope && this.pendingSongCleanup.has(record.song_scope)) return true;
+    for (const pending of this.pendingSongCleanup.values()) if (pending.ids.has(id)) return true;
+    return false;
+  }
+
   deleteSong(record, session, { tool, v }) {
     const scope = songScopeOf(session);
-    const ids = this.songChain(record, session);
-    let deleted = 0;
+    const key = scope ?? idDigest(record.request_id);
+    const pending = {
+      scope,
+      finalId: record.request_id,
+      ids: new Set(this.songChain(record, session)),
+      tool,
+      exitCode: v.exit_code,
+      removedOwn: new Set(),
+      removedLegacy: new Set(),
+    };
+    this.pendingSongCleanup.set(key, pending);
+    return this.cleanDeliveredSong(key, pending);
+  }
+
+  cleanDeliveredSong(key, pending) {
+    if (this.store.failure) return false;
+    const { scope, ids, tool, exitCode, finalId } = pending;
+    // Keep the completed source intact until ancillary cleanup has been
+    // durably confirmed. A failed attempt remains closed, not re-executable.
     try {
-      deleted += this.store.forget(ids);
-      if (this.legacyStore) {
-        const legacy = ids.filter(
-          (i) => this.legacyStore.get(i)?.intent?.integration === INTEGRATION
-        );
-        if (legacy.length) deleted += this.legacyStore.forget(legacy);
+      if (scope && this.forgetSong(scope, { confirmDurable: true }) === false)
+        throw new Error('one or more song ledgers have not saved deletion');
+      if (scope) for (const id of this.store.songRecords(scope)) ids.add(id);
+      const legacy = this.legacyStore
+        ? [...ids].filter((id) => this.legacyStore.get(id)?.intent?.integration === INTEGRATION)
+        : [];
+      if (this.legacyStore && (legacy.length || pending.legacyRemovalStarted)) {
+        pending.legacyRemovalStarted = true;
+        this.legacyStore.forget(legacy, {
+          confirmDurable: true,
+          onRemoved: (id) => pending.removedLegacy.add(id),
+        });
+        if (legacy.some((id) => this.legacyStore.records.has(id))) return false;
       }
-    } catch (error) {
-      this.log(`[sessions] a finished song's receipts were not all deleted (${error.message})`);
-    }
-    try {
-      if (scope) this.forgetSong(scope);
+      const ordinary = [...ids].filter((id) => id !== finalId);
+      const confirmOwn = { confirmDurable: true, onRemoved: (id) => pending.removedOwn.add(id) };
+      this.store.forget(ordinary, confirmOwn);
+      if (ordinary.some((id) => this.store.records.has(id))) return false;
+      this.store.forget([finalId], confirmOwn);
+      if (this.store.records.has(finalId)) return false;
     } catch (error) {
       this.log(`[sessions] a finished song's stored data was not all deleted (${error.message})`);
+      return false;
     }
+    this.pendingSongCleanup.delete(key);
     const now = this.now();
-    for (const [k, m] of this.finished)
-      if (now - m.at > FINISHED_KEPT_MS || this.finished.size >= FINISHED_CAP)
-        this.finished.delete(k);
-      else break;
-    for (const i of ids) this.finished.set(idDigest(i), { tool, exit_code: v.exit_code, at: now });
-    // The one line kept: the tool, its exit code and how many receipts went.
-    this.log(
-      `[sessions] song finished (${tool} exit ${v.exit_code}): deleted ${deleted} receipt(s)`
-    );
+    for (const id of ids) {
+      for (const [k, m] of this.finished)
+        if (now - m.at > FINISHED_KEPT_MS || this.finished.size >= FINISHED_CAP)
+          this.finished.delete(k);
+        else break;
+      this.finished.set(idDigest(id), { tool, exit_code: exitCode, at: now });
+    }
+    const deleted = pending.removedOwn.size + pending.removedLegacy.size;
+    this.log(`[sessions] song finished (${tool} exit ${exitCode}): deleted ${deleted} receipt(s)`);
+    return true;
+  }
+
+  sweepDeliveredSongs() {
+    if (this.store.failure) return;
+    for (const [key, pending] of this.pendingSongCleanup) {
+      if (this.cleanDeliveredSong(key, pending)) continue;
+      this.pendingSongCleanup.delete(key);
+      this.pendingSongCleanup.set(key, pending);
+      break;
+    }
+  }
+
+  sweepResultCache(now = this.now()) {
+    for (const [k, m] of this.results) if (now - m.at > RESULT_KEPT_MS) this.results.delete(k);
   }
 
   // Run on a timer by the server: deletes every receipt past its idle limit
@@ -3223,8 +3321,8 @@ export class WorkflowSessions {
   // its receipts. Nothing waits for a later read to find them.
   sweep() {
     let songs = 0;
-    const now = this.now();
-    for (const [k, m] of this.results) if (now - m.at > RESULT_KEPT_MS) this.results.delete(k);
+    this.sweepResultCache();
+    this.sweepDeliveredSongs();
     try {
       if (!this.store.failure) this.store.prune();
     } catch (error) {

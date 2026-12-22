@@ -1,7 +1,14 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdtempSync,
+  promises as asyncFileSystem,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -2964,4 +2971,245 @@ test('two uncertain admissions each keep their own predecessor read', async (t) 
         renameSync(parked, disk);
       }
     });
+});
+
+// Exercise the actual served connector and its corpus outside the image-only storage probe.
+test('served recovery fences the late worker and uses the normal resume route in every phase', async (parentTest) => {
+  const { LYRIC_PHASES } = await import('./contract_version.js');
+  for (const phase of LYRIC_PHASES)
+    await parentTest.test(phase, async (t) => {
+      const { JobStore, atomicPrivateWrite } = await import('./job_store.js');
+      const { SongIdleClock } = await import('./song_idle_clock.js');
+      const { SessionStorageRecovery } = await import('./session_storage_recovery.js');
+      const { WorkflowSessions, executeNative, verdictOf } = await import('./workflow_sessions.js');
+      const { listTraditions } = await import('./engine.js');
+      const { buildWorkflowServer } = await import('./workflow_tools.js');
+      const { assertSessionWrite, requestContext } = await import('./execution_context.js');
+      const { drawBatch } = await import('./corpus_lines.mjs');
+      const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+      const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
+      const { randomInt } = await import('node:crypto');
+      const { lines: draw } = drawBatch({
+        lines: { n: 4, tag: 'sessions/storage-recovery', words: '3-8', plain: true, keyed: true },
+      });
+      const lines = draw.lines.map((entry) => entry.line);
+      const root = await asyncFileSystem.mkdtemp(join(tmpdir(), 'session-served-recovery-'));
+      t.after(() => asyncFileSystem.rm(root, { recursive: true, force: true }));
+      const directory = join(root, 'sessions');
+      let tick = 0;
+      const clock = new SongIdleClock({
+        file: join(root, 'clock.json'),
+        write: atomicPrivateWrite,
+        monotonic: () => tick,
+      });
+      clock.start();
+      const store = new JobStore(directory, { songIdleClock: clock, ownsSongIdleClock: true });
+      const chatStore = new JobStore(join(root, 'jobs'), { songIdleClock: clock });
+      const chart = new Map(chatStore.records);
+      const { randomBytes } = await import('node:crypto');
+      let notifyStarted;
+      let releaseWorker;
+      let workerContext;
+      let launches = 0;
+      let staleCallbacksDenied = false;
+      const started = new Promise((resolve) => {
+        notifyStarted = resolve;
+      });
+      const hold = new Promise((resolve) => {
+        releaseWorker = resolve;
+      });
+      const sessions = new WorkflowSessions({
+        store,
+        legacyStore: chatStore,
+        async execute(session, tool, args) {
+          if (session.task.domain === 'recipe') return executeNative(session, tool, args);
+          launches++;
+          if (launches > 1) {
+            // The SDK, restart routing and durable result are real. Keep
+            // this boundary test independent of a second native search.
+            assert.equal(tool, 'lyric_recover');
+            assert.deepEqual(args.lines, lines);
+            return {
+              session,
+              result: {
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      exit_code: 3,
+                      final_draft: lines,
+                    }),
+                  },
+                ],
+              },
+            };
+          }
+          workerContext = requestContext();
+          notifyStarted();
+          await hold;
+          assert.throws(() => assertSessionWrite(), { code: 'JOB_PERSISTENCE_UNAVAILABLE' });
+          assert.throws(() => workerContext.onCheckpoint({ stale: true }), {
+            code: 'JOB_PERSISTENCE_UNAVAILABLE',
+          });
+          staleCallbacksDenied = true;
+          return { session, result: { content: [{ type: 'text', text: lines[0] }] } };
+        },
+      });
+      const server = await buildWorkflowServer({ sessions, compatibility: true });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: 'storage-recovery', version: '1' });
+      let closed = false;
+      const close = async () => {
+        if (closed) return;
+        releaseWorker();
+        await client.close();
+        await server.close();
+        closed = true;
+      };
+      t.after(close);
+      await Promise.all([client.connect(a), server.connect(b)]);
+      const call = async (tool, args) => {
+        const result = await client.callTool({ name: tool, arguments: args });
+        assert(result.structuredContent, JSON.stringify(result));
+        return result.structuredContent;
+      };
+      const parent = await call('begin_lyrics', { phase });
+      const request = { session_id: parent.session_id, lines };
+      const active = await call('lyric_recover', request);
+      await started;
+      const before = sessions.active.get(active.operation_id);
+      const duration = randomInt(2, 120);
+      console.log(JSON.stringify({ seed: draw.seed, duration, operation_id: active.operation_id }));
+      store.latch('induced store unavailable');
+      tick = store.latchedAt;
+      const recovery = new SessionStorageRecovery({
+        sessions,
+        directory,
+        clock,
+        clockWrite: atomicPrivateWrite,
+        drainMs: duration,
+        monotonic: () => tick,
+      });
+      const wait = await call('get_operation', { operation_id: active.operation_id });
+      assert.deepEqual(wait.outcome.call, {
+        tool: 'get_operation',
+        args: { operation_id: active.operation_id },
+      });
+      assert.equal(await recovery.tick(), false);
+      const request_id = randomBytes(32).toString('hex');
+      chart.set(request_id, null);
+      chatStore.begin(request_id, { request_id }, {}, null, { songScope: request_id.slice(0, 32) });
+      chatStore.complete(request_id, 200, {});
+      const independentChatMaps = chatStore.records;
+      const recipeDraw = randomInt(listTraditions().total);
+      const [tradition] = listTraditions({ offset: recipeDraw, limit: 1 }).items;
+      console.log(JSON.stringify({ recipeDraw, tradition: tradition.id }));
+      const recipe = await call('start_recipe', { traditions: [tradition.id] });
+      assert.equal(recipe.status, 'unsaved');
+      assert.equal(recipe.session_id, undefined);
+      tick += duration;
+      assert.equal(await recovery.tick(), true);
+      assert.equal(chatStore.records, independentChatMaps);
+      assert.equal(chatStore.records.size, chart.size);
+      assert.equal(chatStore.get(request_id).state, 'completed');
+      assert(clock.scopes.has(request_id.slice(0, 32)));
+      const interrupted = await call('get_operation', wait.outcome.call.args);
+      assert.equal(interrupted.resumable, true);
+      assert.equal(interrupted.interruption, 'storage_recovered');
+      assert.equal(interrupted.restarts_in_a_row, undefined);
+      assert.deepEqual(interrupted.outcome.call, {
+        tool: 'resume_operation',
+        args: { operation_id: active.operation_id },
+      });
+      const resumed = await call(interrupted.outcome.call.tool, interrupted.outcome.call.args);
+      assert.notEqual(resumed.operation_id, active.operation_id);
+      releaseWorker();
+      await before;
+      await sessions.wait(resumed.operation_id);
+      assert.equal(launches, 2);
+      assert.equal(staleCallbacksDenied, true);
+      const later = await call('get_operation', { operation_id: active.operation_id });
+      assert.equal(later.interruption, interrupted.interruption);
+      assert.equal(later.successor_id, resumed.operation_id);
+      assert.equal(store.get(active.operation_id).progress, null);
+      const ended = await call('get_operation', { operation_id: resumed.operation_id });
+      assert.equal(ended.status, 'completed');
+      assert.equal(verdictOf(ended.tool_result)?.exit_code, 3);
+      assert.deepEqual(
+        verdictOf(store.get(resumed.operation_id).response.body.result)?.final_draft,
+        lines
+      );
+      assert.equal(sessions.active.size, 0);
+      assert.equal(sessions.queued.size, 0);
+      await close();
+      await assert.rejects(
+        a.send({ jsonrpc: '2.0', id: randomInt(1, 2 ** 24), method: 'ping' }),
+        /Not connected/
+      );
+      t.diagnostic(`${phase}: durable successor read and SDK closed`);
+    });
+});
+
+test('scoped cleanup retries both real ledger saves after failed deletion changed memory', async (t) => {
+  const { BriefLedger } = await import('./brief_ledger.js');
+  const { RunLedger, RunStore } = await import('./run_store.js');
+  const disk = mkdtempSync(join(tmpdir(), 'scoped-cleanup-retry-'));
+  const parked = `${disk}-parked`;
+  t.after(() => {
+    rmSync(disk, { force: true, recursive: true });
+    rmSync(parked, { force: true, recursive: true });
+  });
+  const briefFile = join(disk, 'brief.json');
+  const runFile = join(disk, 'run.json');
+  const scope = randomBytes(16).toString('hex');
+  const sibling = randomBytes(16).toString('hex');
+  const runIds = [randomBytes(32).toString('hex'), randomBytes(32).toString('hex')];
+  const key = randomBytes(32).toString('hex');
+  let selected = scope;
+  const briefOpts = { file: briefFile, key, scope: () => selected };
+  const brief = new BriefLedger(briefOpts);
+  const ledger = new RunLedger(runFile);
+  const runs = new RunStore({ ledger });
+  const { lines: draw } = drawBatch({
+    lines: {
+      n: 2,
+      tag: 'sessions/storage-cleanup-ledger-retry',
+      words: '3-8',
+      plain: true,
+      keyed: true,
+    },
+  });
+  for (const [i, id] of runIds.entries()) {
+    selected = [scope, sibling][i];
+    const cur = [draw.lines[i].line];
+    await brief.capture({ runId: id, cur, input: cur, flagged: [1] });
+    ledger.mark(id, randomInt(1, 8), false, [], { scope: selected });
+  }
+  brief.save();
+  assert.equal(new BriefLedger(briefOpts).free.size, 2);
+  assert(new RunLedger(runFile).get(runIds[0]));
+  const options = { confirmDurable: true };
+  renameSync(disk, parked);
+  writeFileSync(disk, '');
+  try {
+    assert.equal(brief.forgetScope(scope, options), false);
+    assert.equal(runs.forgetScope(scope, options), false);
+    assert.equal(brief.free.size, 1);
+    assert.equal(ledger.get(runIds[0]), null);
+    assert.equal(JSON.parse(readFileSync(join(parked, 'brief.json'), 'utf8')).free.length, 2);
+    assert.equal(
+      Object.keys(JSON.parse(readFileSync(join(parked, 'run.json'), 'utf8')).runs).length,
+      2
+    );
+  } finally {
+    rmSync(disk);
+    renameSync(parked, disk);
+  }
+  assert.equal(brief.forgetScope(scope, options), true);
+  assert.equal(runs.forgetScope(scope, options), true);
+  assert.equal(new BriefLedger(briefOpts).free.size, 1);
+  const reopened = new RunLedger(runFile);
+  assert.equal(reopened.get(runIds[0]), null);
+  assert(reopened.get(runIds[1]));
+  console.log(JSON.stringify({ seed: draw.seed, scope, sibling, runIds }));
 });

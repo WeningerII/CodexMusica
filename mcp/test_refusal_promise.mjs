@@ -10,7 +10,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { LYRIC_PHASES } from './contract_version.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { LEXICON_MANIFEST } from './lexicon_basis.js';
@@ -649,6 +650,21 @@ row({
   },
 });
 row({
+  code: 'SESSION_FINISHED',
+  where: 'workflow_sessions.js record(): a delivered song whose storage cleanup is still held',
+  shape: 'bare',
+  phrases: ['Storage cleanup is not yet confirmed', 'begin_lyrics'],
+  reach: async (r) => {
+    const phase = LYRIC_PHASES[randomInt(LYRIC_PHASES.length)];
+    console.log(JSON.stringify({ heldCleanupPhase: phase }));
+    const id = r.seed('lyrics', undefined, { phase });
+    const { record, session } = r.sessions.record(id, 'lyrics');
+    r.store.latch('induced cleanup fault');
+    r.sessions.deleteSong(record, session, { tool: 'lyric_check', v: { exit_code: 0 } });
+    return r.call('lyric_check', { session_id: id, lines: draft });
+  },
+});
+row({
   code: 'SESSION_SCOPE',
   where: 'workflow_sessions.js record(): a recipe id on a lyric tool',
   shape: 'bare',
@@ -775,6 +791,20 @@ row({
     const id = r.seed('lyrics');
     await r.call('lyric_plan', { session_id: id, seed: 16 });
     return r.call('lyric_screen', { session_id: id, words: SCREEN_WORDS });
+  },
+});
+row({
+  code: 'CONTINUATION_UNAVAILABLE',
+  where: 'workflow_sessions.js submit(): a claimed successor does not continue this receipt',
+  shape: 'bare',
+  phrases: ['begin_lyrics'],
+  reach: async (r) => {
+    const id = r.seed('lyrics');
+    const other = r.seed('lyrics');
+    r.store.write({ ...r.store.get(id), successor_id: other });
+    const seed = randomInt(1, 2 ** 24);
+    console.log(JSON.stringify({ wrongSuccessorSeed: seed }));
+    return r.call('lyric_plan', { session_id: id, seed });
   },
 });
 row({
@@ -1444,7 +1474,8 @@ test('each refusal arrives in the shape the receipt sentence promises', async ()
   // a song deleted when its final result was delivered (SESSION_FINISHED).
   // Two B3 admission refusals are bare; the admitted replacement or opener is on the previous receipt.
   // A latched connector can refuse a definitely unadmitted opening.
-  assert.deepEqual(shapes, { receipt: 34, bare: 30 });
+  // Held certified cleanup and an invalid successor add two bare refusals.
+  assert.deepEqual(shapes, { receipt: 34, bare: 32 });
 });
 
 test('every coded refusal in the source has a row, and the gate has 18 texts', () => {

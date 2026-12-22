@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { performance } from 'node:perf_hooks';
 import express from 'express';
 import { LYRIC_PHASES } from './contract_version.js';
 import { validIdleStamp } from './song_idle_clock.js';
@@ -182,6 +183,17 @@ export function loadChatSecret(env = process.env) {
   return secret;
 }
 
+function requirePrivateJobDirectory(stat) {
+  if (!stat.isDirectory() || stat.mode & 0o077)
+    throw new Error('Job directory must be private (0700)');
+}
+
+function recordFileName(name) {
+  if (/^[a-f0-9]{64}\.json\.[a-f0-9]{24}\.tmp$/.test(name)) return false;
+  if (!/^[a-f0-9]{64}\.json$/.test(name)) throw new Error('Unexpected file in job directory');
+  return true;
+}
+
 export class JobStore {
   constructor(
     directory = null,
@@ -221,43 +233,198 @@ export class JobStore {
     this.failure = null;
     if (!this.directory) return;
     fs.mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    const stat = fs.lstatSync(this.directory);
-    if (!stat.isDirectory() || stat.mode & 0o077)
-      throw new Error('Job directory must be private (0700)');
+    requirePrivateJobDirectory(fs.lstatSync(this.directory));
     const files = fs.readdirSync(this.directory);
-    if (files.length > maxRecords * 2 + 16)
-      throw new Error('Job directory exceeds the configured record limit');
+    this.checkLoadFileCount(files.length);
+    const loadedAt = this.now();
+    let removed = false;
     for (const name of files) {
       const file = path.join(this.directory, name);
-      if (/^[a-f0-9]{64}\.json\.[a-f0-9]{24}\.tmp$/.test(name)) {
+      if (!recordFileName(name)) {
         fs.unlinkSync(file); // an uncommitted atomic replacement
+        removed = true;
         continue;
       }
-      if (!/^[a-f0-9]{64}\.json$/.test(name)) throw new Error('Unexpected file in job directory');
-      const info = fs.lstatSync(file);
-      if (!info.isFile() || info.mode & 0o077 || info.size > this.maxRecordBytes)
-        throw new Error('Invalid job record file');
-      const record = JSON.parse(fs.readFileSync(file, 'utf8'));
-      this.validate(record);
-      if (name !== `${record.request_id}.json`) throw new Error('Job record identity mismatch');
-      this.records.set(record.request_id, compactRecord(record));
-      this.sizes.set(record.request_id, Buffer.byteLength(JSON.stringify(record)));
-      this.bytes += this.sizes.get(record.request_id);
-      this.trackSong(record);
-    }
-    // The process cannot know which upstream work completed before its crash.
-    // Persist that uncertainty, retaining both the intent and last checkpoint.
-    for (const record of this.records.values()) {
-      if (record.state === 'pending') {
-        const interrupted = interruptedRecord(record, 'process_restarted', this.now());
-        if (record.song_scope && this.songIdleClock && !record.song_idle)
-          interrupted.song_idle_wall = record.song_idle_wall ?? record.updated_at;
-        this.write(interrupted);
+      this.checkRecordFile(fs.lstatSync(file));
+      const record = this.parseLoadedRecord(name, fs.readFileSync(file, 'utf8'), loadedAt);
+      const parentFile = this.admissionPredecessorFile(record, this.directory);
+      let parent = null;
+      if (parentFile) {
+        try {
+          this.checkRecordFile(fs.lstatSync(parentFile));
+          parent = this.parseLoadedRecord(
+            path.basename(parentFile),
+            fs.readFileSync(parentFile, 'utf8'),
+            loadedAt
+          );
+        } catch (err) {
+          if (err.code !== 'ENOENT') throw err;
+        }
+      }
+      if (!record || this.neverAdmittedChild(record, parent)) {
+        fs.unlinkSync(file);
+        removed = true;
+      } else {
+        this.keepLoadedRecord(this, record);
+        this.trackSong(record);
       }
     }
-    this.prune();
+    for (const record of this.reconcilePending(this, 'process_restarted', loadedAt))
+      this.saveReloadedRecord(this, record, (id, text) =>
+        atomicPrivateWrite(path.join(this.directory, `${id}.json`), text)
+      );
+    if (removed) this.syncDirectory();
     if (this.records.size > maxRecords || this.bytes > maxBytes)
       throw new Error('Job store exceeds configured capacity');
+  }
+
+  checkLoadFileCount(count) {
+    if (count > this.maxRecords * 2 + 16)
+      throw new Error('Job directory exceeds the configured record limit');
+  }
+
+  checkRecordFile(info) {
+    if (!info.isFile() || info.mode & 0o077 || info.size > this.maxRecordBytes)
+      throw new Error('Invalid job record file');
+  }
+
+  parseLoadedRecord(name, text, now) {
+    if (Buffer.byteLength(text) > this.maxRecordBytes) throw new Error('Invalid job record file');
+    const record = JSON.parse(text);
+    this.validate(record);
+    if (name !== `${record.request_id}.json`) throw new Error('Job record identity mismatch');
+    if (record.state !== 'pending' && this.idleAge(record, now) >= this.ttlOf(record)) return null;
+    return record;
+  }
+
+  keepLoadedRecord(target, record) {
+    const bytes = Buffer.byteLength(JSON.stringify(record));
+    if (target.records.size + 1 > this.maxRecords || target.bytes + bytes > this.maxBytes)
+      throw new Error('Job store exceeds configured capacity');
+    target.records.set(record.request_id, compactRecord(record));
+    target.sizes.set(record.request_id, bytes);
+    target.bytes += bytes;
+  }
+
+  admissionPredecessorFile(record, directory) {
+    if (
+      !this.ownsSongIdleClock ||
+      !record?.song_scope ||
+      record.state !== 'pending' ||
+      !record.intent.integration ||
+      !ID.test(record.intent.continuation_id) ||
+      record.successor_id ||
+      record.progress ||
+      record.proposer_usage ||
+      record.response ||
+      record.uncertain_proposal
+    )
+      return null;
+    const checkpoint = record.checkpoint;
+    if (
+      !checkpoint?.session ||
+      !Object.keys(checkpoint).every(
+        (key) =>
+          key === 'session' || (key === 'accepted_lines' && record.intent.action?.resumed === true)
+      )
+    )
+      return null;
+    return path.join(directory, `${record.intent.continuation_id}.json`);
+  }
+
+  neverAdmittedChild(record, predecessor) {
+    // begin writes the child then the parent link. Only after both durable
+    // writes return can submit queue its worker. Never infer that missing
+    // proof from a different scope, a missing parent or a later checkpoint.
+    return (
+      predecessor &&
+      predecessor.intent?.integration === record.intent.integration &&
+      predecessor.song_scope === record.song_scope &&
+      ['completed', 'interrupted'].includes(predecessor.state) &&
+      predecessor.successor_id !== record.request_id
+    );
+  }
+
+  // Never expose or mutate the serving maps as part of a reload. The same
+  // expiry and orphan classification drops records before charging capacity
+  // at boot or here. Only an initial pending child needs a second file read.
+  async stageReload(directory = this.directory, io = fs.promises) {
+    const staged = {
+      records: new Map(),
+      sizes: new Map(),
+      bytes: 0,
+      tempFiles: [],
+      songTracking: this.songIdleClock?.newConnectorTracking(),
+    };
+    requirePrivateJobDirectory(await io.lstat(directory));
+    let files = 0;
+    const now = this.now();
+    const read = async (file) => {
+      const handle = await io.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+      try {
+        this.checkRecordFile(await handle.stat());
+        return this.parseLoadedRecord(path.basename(file), await handle.readFile('utf8'), now);
+      } finally {
+        await handle.close();
+      }
+    };
+    for await (const { name } of await io.opendir(directory)) {
+      this.checkLoadFileCount(++files);
+      const file = path.join(directory, name);
+      if (!recordFileName(name)) {
+        staged.tempFiles.push(file);
+        continue;
+      }
+      const record = await read(file);
+      const parentFile = this.admissionPredecessorFile(record, directory);
+      let parent = null;
+      if (parentFile) {
+        try {
+          parent = await read(parentFile);
+        } catch (err) {
+          if (err.code !== 'ENOENT') throw err;
+        }
+      }
+      if (!record || this.neverAdmittedChild(record, parent)) staged.tempFiles.push(file);
+      else {
+        this.keepLoadedRecord(staged, record);
+        if (staged.songTracking) this.trackSong(record, staged.songTracking);
+      }
+    }
+    return staged;
+  }
+
+  *reconcilePending(target, reason, now) {
+    for (const stored of target.records.values()) {
+      if (stored.state !== 'pending') continue;
+      const record = interruptedRecord(stored, reason, now);
+      if (stored.song_scope && this.songIdleClock && !stored.song_idle)
+        record.song_idle_wall = stored.song_idle_wall ?? stored.updated_at;
+      yield record;
+    }
+  }
+
+  saveReloadedRecord(target, record, save) {
+    this.validate(record);
+    const id = record.request_id;
+    const text = JSON.stringify(record);
+    const bytes = Buffer.byteLength(text);
+    const total = target.bytes - target.sizes.get(id) + bytes;
+    if (bytes > this.maxRecordBytes || total > this.maxBytes)
+      throw new Error('Recovered interruption exceeds durable capacity');
+    const install = () => {
+      target.records.set(id, compactRecord(record));
+      target.sizes.set(id, bytes);
+      target.bytes = total;
+    };
+    const written = save(id, text);
+    if (written?.then) return written.then(install);
+    install();
+  }
+
+  async stagePendingRecovery(staged, save) {
+    for (const record of this.reconcilePending(staged, 'storage_recovered', this.now()))
+      await this.saveReloadedRecord(staged, record, save);
   }
 
   validate(record) {
@@ -289,6 +456,7 @@ export class JobStore {
   }
 
   latch(message) {
+    if (!this.failure) this.latchedAt = performance.now();
     this.failure ||= message;
     if (this.ownsSongIdleClock) this.songIdleClock?.pause();
   }
@@ -298,12 +466,16 @@ export class JobStore {
     return stamp ? { song_idle: stamp } : {};
   }
 
-  trackSong(record) {
+  trackSong(
+    record,
+    target = this.ownsSongIdleClock ? this.songIdleClock?.connectorScopes : undefined
+  ) {
     if (record.song_scope && this.songIdleClock)
       this.songIdleClock.track(
         record.song_scope,
         record.song_idle,
-        record.song_idle_wall ?? record.updated_at
+        record.song_idle_wall ?? record.updated_at,
+        target
       );
   }
 
@@ -525,11 +697,25 @@ export class JobStore {
     }
   }
 
+  syncDirectory() {
+    try {
+      const fd = fs.openSync(this.directory, 'r');
+      try {
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+    } catch (err) {
+      this.latch(err.message);
+      throw err;
+    }
+  }
+
   // Deletes these records outright, file and all: no stub is left, so the id
   // reads as never issued. Used for a lyric song once its exit 0 result is
   // delivered (workflow_sessions.js). Pending records are never deleted.
   // Returns how many were deleted.
-  forget(ids) {
+  forget(ids, { confirmDurable = false, onRemoved } = {}) {
     this.assertHealthy();
     let count = 0;
     for (const id of ids) {
@@ -547,20 +733,9 @@ export class JobStore {
       this.records.delete(id);
       this.sizes.delete(id);
       count++;
+      onRemoved?.(id);
     }
-    if (count && this.directory) {
-      try {
-        const fd = fs.openSync(this.directory, 'r');
-        try {
-          fs.fsyncSync(fd);
-        } finally {
-          fs.closeSync(fd);
-        }
-      } catch (err) {
-        this.latch(err.message);
-        throw err;
-      }
-    }
+    if ((count || confirmDurable) && this.directory) this.syncDirectory();
     return count;
   }
 

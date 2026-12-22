@@ -15,6 +15,7 @@
 // passes `state` back loses nothing. Losing it is disclosed (`run_carried`
 // false on a fresh stamp), never silently restarted.
 
+import { assertSessionWrite, requestContext } from './execution_context.js';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -254,6 +255,7 @@ export class RunLedger {
   // refused before work), so the check itself retries one durable save of
   // the in-memory ledger; only that write's success makes it healthy again.
   recover() {
+    assertSessionWrite();
     if (!this.healthy && this.file && !this.loadFailed) this.save();
     return this.healthy;
   }
@@ -298,6 +300,7 @@ export class RunLedger {
     return true;
   }
   dropIdleSongs() {
+    assertSessionWrite();
     const now = this.now();
     let changed = false;
     for (const [scope, song] of this.songs) {
@@ -308,19 +311,23 @@ export class RunLedger {
   }
   // The song is active now: its entries stay another songIdleMs.
   touchSong(scope) {
+    assertSessionWrite();
     const song = SONG_SCOPE(scope) ? this.songs.get(scope) : null;
     if (song) {
       song[0] = this.now();
       song[3] = this.songIdleClock?.stamp() ?? song[3];
     }
   }
-  forgetScope(scope) {
-    if (!SONG_SCOPE(scope) || !this.dropSong(scope)) return false;
-    this.save();
-    return true;
+  forgetScope(scope, { confirmDurable = false } = {}) {
+    assertSessionWrite();
+    if (!SONG_SCOPE(scope)) return false;
+    const changed = this.dropSong(scope);
+    if (changed || (confirmDurable && this.file && !this.healthy)) this.save();
+    return confirmDurable ? !this.file || (!this.loadFailed && this.healthy) : changed;
   }
-  // runId may be null: a call with no run record still uses up its wires.
+
   mark(runId, revision, finished = false, usedKeys = [], { paid = false, scope = null } = {}) {
+    assertSessionWrite();
     const t = this.now();
     const runs = paid ? this.paidRuns : this.runs;
     const used = paid ? this.paidUsed : this.used;
@@ -473,7 +480,7 @@ export class RunStore {
     this.now = now;
     this.ledger = ledger;
     this.wireKey = (w) => (typeof w === 'string' ? wireKey(w) : null);
-    this.locks = new Set();
+    this.locks = new Map();
     this.map = new Map(); // opaque run_id -> record, insertion order = recency
     // record -> its text, measured once per pair of draft arrays: the sweep
     // runs on every get and put, and a full cache holds ~59,000 lines.
@@ -495,6 +502,7 @@ export class RunStore {
   }
   // What the ledger knows of a run this store no longer holds (or null).
   mark(runId) {
+    assertSessionWrite();
     return runId ? this.ledger.get(runId) : null;
   }
   // True when a continuation wire this call carries was already moved past.
@@ -506,25 +514,32 @@ export class RunStore {
       return this.ledger.recover();
     return this.ledger.healthy !== false;
   }
+  locked(runId) {
+    const lock = this.locks.get(runId);
+    if (!lock) return false;
+    if (lock.allowed?.() !== false) return true;
+    this.locks.delete(runId);
+    return false;
+  }
+
   acquire(runId) {
+    assertSessionWrite();
     if (!runId) return () => {};
-    if (this.locks.has(runId)) return null;
-    this.locks.add(runId);
-    let released = false;
+    if (this.locked(runId)) return null;
+    const lock = { allowed: requestContext().sessionWriteAllowed };
+    this.locks.set(runId, lock);
     return () => {
-      if (!released) {
-        released = true;
-        this.locks.delete(runId);
-      }
+      if (this.locks.get(runId) === lock) this.locks.delete(runId);
     };
   }
   _sweep() {
+    assertSessionWrite();
     const t = this.now();
     // An active operation owns both the record and its revision until its
     // final write. Evicting that record mid-call makes put() reset the
     // revision to 1, allowing a stale revision to name a different state.
     for (const [k, r] of this.map) {
-      if (this.locks.has(k)) continue;
+      if (this.locked(k)) continue;
       const age =
         r.song_scope && this.songIdleClock
           ? this.songIdleClock.scopeAge(r.song_scope, r.song_idle, r.updated_at, t)
@@ -533,7 +548,7 @@ export class RunStore {
     }
     for (const k of this.map.keys()) {
       if (this.map.size <= this.cap) break;
-      if (!this.locks.has(k)) this.map.delete(k);
+      if (!this.locked(k)) this.map.delete(k);
     }
     // The text budget, in the same order and under the same exemption. At
     // most PYTHON_MAX_ADMITTED (16) runs are locked at once, and 16 records of
@@ -543,7 +558,7 @@ export class RunStore {
     if (units <= this.textBudget) return;
     for (const [k, r] of this.map) {
       if (units <= this.textBudget) break;
-      if (this.locks.has(k)) continue;
+      if (this.locked(k)) continue;
       this.map.delete(k);
       units -= this._text(r);
     }
@@ -574,6 +589,7 @@ export class RunStore {
   // `inputs`: the state/checkpoint wires the call continued from; each one
   // this record moves past is recorded as used.
   put(key, rec, inputs = [], { paid = false } = {}) {
+    assertSessionWrite();
     const previous = rec.run_id ? this.map.get(rec.run_id) : null;
     const scope = this.scopeOf() ?? previous?.song_scope ?? null;
     const stamp = scope && this.songIdleClock?.stamp();
@@ -611,6 +627,7 @@ export class RunStore {
   // A clean finish: the record goes, the ledger remembers it finished and
   // that the wires it finished on are used. runId may be null (no record).
   finish(runId, inputs = [], { paid = false } = {}) {
+    assertSessionWrite();
     const revision = runId
       ? (this.map.get(runId)?.revision ?? this.ledger.get(runId)?.revision)
       : null;
@@ -621,24 +638,30 @@ export class RunStore {
     if (runId) this.map.delete(runId);
   }
   del(runId) {
+    assertSessionWrite();
     this.map.delete(runId);
   }
   // Deletes every record of one song, and its ledger entries.
-  forgetScope(scope) {
-    if (!SONG_SCOPE(scope)) return 0;
+  forgetScope(scope, { confirmDurable = false } = {}) {
+    assertSessionWrite();
+    if (!SONG_SCOPE(scope)) return confirmDurable ? false : 0;
     let count = 0;
     for (const [k, r] of [...this.map])
-      if (r.song_scope === scope && !this.locks.has(k)) {
+      if (r.song_scope === scope && !this.locked(k)) {
         this.map.delete(k);
         count++;
       }
-    if (typeof this.ledger.forgetScope === 'function') this.ledger.forgetScope(scope);
-    return count;
+    if (!confirmDurable) {
+      if (typeof this.ledger.forgetScope === 'function') this.ledger.forgetScope(scope);
+      return count;
+    }
+    if ([...this.map.values()].some((record) => record.song_scope === scope)) return false;
+    return this.ledger.forgetScope(scope, { confirmDurable }) === true;
   }
   sweepIdleSongs() {
     const now = this.now();
     for (const [key, record] of this.map) {
-      if (!record.song_scope || this.locks.has(key)) continue;
+      if (!record.song_scope || this.locked(key)) continue;
       const age =
         this.songIdleClock?.scopeAge(record.song_scope, record.song_idle, record.updated_at, now) ??
         now - record.updated_at;
@@ -649,6 +672,7 @@ export class RunStore {
 
   // The song is active now: what it keeps here stays another songIdleMs.
   touchSong(scope) {
+    assertSessionWrite();
     if (!SONG_SCOPE(scope)) return;
     const t = this.now();
     for (const r of this.map.values())

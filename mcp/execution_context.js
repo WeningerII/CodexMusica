@@ -51,3 +51,12 @@ export function remainingExecutionMs(context = requestContext()) {
   if (Number.isFinite(context.deadlineMs)) return Math.max(0, context.deadlineMs - Date.now());
   return Infinity;
 }
+
+// Only connector workers carry this fence. Ordinary tool calls and website
+// chat do not acquire it. Settling existing paid reservations is exempt.
+export function assertSessionWrite(context = requestContext()) {
+  if (context.sessionWriteAllowed?.() === false)
+    throw Object.assign(new Error('Connector storage no longer owns this operation'), {
+      code: 'JOB_PERSISTENCE_UNAVAILABLE',
+    });
+}

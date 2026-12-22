@@ -25,6 +25,7 @@
 // and no CHAT_SECRET, CHAT_SECRET_FILE or LYRIC_RUNTIME_DIR that secret is new
 // on every start, so every restart reads as a key change and drops the store;
 // createBriefLedger logs that at start.
+import { assertSessionWrite } from './execution_context.js';
 import { createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -314,6 +315,7 @@ export class BriefLedger {
   // or removed); one whose save failed retries the save; one whose key failed
   // retries the key. Entries captured meanwhile are kept over loaded ones.
   recover() {
+    assertSessionWrite();
     if (this.isHealthy) return true;
     if (!this.key && !this.loadKey()) return false;
     if (this.loadFailed) {
@@ -414,6 +416,7 @@ export class BriefLedger {
 
   // The song is active now: its entries stay another songIdleMs.
   touchSong(scope) {
+    assertSessionWrite();
     if (!SONG_SCOPE(scope) || !this.key) return;
     if (this.songIdleClock && !this.songIdleClock.running) return;
     const wall = this.now();
@@ -424,8 +427,10 @@ export class BriefLedger {
   }
 
   // Deletes every entry the song with this scope captured. Returns the count.
-  forgetScope(scope) {
-    if (!SONG_SCOPE(scope) || !this.key) return 0;
+  forgetScope(scope, { confirmDurable = false } = {}) {
+    assertSessionWrite();
+    if (!SONG_SCOPE(scope)) return confirmDurable ? false : 0;
+    if (!this.key || (this.file && this.loadFailed)) return confirmDurable ? false : 0;
     const sc = this.mac('s', scope);
     let count = 0;
     for (const map of [this.free, this.paid])
@@ -435,8 +440,8 @@ export class BriefLedger {
           count++;
         }
     this.songSeen.delete(sc);
-    if (count) this.save();
-    return count;
+    if (count || (confirmDurable && this.file && !this.isHealthy)) this.save();
+    return confirmDurable ? !this.file || this.isHealthy : count;
   }
 
   get(id) {
@@ -477,6 +482,7 @@ export class BriefLedger {
   }
 
   sweepIdleSongs() {
+    assertSessionWrite();
     let count = 0;
     const now = this.now();
     for (const map of [this.free, this.paid])
@@ -495,6 +501,7 @@ export class BriefLedger {
   // oldest of the rest. Entries are in recency order. `keep` is the entry a
   // capture has just written: it is never the one dropped to make room.
   prune(keep = null) {
+    assertSessionWrite();
     const now = this.now();
     let changed = false;
     for (const [sc, t] of this.songSeen) {
@@ -602,6 +609,7 @@ export class BriefLedger {
   // The first line set is the draft the run starts from; inherited lines are
   // numbered in it. Every candidate must pass on every line set.
   check({ runId = null, lineSets = [], wires = [] } = {}) {
+    assertSessionWrite();
     if (this.prune()) this.save();
     const sets = lineSets.filter(Array.isArray).map((l) => this.digests(l).fo);
     const sc = this.songKey();
@@ -704,6 +712,7 @@ export class BriefLedger {
     inherited = { prot: [], undo: [] },
     persist = true,
   } = {}) {
+    assertSessionWrite();
     if (!runId || !this.key) return;
     if (!STATUSES.has(status)) throw new Error(`unknown brief status ${status}`);
     const sc = this.songKey();
@@ -792,6 +801,7 @@ export class BriefLedger {
   // that id, whose first half is the entry's id. No entry, no wire; a wire the
   // entry already holds is left as it is.
   mint({ runId = null, ref = null, wire } = {}) {
+    assertSessionWrite();
     if (!this.key || typeof wire !== 'string') return false;
     const id = runId
       ? runDigest(runId)
@@ -813,6 +823,11 @@ export class BriefLedger {
     if (!this.file || this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
+      try {
+        assertSessionWrite();
+      } catch {
+        return; // An old connector callback does not publish its buffered write.
+      }
       this.save();
     }, this.saveGapMs);
     this.saveTimer.unref?.();
@@ -820,6 +835,7 @@ export class BriefLedger {
 
   // A certified run: its entry and the ones it superseded go.
   forget({ runId, supersedes = [] } = {}) {
+    assertSessionWrite();
     if (runId) this.drop(runDigest(runId));
     for (const s of supersedes || []) if (s && this.get(s.id)?.t === s.t) this.drop(s.id);
     this.save();
