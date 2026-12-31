@@ -1,0 +1,2581 @@
+{
+  "schema_version": 1,
+  "dataset": "SRD 5.1 experience and derived same-CR solo advancement counts",
+  "source_document": {
+    "title": "System Reference Document 5.1 (SRD 5.1)",
+    "edition": "2014 rules; 5.1, not SRD 5.2",
+    "license": "CC-BY-4.0",
+    "pdf_url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf",
+    "pdf_page_count": 403,
+    "pdf_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+    "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.",
+    "attribution_source": {
+      "section": "Legal Information",
+      "pdf_page": 1
+    }
+  },
+  "source_sections": {
+    "advancement": {
+      "section": "Beyond 1st Level > Character Advancement",
+      "pdf_page": 56
+    },
+    "multiclass_level": {
+      "section": "Multiclassing > Experience Points",
+      "pdf_page": 57
+    },
+    "challenge": {
+      "section": "Monsters > Challenge",
+      "pdf_page": 258
+    },
+    "award": {
+      "section": "Monsters > Challenge > Experience Points",
+      "pdf_page": 258
+    },
+    "cr_table": {
+      "section": "Monsters > Challenge > Experience Points > Experience Points by Challenge Rating",
+      "pdf_page": 258
+    }
+  },
+  "rules": [
+    {
+      "id": "character_advancement",
+      "statement": "A character advances in level when the specified cumulative experience point total is reached.",
+      "source": "advancement"
+    },
+    {
+      "id": "multiclass_advancement",
+      "statement": "Experience point cost to gain a level uses total character level rather than a single class level.",
+      "source": "multiclass_level"
+    },
+    {
+      "id": "ordinary_monster_award",
+      "statement": "A monster’s XP value is based on its challenge rating; XP is typically awarded for defeating it. The GM may also award XP for neutralizing the threat in another manner.",
+      "source": "award"
+    },
+    {
+      "id": "summoned_monster_award",
+      "statement": "Unless something specifies otherwise, a magically summoned monster is worth the XP in its stat block.",
+      "source": "award"
+    },
+    {
+      "id": "challenge_rating_zero",
+      "statement": "CR 0 monsters with no effective attacks are worth 0 XP; CR 0 monsters with attacks are worth 10 XP.",
+      "source": "challenge"
+    },
+    {
+      "id": "challenge_rating_context",
+      "statement": "Challenge rating describes threat in relation to an appropriately equipped, well-rested party of four; this is not a solo encounter guarantee.",
+      "source": "challenge"
+    }
+  ],
+  "character_advancement": [
+    {
+      "level": 1,
+      "cumulative_xp": 0,
+      "source": "advancement"
+    },
+    {
+      "level": 2,
+      "cumulative_xp": 300,
+      "source": "advancement"
+    },
+    {
+      "level": 3,
+      "cumulative_xp": 900,
+      "source": "advancement"
+    },
+    {
+      "level": 4,
+      "cumulative_xp": 2700,
+      "source": "advancement"
+    },
+    {
+      "level": 5,
+      "cumulative_xp": 6500,
+      "source": "advancement"
+    },
+    {
+      "level": 6,
+      "cumulative_xp": 14000,
+      "source": "advancement"
+    },
+    {
+      "level": 7,
+      "cumulative_xp": 23000,
+      "source": "advancement"
+    },
+    {
+      "level": 8,
+      "cumulative_xp": 34000,
+      "source": "advancement"
+    },
+    {
+      "level": 9,
+      "cumulative_xp": 48000,
+      "source": "advancement"
+    },
+    {
+      "level": 10,
+      "cumulative_xp": 64000,
+      "source": "advancement"
+    },
+    {
+      "level": 11,
+      "cumulative_xp": 85000,
+      "source": "advancement"
+    },
+    {
+      "level": 12,
+      "cumulative_xp": 100000,
+      "source": "advancement"
+    },
+    {
+      "level": 13,
+      "cumulative_xp": 120000,
+      "source": "advancement"
+    },
+    {
+      "level": 14,
+      "cumulative_xp": 140000,
+      "source": "advancement"
+    },
+    {
+      "level": 15,
+      "cumulative_xp": 165000,
+      "source": "advancement"
+    },
+    {
+      "level": 16,
+      "cumulative_xp": 195000,
+      "source": "advancement"
+    },
+    {
+      "level": 17,
+      "cumulative_xp": 225000,
+      "source": "advancement"
+    },
+    {
+      "level": 18,
+      "cumulative_xp": 265000,
+      "source": "advancement"
+    },
+    {
+      "level": 19,
+      "cumulative_xp": 305000,
+      "source": "advancement"
+    },
+    {
+      "level": 20,
+      "cumulative_xp": 355000,
+      "source": "advancement"
+    }
+  ],
+  "challenge_ratings": [
+    {
+      "challenge_rating": "0",
+      "challenge_rating_numerator": 0,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        0,
+        10
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 0,
+          "condition": "CR 0, no effective attacks",
+          "award_source": "cr_table",
+          "condition_source": "challenge",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": false,
+              "opponents_from_level_1": null,
+              "opponents_from_exact_previous_level_threshold": null,
+              "additional_opponents_in_continuous_run": null,
+              "xp_after_minimum_opponents_from_level_1": null,
+              "xp_surplus_over_target": null
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": false,
+              "opponents_from_level_1": null,
+              "opponents_from_exact_previous_level_threshold": null,
+              "additional_opponents_in_continuous_run": null,
+              "xp_after_minimum_opponents_from_level_1": null,
+              "xp_surplus_over_target": null
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": false,
+              "opponents_from_level_1": null,
+              "opponents_from_exact_previous_level_threshold": null,
+              "additional_opponents_in_continuous_run": null,
+              "xp_after_minimum_opponents_from_level_1": null,
+              "xp_surplus_over_target": null
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": false,
+              "opponents_from_level_1": null,
+              "opponents_from_exact_previous_level_threshold": null,
+              "additional_opponents_in_continuous_run": null,
+              "xp_after_minimum_opponents_from_level_1": null,
+              "xp_surplus_over_target": null
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        },
+        {
+          "xp_per_opponent": 10,
+          "condition": "CR 0, has attacks",
+          "award_source": "cr_table",
+          "condition_source": "challenge",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 30,
+              "opponents_from_exact_previous_level_threshold": 30,
+              "additional_opponents_in_continuous_run": 30,
+              "xp_after_minimum_opponents_from_level_1": 300,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 90,
+              "opponents_from_exact_previous_level_threshold": 60,
+              "additional_opponents_in_continuous_run": 60,
+              "xp_after_minimum_opponents_from_level_1": 900,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 270,
+              "opponents_from_exact_previous_level_threshold": 180,
+              "additional_opponents_in_continuous_run": 180,
+              "xp_after_minimum_opponents_from_level_1": 2700,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 650,
+              "opponents_from_exact_previous_level_threshold": 380,
+              "additional_opponents_in_continuous_run": 380,
+              "xp_after_minimum_opponents_from_level_1": 6500,
+              "xp_surplus_over_target": 0
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "1/8",
+      "challenge_rating_numerator": 1,
+      "challenge_rating_denominator": 8,
+      "xp_awards": [
+        25
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 25,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 12,
+              "opponents_from_exact_previous_level_threshold": 12,
+              "additional_opponents_in_continuous_run": 12,
+              "xp_after_minimum_opponents_from_level_1": 300,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 36,
+              "opponents_from_exact_previous_level_threshold": 24,
+              "additional_opponents_in_continuous_run": 24,
+              "xp_after_minimum_opponents_from_level_1": 900,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 108,
+              "opponents_from_exact_previous_level_threshold": 72,
+              "additional_opponents_in_continuous_run": 72,
+              "xp_after_minimum_opponents_from_level_1": 2700,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 260,
+              "opponents_from_exact_previous_level_threshold": 152,
+              "additional_opponents_in_continuous_run": 152,
+              "xp_after_minimum_opponents_from_level_1": 6500,
+              "xp_surplus_over_target": 0
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "1/4",
+      "challenge_rating_numerator": 1,
+      "challenge_rating_denominator": 4,
+      "xp_awards": [
+        50
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 50,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 6,
+              "opponents_from_exact_previous_level_threshold": 6,
+              "additional_opponents_in_continuous_run": 6,
+              "xp_after_minimum_opponents_from_level_1": 300,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 18,
+              "opponents_from_exact_previous_level_threshold": 12,
+              "additional_opponents_in_continuous_run": 12,
+              "xp_after_minimum_opponents_from_level_1": 900,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 54,
+              "opponents_from_exact_previous_level_threshold": 36,
+              "additional_opponents_in_continuous_run": 36,
+              "xp_after_minimum_opponents_from_level_1": 2700,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 130,
+              "opponents_from_exact_previous_level_threshold": 76,
+              "additional_opponents_in_continuous_run": 76,
+              "xp_after_minimum_opponents_from_level_1": 6500,
+              "xp_surplus_over_target": 0
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "1/2",
+      "challenge_rating_numerator": 1,
+      "challenge_rating_denominator": 2,
+      "xp_awards": [
+        100
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 100,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 3,
+              "opponents_from_exact_previous_level_threshold": 3,
+              "additional_opponents_in_continuous_run": 3,
+              "xp_after_minimum_opponents_from_level_1": 300,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 9,
+              "opponents_from_exact_previous_level_threshold": 6,
+              "additional_opponents_in_continuous_run": 6,
+              "xp_after_minimum_opponents_from_level_1": 900,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 27,
+              "opponents_from_exact_previous_level_threshold": 18,
+              "additional_opponents_in_continuous_run": 18,
+              "xp_after_minimum_opponents_from_level_1": 2700,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 65,
+              "opponents_from_exact_previous_level_threshold": 38,
+              "additional_opponents_in_continuous_run": 38,
+              "xp_after_minimum_opponents_from_level_1": 6500,
+              "xp_surplus_over_target": 0
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "1",
+      "challenge_rating_numerator": 1,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        200
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 200,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 2,
+              "opponents_from_exact_previous_level_threshold": 2,
+              "additional_opponents_in_continuous_run": 2,
+              "xp_after_minimum_opponents_from_level_1": 400,
+              "xp_surplus_over_target": 100
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 5,
+              "opponents_from_exact_previous_level_threshold": 3,
+              "additional_opponents_in_continuous_run": 3,
+              "xp_after_minimum_opponents_from_level_1": 1000,
+              "xp_surplus_over_target": 100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 14,
+              "opponents_from_exact_previous_level_threshold": 9,
+              "additional_opponents_in_continuous_run": 9,
+              "xp_after_minimum_opponents_from_level_1": 2800,
+              "xp_surplus_over_target": 100
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 33,
+              "opponents_from_exact_previous_level_threshold": 19,
+              "additional_opponents_in_continuous_run": 19,
+              "xp_after_minimum_opponents_from_level_1": 6600,
+              "xp_surplus_over_target": 100
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "2",
+      "challenge_rating_numerator": 2,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        450
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 450,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 450,
+              "xp_surplus_over_target": 150
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 2,
+              "opponents_from_exact_previous_level_threshold": 2,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 900,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 6,
+              "opponents_from_exact_previous_level_threshold": 4,
+              "additional_opponents_in_continuous_run": 4,
+              "xp_after_minimum_opponents_from_level_1": 2700,
+              "xp_surplus_over_target": 0
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 15,
+              "opponents_from_exact_previous_level_threshold": 9,
+              "additional_opponents_in_continuous_run": 9,
+              "xp_after_minimum_opponents_from_level_1": 6750,
+              "xp_surplus_over_target": 250
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "3",
+      "challenge_rating_numerator": 3,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        700
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 700,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 700,
+              "xp_surplus_over_target": 400
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 2,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 1400,
+              "xp_surplus_over_target": 500
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 4,
+              "opponents_from_exact_previous_level_threshold": 3,
+              "additional_opponents_in_continuous_run": 2,
+              "xp_after_minimum_opponents_from_level_1": 2800,
+              "xp_surplus_over_target": 100
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 10,
+              "opponents_from_exact_previous_level_threshold": 6,
+              "additional_opponents_in_continuous_run": 6,
+              "xp_after_minimum_opponents_from_level_1": 7000,
+              "xp_surplus_over_target": 500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "4",
+      "challenge_rating_numerator": 4,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        1100
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 1100,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 1100,
+              "xp_surplus_over_target": 800
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 1100,
+              "xp_surplus_over_target": 200
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 3,
+              "opponents_from_exact_previous_level_threshold": 2,
+              "additional_opponents_in_continuous_run": 2,
+              "xp_after_minimum_opponents_from_level_1": 3300,
+              "xp_surplus_over_target": 600
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 6,
+              "opponents_from_exact_previous_level_threshold": 4,
+              "additional_opponents_in_continuous_run": 3,
+              "xp_after_minimum_opponents_from_level_1": 6600,
+              "xp_surplus_over_target": 100
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "5",
+      "challenge_rating_numerator": 5,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        1800
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 1800,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 1800,
+              "xp_surplus_over_target": 1500
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 1800,
+              "xp_surplus_over_target": 900
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 2,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 3600,
+              "xp_surplus_over_target": 900
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 4,
+              "opponents_from_exact_previous_level_threshold": 3,
+              "additional_opponents_in_continuous_run": 2,
+              "xp_after_minimum_opponents_from_level_1": 7200,
+              "xp_surplus_over_target": 700
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "6",
+      "challenge_rating_numerator": 6,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        2300
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 2300,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 2300,
+              "xp_surplus_over_target": 2000
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 2300,
+              "xp_surplus_over_target": 1400
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 2,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 4600,
+              "xp_surplus_over_target": 1900
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 3,
+              "opponents_from_exact_previous_level_threshold": 2,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 6900,
+              "xp_surplus_over_target": 400
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "7",
+      "challenge_rating_numerator": 7,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        2900
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 2900,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 2900,
+              "xp_surplus_over_target": 2600
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 2900,
+              "xp_surplus_over_target": 2000
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 2900,
+              "xp_surplus_over_target": 200
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 3,
+              "opponents_from_exact_previous_level_threshold": 2,
+              "additional_opponents_in_continuous_run": 2,
+              "xp_after_minimum_opponents_from_level_1": 8700,
+              "xp_surplus_over_target": 2200
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "8",
+      "challenge_rating_numerator": 8,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        3900
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 3900,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 3900,
+              "xp_surplus_over_target": 3600
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 3900,
+              "xp_surplus_over_target": 3000
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 3900,
+              "xp_surplus_over_target": 1200
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 2,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 7800,
+              "xp_surplus_over_target": 1300
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "9",
+      "challenge_rating_numerator": 9,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        5000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 5000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 5000,
+              "xp_surplus_over_target": 4700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 5000,
+              "xp_surplus_over_target": 4100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 5000,
+              "xp_surplus_over_target": 2300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 2,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 10000,
+              "xp_surplus_over_target": 3500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "10",
+      "challenge_rating_numerator": 10,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        5900
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 5900,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 5900,
+              "xp_surplus_over_target": 5600
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 5900,
+              "xp_surplus_over_target": 5000
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 5900,
+              "xp_surplus_over_target": 3200
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 2,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 11800,
+              "xp_surplus_over_target": 5300
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "11",
+      "challenge_rating_numerator": 11,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        7200
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 7200,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 7200,
+              "xp_surplus_over_target": 6900
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 7200,
+              "xp_surplus_over_target": 6300
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 7200,
+              "xp_surplus_over_target": 4500
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 7200,
+              "xp_surplus_over_target": 700
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "12",
+      "challenge_rating_numerator": 12,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        8400
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 8400,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 8400,
+              "xp_surplus_over_target": 8100
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 8400,
+              "xp_surplus_over_target": 7500
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 8400,
+              "xp_surplus_over_target": 5700
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 8400,
+              "xp_surplus_over_target": 1900
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "13",
+      "challenge_rating_numerator": 13,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        10000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 10000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 10000,
+              "xp_surplus_over_target": 9700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 10000,
+              "xp_surplus_over_target": 9100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 10000,
+              "xp_surplus_over_target": 7300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 10000,
+              "xp_surplus_over_target": 3500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "14",
+      "challenge_rating_numerator": 14,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        11500
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 11500,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 11500,
+              "xp_surplus_over_target": 11200
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 11500,
+              "xp_surplus_over_target": 10600
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 11500,
+              "xp_surplus_over_target": 8800
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 11500,
+              "xp_surplus_over_target": 5000
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "15",
+      "challenge_rating_numerator": 15,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        13000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 13000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 13000,
+              "xp_surplus_over_target": 12700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 13000,
+              "xp_surplus_over_target": 12100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 13000,
+              "xp_surplus_over_target": 10300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 13000,
+              "xp_surplus_over_target": 6500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "16",
+      "challenge_rating_numerator": 16,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        15000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 15000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 15000,
+              "xp_surplus_over_target": 14700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 15000,
+              "xp_surplus_over_target": 14100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 15000,
+              "xp_surplus_over_target": 12300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 15000,
+              "xp_surplus_over_target": 8500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "17",
+      "challenge_rating_numerator": 17,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        18000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 18000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 18000,
+              "xp_surplus_over_target": 17700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 18000,
+              "xp_surplus_over_target": 17100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 18000,
+              "xp_surplus_over_target": 15300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 18000,
+              "xp_surplus_over_target": 11500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "18",
+      "challenge_rating_numerator": 18,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        20000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 20000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 20000,
+              "xp_surplus_over_target": 19700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 20000,
+              "xp_surplus_over_target": 19100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 20000,
+              "xp_surplus_over_target": 17300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 20000,
+              "xp_surplus_over_target": 13500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "19",
+      "challenge_rating_numerator": 19,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        22000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 22000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 22000,
+              "xp_surplus_over_target": 21700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 22000,
+              "xp_surplus_over_target": 21100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 22000,
+              "xp_surplus_over_target": 19300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 22000,
+              "xp_surplus_over_target": 15500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "20",
+      "challenge_rating_numerator": 20,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        25000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 25000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 25000,
+              "xp_surplus_over_target": 24700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 25000,
+              "xp_surplus_over_target": 24100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 25000,
+              "xp_surplus_over_target": 22300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 25000,
+              "xp_surplus_over_target": 18500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "21",
+      "challenge_rating_numerator": 21,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        33000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 33000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 33000,
+              "xp_surplus_over_target": 32700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 33000,
+              "xp_surplus_over_target": 32100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 33000,
+              "xp_surplus_over_target": 30300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 33000,
+              "xp_surplus_over_target": 26500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "22",
+      "challenge_rating_numerator": 22,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        41000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 41000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 41000,
+              "xp_surplus_over_target": 40700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 41000,
+              "xp_surplus_over_target": 40100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 41000,
+              "xp_surplus_over_target": 38300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 41000,
+              "xp_surplus_over_target": 34500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "23",
+      "challenge_rating_numerator": 23,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        50000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 50000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 50000,
+              "xp_surplus_over_target": 49700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 50000,
+              "xp_surplus_over_target": 49100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 50000,
+              "xp_surplus_over_target": 47300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 50000,
+              "xp_surplus_over_target": 43500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "24",
+      "challenge_rating_numerator": 24,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        62000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 62000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 62000,
+              "xp_surplus_over_target": 61700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 62000,
+              "xp_surplus_over_target": 61100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 62000,
+              "xp_surplus_over_target": 59300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 62000,
+              "xp_surplus_over_target": 55500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "25",
+      "challenge_rating_numerator": 25,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        75000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 75000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 75000,
+              "xp_surplus_over_target": 74700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 75000,
+              "xp_surplus_over_target": 74100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 75000,
+              "xp_surplus_over_target": 72300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 75000,
+              "xp_surplus_over_target": 68500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "26",
+      "challenge_rating_numerator": 26,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        90000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 90000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 90000,
+              "xp_surplus_over_target": 89700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 90000,
+              "xp_surplus_over_target": 89100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 90000,
+              "xp_surplus_over_target": 87300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 90000,
+              "xp_surplus_over_target": 83500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "27",
+      "challenge_rating_numerator": 27,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        105000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 105000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 105000,
+              "xp_surplus_over_target": 104700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 105000,
+              "xp_surplus_over_target": 104100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 105000,
+              "xp_surplus_over_target": 102300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 105000,
+              "xp_surplus_over_target": 98500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "28",
+      "challenge_rating_numerator": 28,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        120000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 120000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 120000,
+              "xp_surplus_over_target": 119700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 120000,
+              "xp_surplus_over_target": 119100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 120000,
+              "xp_surplus_over_target": 117300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 120000,
+              "xp_surplus_over_target": 113500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "29",
+      "challenge_rating_numerator": 29,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        135000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 135000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 135000,
+              "xp_surplus_over_target": 134700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 135000,
+              "xp_surplus_over_target": 134100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 135000,
+              "xp_surplus_over_target": 132300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 135000,
+              "xp_surplus_over_target": 128500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    },
+    {
+      "challenge_rating": "30",
+      "challenge_rating_numerator": 30,
+      "challenge_rating_denominator": 1,
+      "xp_awards": [
+        155000
+      ],
+      "source": "cr_table",
+      "xp_cases": [
+        {
+          "xp_per_opponent": 155000,
+          "condition": "ordinary listed XP award",
+          "award_source": "cr_table",
+          "condition_source": "cr_table",
+          "opponent_counts": [
+            {
+              "target_level": 2,
+              "cumulative_xp_threshold": 300,
+              "previous_level_xp_threshold": 0,
+              "interval_xp": 300,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 1,
+              "xp_after_minimum_opponents_from_level_1": 155000,
+              "xp_surplus_over_target": 154700
+            },
+            {
+              "target_level": 3,
+              "cumulative_xp_threshold": 900,
+              "previous_level_xp_threshold": 300,
+              "interval_xp": 600,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 155000,
+              "xp_surplus_over_target": 154100
+            },
+            {
+              "target_level": 4,
+              "cumulative_xp_threshold": 2700,
+              "previous_level_xp_threshold": 900,
+              "interval_xp": 1800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 155000,
+              "xp_surplus_over_target": 152300
+            },
+            {
+              "target_level": 5,
+              "cumulative_xp_threshold": 6500,
+              "previous_level_xp_threshold": 2700,
+              "interval_xp": 3800,
+              "reachable_with_this_award_only": true,
+              "opponents_from_level_1": 1,
+              "opponents_from_exact_previous_level_threshold": 1,
+              "additional_opponents_in_continuous_run": 0,
+              "xp_after_minimum_opponents_from_level_1": 155000,
+              "xp_surplus_over_target": 148500
+            }
+          ],
+          "count_source": "derived_same_cr_formula"
+        }
+      ]
+    }
+  ],
+  "derived_same_cr_formula": {
+    "source_sections": [
+      "advancement",
+      "cr_table",
+      "challenge",
+      "award"
+    ],
+    "assumptions": [
+      "One player character begins at exactly level 1 and 0 XP.",
+      "Each counted opponent awards its entire listed XP to that character, and all opponents counted in a given scenario award the same XP.",
+      "No other XP sources, party splits, encounter difficulty multipliers, bonus XP, XP penalties, or XP reset at level changes are included.",
+      "Counts are purely arithmetic minima, not recommendations to choose or defeat particular challenge ratings or claims about safe solo fights.",
+      "Per-level interval uses the exact prior level threshold, which may differ from a continuous run when previous opponents earned surplus XP."
+    ],
+    "opponents_from_level_1": "ceil(cumulative_xp_threshold / xp_per_opponent)",
+    "opponents_from_exact_previous_level_threshold": "ceil((cumulative_xp_threshold - previous_level_xp_threshold) / xp_per_opponent)",
+    "additional_opponents_in_continuous_run": "ceil(cumulative_xp_threshold / xp_per_opponent) - ceil(previous_level_xp_threshold / xp_per_opponent)",
+    "zero_award_semantics": "For a positive XP target, no finite number of 0-XP opponents reaches it using that award alone. null counts mean not reachable, not zero opponents.",
+    "scope_limitations": {
+      "expected_minutes_to_advance": "not in the SRD",
+      "mandatory_xp_per_job_or_trade": "not in the SRD",
+      "solo_encounter_fairness_by_cr": "not in the SRD"
+    }
+  },
+  "validation_summary": {
+    "character_levels": 20,
+    "distinct_challenge_ratings": 34,
+    "xp_award_cases": 35,
+    "calculated_target_rows": 140,
+    "verified_against_pdf_pages": [
+      56,
+      57,
+      258
+    ],
+    "validation": "Tables extracted and checked against complete printed values; positive-XP counts independently checked against ceiling and minimality inequalities."
+  }
+}
