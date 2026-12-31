@@ -1,0 +1,77 @@
+JOB F — RELEASED OPEN-WORLD RPG: FIRST DISCOVERABLE GOAL WITHOUT A FIXED STORY
+Fault under investigation: absence of a discoverable fight, job or conversation in the opening play session.
+
+Evidence scope: five released games, ten primary developer/publisher documents or announcements below. Entire article bodies (not unrelated articles sharing a news archive, linked videos or comment sections) were read. No design proposal. No gameplay was performed for this research and no play-time measurement was made. The first 15 minutes are the investigation window, not a verified industry benchmark. The sources establish where goals become available in the opening or immediate post-tutorial experience; except for a qualitative developer reference to a few minutes, none establishes when a first-time player actually discovers one. Where a source describes a tutorial, distinguish tutorial completion from elapsed time after starting the game.
+
+1. CAVES OF QUD — procedurally generated starting community and quests
+
+Source 1: developer announcement, The Generated Villages and Alternate Starts Feature Arc, July 10, 2018.
+https://store.steampowered.com/news/posts/?appids=333640&enddate=1532740738&feed=steam_community_announcements
+Evidence (announcement, opening and feature list):
+"Starting villages are guaranteed to have two questgivers, a warden, and a merchant."
+What the complete announcement documents: the alternative start is one of several generated community types; each community has generated inhabitants, local history, architecture and quests. Its opening quests support early progression and can connect to the main story, but the developer explicitly presents exploration outside that story as an alternative. The guarantee provides opportunities to converse, trade or receive work at the location where play begins. It is a guarantee of availability, not of player discovery, acceptance or completion. These alternatives were initially positioned as attractive to returning players rather than solely as a beginner tutorial.
+
+Source 2: developer announcement, Caves of Qud 1.0 OUT NOW!, December 5, 2024.
+https://store.steampowered.com/news/posts/?appids=333640&enddate=1738187164&feed=steam_community_announcements
+Evidence (release summary):
+"The conclusion of the main quest, with multiple endings"
+Context: the 1.0 release announcement confirms the released status and that the game itself has a main quest and a separate beginner tutorial. This is evidence for a procedural, optional opening, not an example of a game with absolutely no authored story.
+
+2. ULTIMA ONLINE — starter services point toward skill-specific objectives
+
+Source 3: official player documentation, Novice Adventuring (undated; accessed December 31, 2026).
+https://uo.com/wiki/ultima-online-wiki/beginning-the-adventure/novice-adventuring/
+Evidence (Skill Training):
+"Most combat skills can be gained quickly by undertaking Accelerated Gain Quests."
+Context: in this introductory guide, the publisher identifies the game as a sandbox. A helper NPC near the starter town bank directs the player to the relevant trainer; other simple work includes escorting an NPC within the starter town. This gives the opening character a reason to choose a skill, speak to someone, and pursue work without following a fixed central narrative. The guide also describes nearby hostiles that ordinarily do not initiate attacks on characters with new-player protection unless attacked. This is an option in the new-player setting, not a guarantee that a newcomer encounters combat unprompted.
+
+Source 4: official player documentation, Accelerated Gains for New Characters (undated; accessed December 31, 2026).
+https://uo.com/wiki/ultima-online-wiki/gameplay/quests/accelerated-gains-for-new-characters/
+Evidence (opening):
+"These quests grant an accelerated gain up to 50% skill within a designated training area and a reward relating to the skill trained."
+Context: the helper can identify the available starter quests, their givers and where to find them. The player accepts by interacting with the appropriate instructor, trains in the specified area, sees an indicator when in that area, and returns to the instructor for the reward. The guide lists multiple branches such as crafting and combat; the goal follows the character's chosen skill rather than a mandatory story route. No evidence here measures how long a newcomer takes to locate the helper.
+
+3. ALBION ONLINE — initial choices of activity after the tutorial
+
+Source 5: developer publication, Changelog: Abyssal Depths Update, June 30, 2025 (release-day changelog, New Player Experience section).
+https://store.steampowered.com/news/posts/?appids=761890&enddate=1751283368&feed=steam_community_announcements
+Evidence:
+"Your chosen Path can be changed at any time"
+Context: the released patch replaced previous post-tutorial quests with an introductory journal. When the character receives it, the player chooses one of three activity paths: PvE and marketplace involvement; PvP supported by PvE and gear progression; or gathering and fishing without combat. An introductory path can be changed, or new characters can bypass this category to access the full journal. The same changelog says tutorial pacing and HUD hints were improved, buildings and certain NPCs received explanatory tooltips, and active objectives were brought into one HUD tracker. The goal mechanism is a voluntary activity track, not a fixed protagonist story. This is explicitly a post-tutorial feature: no evidence the tutorial plus this choice fits in 15 minutes for a novice, or that it is entirely unguided from the very first screen.
+
+4. KENSHI — economy and self-selected goals instead of starter narrative
+
+Source 6: developer FAQ, dated August 24, 2009 (historical development-era document; accessed December 31, 2026).
+https://lofigames.com/faq/
+Evidence (early progression answer):
+"There are other ways to get started than simply looking for fights, money should be your main goal early on."
+Context: the developer points to trading, hiring protection and investing in property/research/production, with further sections describing emergent conflicts between autonomous groups which players may join or ignore. That is documented design intent for a sandbox rather than a fixed quest sequence. The historical FAQ includes other dated development-era claims and must not on its own be treated as definitive evidence of the present build.
+
+Source 7: developer post, Kenshi is 55% off! Top tips for new players inside, new keyboard layout graphic & Community Spotlight #9, June 12, 2023 (Getting Started in Kenshi, Copper subsection).
+https://lofigames.com/kenshi-is-55-off-top-tips-for-new-players-inside-new-keyboard-layout-graphic-community-spotlight-9/
+Evidence:
+"there are a number of different and exciting ways to make yourself rich."
+Context: on the released game the developer identifies mining as one practical way to make early money, but warns against reducing the game to mining alone; the same beginner tips describe equipment management, character jobs, and combat survival. This corroborates self-directed early economic goals in the released game. It is external guidance, not evidence that an in-game cue automatically directs a new player to a mine or job. No measured opening-time result.
+
+5. BATTLE BROTHERS — a documented onboarding failure and optional brief introduction (PARTIAL ANALOGUE)
+
+Source 8: developer post, Dev Blog #72: Progress Update – Tutorial, Music, Experienced Mercs, February 19, 2016 (Introduction and Tutorial section).
+https://battlebrothersgame.com/dev-blog-72-progress-update-tutorial-music-experienced-mercs/
+Evidence:
+"it can be skipped after the first few minutes and you’re free to go anywhere in the world you want."
+Context: the developer describes a concrete prior observation: some beginners missed the original tutorial contract and attacked nearby opponents before recruiting, with poor outcomes. The planned replacement gives a first battle and several short contract steps introducing recruitment, equipment, camping and repairs. The statement is developer-reported qualitative timing for when the introduction can be skipped, not a stopwatch result, not a count of players, and not an exact 15-minute guarantee. This introduction itself is a scripted short narrative, so it is not a fully story-free opening.
+
+Source 9: developer post, Dev Blog #113: Company Origins, Part I, February 8, 2019.
+https://battlebrothersgame.com/dev-blog-113-company-origins-part-i/
+Evidence:
+"This origin remains available in the game, and it’s a good way to start for new players"
+Context: this later developer description corroborates the introductory origin had become the established start. It also announces an alternative immediately placing the player into the world without the original introductory conflict, alongside further origins with different starting resources and constraints. The alternative is better evidence of freedom from a required initial story than it is of visible first-job guidance. The post is pre-expansion and distinguishes announced from established features.
+
+Source 10: developer release notice, Warriors of the North Release, May 9, 2019.
+https://battlebrothersgame.com/warriors-of-the-north-release/
+Evidence:
+"The ‘Warriors of the North’ DLC for Battle Brothers has been released into the world!"
+Context: confirms the expansion referenced in the prior source was subsequently released. It does not independently enumerate every proposed origin, so the prior description is not claimed as a fresh test of each shipped feature.
+
+EVIDENCE BOUNDARY
+These documents support four separate kinds of opening-goal evidence: generated local opportunities present at the starting location (1); a starter helper directing players to optional skill-specific jobs and fights (2); a selectable, reversible post-tutorial activity program (3); and externally communicated self-directed economic objectives (4). The last example (5) adds developer-reported missed-contract observation and a fixed but short, skippable introduction; it is explicitly a partial analogy. Availability of a task is not proof of discoverability or completion. No source in this set supplies representative time-to-first-goal distributions, a standardized first-fifteen-minute target, or evidence that all players can discover a goal within that time. None verifies the game under investigation or diagnoses the cause of its observed fault.
