@@ -1,0 +1,3335 @@
+{
+  "schema_version": 1,
+  "document": "System Reference Document 5.1 (2014 rules)",
+  "source": {
+    "url": "https://media.wizards.com/2023/downloads/dnd/SRD_CC_v5.1.pdf",
+    "pdf_sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+    "page_count": 403,
+    "attribution": "This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.",
+    "license": "CC-BY-4.0",
+    "attribution_page": 1
+  },
+  "scope": "General SRD rules governing rests, 14 ordinary conditions, death saving throws and zero-hit-point states, concentration, and six-level exhaustion, including direct cross-references. Specific spell descriptions and class-feature resource progressions belong to parallel spell and class datasets; general rules apply subject to their explicit exceptions. Statements describe predicates to test, not observed game behavior. A mode of gm_discretion identifies optional adjudications, not automatic failures. Advantages and disadvantages are before cancellation of opposed sources.",
+  "rules": [
+    {
+      "id": "rest.short_min_duration",
+      "category": "rest",
+      "statement": "A short rest lasts at least 1 hour.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Short Rest"
+      }
+    },
+    {
+      "id": "rest.short_activity",
+      "category": "rest",
+      "statement": "During a short rest, a character does nothing more strenuous than eating, drinking, reading, or tending wounds.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Short Rest"
+      }
+    },
+    {
+      "id": "rest.short_die_cap",
+      "category": "rest",
+      "statement": "A character’s maximum number of Hit Dice equals its character level.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Short Rest"
+      }
+    },
+    {
+      "id": "rest.short_dice_available",
+      "category": "rest",
+      "statement": "A character may spend one or more available Hit Dice at the end of a short rest, up to its maximum number of Hit Dice.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Short Rest"
+      }
+    },
+    {
+      "id": "rest.short_die_heal",
+      "category": "rest",
+      "statement": "For each Hit Die spent during a short rest, roll the die and add the character’s Constitution modifier to determine the hit points regained.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Short Rest"
+      }
+    },
+    {
+      "id": "rest.short_choose_more",
+      "category": "rest",
+      "statement": "After each short-rest Hit Die roll, the player may decide whether to spend another available Hit Die.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Short Rest"
+      }
+    },
+    {
+      "id": "rest.long_min_duration",
+      "category": "rest",
+      "statement": "A long rest lasts at least 8 hours.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Long Rest"
+      }
+    },
+    {
+      "id": "rest.long_activity",
+      "category": "rest",
+      "statement": "During a long rest, a character sleeps or performs light activity: reading, talking, eating, or standing watch for no more than 2 hours.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Long Rest"
+      }
+    },
+    {
+      "id": "rest.long_interruption",
+      "category": "rest",
+      "statement": "If a long rest is interrupted by at least 1 hour of walking, fighting, casting spells, or similar adventuring activity, the rest must begin again for benefits.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Long Rest"
+      }
+    },
+    {
+      "id": "rest.long_hp",
+      "category": "rest",
+      "statement": "At the end of a qualifying long rest, the character regains all lost hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Long Rest"
+      }
+    },
+    {
+      "id": "rest.long_dice_recovery",
+      "category": "rest",
+      "statement": "At the end of a qualifying long rest, a character regains spent Hit Dice up to half its total dice, with a minimum recovery allowance of one die.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Long Rest"
+      }
+    },
+    {
+      "id": "rest.long_frequency",
+      "category": "rest",
+      "statement": "A character cannot benefit from more than one long rest in a 24-hour period.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Long Rest"
+      }
+    },
+    {
+      "id": "rest.long_start_hp",
+      "category": "rest",
+      "statement": "A character must have at least 1 hit point at the start of a long rest to receive its benefits.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Long Rest"
+      }
+    },
+    {
+      "id": "rest.long_spell_slots",
+      "category": "rest",
+      "statement": "Finishing a long rest restores expended spell slots under the general spell-slot rule. Class-specific additional recovery rules are evaluated separately.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          100
+        ],
+        "section": "Spellcasting > Spell Slots"
+      }
+    },
+    {
+      "id": "rest.long_temporary_hp",
+      "category": "rest",
+      "statement": "Temporary hit points with no duration specified by the granting feature expire upon completion of a long rest if not depleted earlier.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "rest.long_exhaustion",
+      "category": "rest",
+      "statement": "Finishing a long rest reduces exhaustion by one level if the creature has ingested food and drink, subject to the food/water restriction in The Environment.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "rest.trance_duration",
+      "category": "rest",
+      "statement": "A character with Trance needs no sleep and can instead meditate deeply for 4 hours a day.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          4
+        ],
+        "section": "Races > Elf > Elf Traits > Trance"
+      }
+    },
+    {
+      "id": "rest.trance_sleep_benefit",
+      "category": "rest",
+      "statement": "After that 4-hour meditation, the character gains the same benefit as a human from 8 hours of sleep.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          4
+        ],
+        "section": "Races > Elf > Elf Traits > Trance"
+      }
+    },
+    {
+      "id": "rest.recuperating_check",
+      "category": "rest",
+      "statement": "After 3 days of downtime spent recuperating, a character may make a DC 15 Constitution saving throw.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          88
+        ],
+        "section": "Between Adventures > Downtime Activities > Recuperating"
+      }
+    },
+    {
+      "id": "rest.recuperating_end_hp_block",
+      "category": "rest",
+      "statement": "On success, a character may choose to end one effect preventing it from regaining hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          88
+        ],
+        "section": "Between Adventures > Downtime Activities > Recuperating"
+      }
+    },
+    {
+      "id": "rest.recuperating_save_advantage",
+      "category": "rest",
+      "statement": "On success, instead of ending a healing block, a character may choose 24 hours of advantage on saving throws against one disease or poison currently affecting it.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          88
+        ],
+        "section": "Between Adventures > Downtime Activities > Recuperating"
+      }
+    },
+    {
+      "id": "condition_general.duration",
+      "category": "condition_general",
+      "statement": "A condition persists until countered or until the duration specified by the imposing effect expires.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions"
+      }
+    },
+    {
+      "id": "condition_general.independent_durations",
+      "category": "condition_general",
+      "statement": "When multiple effects impose the same condition, each instance has its own duration.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions"
+      }
+    },
+    {
+      "id": "condition_general.ordinary_nonstacking",
+      "category": "condition_general",
+      "statement": "Multiple instances of the same ordinary condition do not make its effects worse.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions"
+      }
+    },
+    {
+      "id": "condition_general.ordinary_binary",
+      "category": "condition_general",
+      "statement": "A creature either has an ordinary condition or does not; exhaustion is separately measured in levels.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions"
+      }
+    },
+    {
+      "id": "condition_general.advantage_two_d20",
+      "category": "condition_general",
+      "statement": "With advantage and no disadvantage, roll two d20s and use the higher.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          76
+        ],
+        "section": "Using Ability Scores > Advantage and Disadvantage"
+      }
+    },
+    {
+      "id": "condition_general.disadvantage_two_d20",
+      "category": "condition_general",
+      "statement": "With disadvantage and no advantage, roll two d20s and use the lower.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          76
+        ],
+        "section": "Using Ability Scores > Advantage and Disadvantage"
+      }
+    },
+    {
+      "id": "condition_general.advantage_nonstacking",
+      "category": "condition_general",
+      "statement": "Multiple advantages on one roll still add only one additional d20.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          76
+        ],
+        "section": "Using Ability Scores > Advantage and Disadvantage"
+      }
+    },
+    {
+      "id": "condition_general.disadvantage_nonstacking",
+      "category": "condition_general",
+      "statement": "Multiple disadvantages on one roll still add only one additional d20.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          76
+        ],
+        "section": "Using Ability Scores > Advantage and Disadvantage"
+      }
+    },
+    {
+      "id": "condition_general.opposing_cancel",
+      "category": "condition_general",
+      "statement": "If a roll has both advantage and disadvantage, use one d20 regardless of how many sources of either apply.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          76
+        ],
+        "section": "Using Ability Scores > Advantage and Disadvantage"
+      }
+    },
+    {
+      "id": "blinded.cannot_see",
+      "category": "blinded",
+      "statement": "A blinded creature cannot see.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Blinded"
+      }
+    },
+    {
+      "id": "blinded.sight_checks_fail",
+      "category": "blinded",
+      "statement": "A blinded creature automatically fails an ability check requiring sight.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Blinded"
+      }
+    },
+    {
+      "id": "blinded.incoming_advantage",
+      "category": "blinded",
+      "statement": "Attack rolls against a blinded creature have advantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Blinded"
+      }
+    },
+    {
+      "id": "blinded.outgoing_disadvantage",
+      "category": "blinded",
+      "statement": "A blinded creature’s attack rolls have disadvantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Blinded"
+      }
+    },
+    {
+      "id": "charmed.cannot_attack_charmer",
+      "category": "charmed",
+      "statement": "A charmed creature cannot attack the creature that charmed it.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Charmed"
+      }
+    },
+    {
+      "id": "charmed.cannot_harm_charmer",
+      "category": "charmed",
+      "statement": "A charmed creature cannot target its charmer with harmful abilities or magical effects.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Charmed"
+      }
+    },
+    {
+      "id": "charmed.charmer_social_advantage",
+      "category": "charmed",
+      "statement": "The charmer has advantage on ability checks to interact socially with the charmed creature.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Charmed"
+      }
+    },
+    {
+      "id": "deafened.cannot_hear",
+      "category": "deafened",
+      "statement": "A deafened creature cannot hear.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Deafened"
+      }
+    },
+    {
+      "id": "deafened.hearing_checks_fail",
+      "category": "deafened",
+      "statement": "A deafened creature automatically fails ability checks requiring hearing.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Deafened"
+      }
+    },
+    {
+      "id": "frightened.checks_disadvantage",
+      "category": "frightened",
+      "statement": "While the fear source is in line of sight, a frightened creature has disadvantage on ability checks.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Frightened"
+      }
+    },
+    {
+      "id": "frightened.attacks_disadvantage",
+      "category": "frightened",
+      "statement": "While the fear source is in line of sight, a frightened creature has disadvantage on attack rolls.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Frightened"
+      }
+    },
+    {
+      "id": "frightened.cannot_approach",
+      "category": "frightened",
+      "statement": "A frightened creature cannot willingly move closer to the source of its fear.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Frightened"
+      }
+    },
+    {
+      "id": "grappled.speed_zero",
+      "category": "grappled",
+      "statement": "A grappled creature’s speed becomes 0.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Grappled"
+      }
+    },
+    {
+      "id": "grappled.no_speed_bonus",
+      "category": "grappled",
+      "statement": "A grappled creature cannot benefit from speed bonuses.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Grappled"
+      }
+    },
+    {
+      "id": "grappled.end_grappler_incapacitated",
+      "category": "grappled",
+      "statement": "Grappling ends if the grappler becomes incapacitated.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Grappled"
+      }
+    },
+    {
+      "id": "grappled.end_out_of_reach",
+      "category": "grappled",
+      "statement": "Grappling ends if an effect removes the grappled creature from the grappler’s or grappling effect’s reach.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Grappled"
+      }
+    },
+    {
+      "id": "grappled.initiate_attack_action",
+      "category": "grappled",
+      "statement": "A grapple can be attempted as a special melee attack using the Attack action.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          95
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling"
+      }
+    },
+    {
+      "id": "grappled.replaces_one_attack",
+      "category": "grappled",
+      "statement": "If the Attack action allows multiple attacks, one grapple attempt replaces one attack.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          95
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling"
+      }
+    },
+    {
+      "id": "grappled.size_limit",
+      "category": "grappled",
+      "statement": "The grapple target must be no more than one size larger than the grappler.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          95
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling"
+      }
+    },
+    {
+      "id": "grappled.reach_limit",
+      "category": "grappled",
+      "statement": "The grapple target must be within the grappler’s reach.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          95
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling"
+      }
+    },
+    {
+      "id": "grappled.hand_requirement",
+      "category": "grappled",
+      "statement": "Initiating a grapple requires at least one free hand.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          95
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling"
+      }
+    },
+    {
+      "id": "grappled.contest",
+      "category": "grappled",
+      "statement": "A grapple attempt is a Strength (Athletics) check contested by the target’s chosen Strength (Athletics) or Dexterity (Acrobatics) check, not an attack roll.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          95
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling"
+      }
+    },
+    {
+      "id": "grappled.successful_applies",
+      "category": "grappled",
+      "statement": "A successful grapple imposes the grappled condition.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          95
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling"
+      }
+    },
+    {
+      "id": "grappled.release_free",
+      "category": "grappled",
+      "statement": "A grappler can release a grappled target whenever it wishes without spending an action.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          95
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling"
+      }
+    },
+    {
+      "id": "grappled.escape_action",
+      "category": "grappled",
+      "statement": "A grappled creature may use an action to attempt escape.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          95
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling"
+      }
+    },
+    {
+      "id": "grappled.escape_contest",
+      "category": "grappled",
+      "statement": "Escaping a grapple requires winning a chosen Strength (Athletics) or Dexterity (Acrobatics) check contested by the grappler’s Strength (Athletics) check.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          95
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling"
+      }
+    },
+    {
+      "id": "grappled.can_drag",
+      "category": "grappled",
+      "statement": "When moving, a grappler can drag or carry its grappled target.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling > Moving a Grappled Creature"
+      }
+    },
+    {
+      "id": "grappled.drag_speed_halved",
+      "category": "grappled",
+      "statement": "Moving with a grappled target halves the grappler’s speed unless the target is two or more sizes smaller.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Grappling > Moving a Grappled Creature"
+      }
+    },
+    {
+      "id": "grappled.tie",
+      "category": "grappled",
+      "statement": "A tied grapple or escape contest leaves the previous situation unchanged.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          77
+        ],
+        "section": "Using Ability Scores > Ability Checks > Contests"
+      }
+    },
+    {
+      "id": "grappled.feat_prerequisite",
+      "category": "grappled",
+      "statement": "The Grappler feat requires Strength 13 or higher.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          75
+        ],
+        "section": "Feats > Grappler"
+      }
+    },
+    {
+      "id": "grappled.feat_advantage",
+      "category": "grappled",
+      "statement": "A creature with the usable Grappler feat has advantage on attack rolls against a creature it is grappling.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          75
+        ],
+        "section": "Feats > Grappler"
+      }
+    },
+    {
+      "id": "grappled.feat_pin_check",
+      "category": "grappled",
+      "statement": "A creature with the usable Grappler feat can spend an action to attempt to pin a creature it is grappling by making another grapple check.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          75
+        ],
+        "section": "Feats > Grappler"
+      }
+    },
+    {
+      "id": "grappled.feat_pin_restrained",
+      "category": "grappled",
+      "statement": "If the Grappler feat pin succeeds, both the grappler and target are restrained until the grapple ends.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          75
+        ],
+        "section": "Feats > Grappler"
+      }
+    },
+    {
+      "id": "incapacitated.no_actions",
+      "category": "incapacitated",
+      "statement": "An incapacitated creature cannot take actions.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Incapacitated"
+      }
+    },
+    {
+      "id": "incapacitated.no_reactions",
+      "category": "incapacitated",
+      "statement": "An incapacitated creature cannot take reactions.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Incapacitated"
+      }
+    },
+    {
+      "id": "incapacitated.no_bonus_actions",
+      "category": "incapacitated",
+      "statement": "A creature deprived of the ability to take actions cannot take bonus actions.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          91
+        ],
+        "section": "Combat > The Order of Combat > Your Turn > Bonus Actions"
+      }
+    },
+    {
+      "id": "incapacitated.lose_dodge",
+      "category": "incapacitated",
+      "statement": "A creature loses Dodge benefits when incapacitated or when its speed becomes 0.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          93
+        ],
+        "section": "Combat > Actions in Combat > Dodge"
+      }
+    },
+    {
+      "id": "invisible.sight",
+      "category": "invisible",
+      "statement": "An invisible creature cannot be seen without magic or a special sense.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Invisible"
+      }
+    },
+    {
+      "id": "invisible.hiding_obscured",
+      "category": "invisible",
+      "statement": "For hiding purposes, an invisible creature is heavily obscured.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Invisible"
+      }
+    },
+    {
+      "id": "invisible.noise_location",
+      "category": "invisible",
+      "statement": "Noise made by an invisible creature can reveal its location.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Invisible"
+      }
+    },
+    {
+      "id": "invisible.tracks_location",
+      "category": "invisible",
+      "statement": "Tracks left by an invisible creature can reveal its location.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Invisible"
+      }
+    },
+    {
+      "id": "invisible.incoming_disadvantage",
+      "category": "invisible",
+      "statement": "Attack rolls against an invisible creature have disadvantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Invisible"
+      }
+    },
+    {
+      "id": "invisible.outgoing_advantage",
+      "category": "invisible",
+      "statement": "An invisible creature’s attack rolls have advantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Invisible"
+      }
+    },
+    {
+      "id": "paralyzed.incapacitated",
+      "category": "paralyzed",
+      "statement": "A paralyzed creature is incapacitated.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Paralyzed"
+      }
+    },
+    {
+      "id": "paralyzed.no_movement",
+      "category": "paralyzed",
+      "statement": "A paralyzed creature cannot move.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Paralyzed"
+      }
+    },
+    {
+      "id": "paralyzed.no_speech",
+      "category": "paralyzed",
+      "statement": "A paralyzed creature cannot speak.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Paralyzed"
+      }
+    },
+    {
+      "id": "paralyzed.strength_save_fail",
+      "category": "paralyzed",
+      "statement": "A paralyzed creature automatically fails Strength saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Paralyzed"
+      }
+    },
+    {
+      "id": "paralyzed.dexterity_save_fail",
+      "category": "paralyzed",
+      "statement": "A paralyzed creature automatically fails Dexterity saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Paralyzed"
+      }
+    },
+    {
+      "id": "paralyzed.incoming_advantage",
+      "category": "paralyzed",
+      "statement": "Attack rolls against a paralyzed creature have advantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Paralyzed"
+      }
+    },
+    {
+      "id": "paralyzed.near_hit_critical",
+      "category": "paralyzed",
+      "statement": "An attack that hits a paralyzed creature is a critical hit if the attacker is within 5 feet of it.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Paralyzed"
+      }
+    },
+    {
+      "id": "petrified.solid_inanimate",
+      "category": "petrified",
+      "statement": "A petrified creature is transformed into a solid inanimate substance, usually stone.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.gear_transformed",
+      "category": "petrified",
+      "statement": "Nonmagical objects worn or carried by a creature transform with it when it is petrified.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.weight_multiplier",
+      "category": "petrified",
+      "statement": "Petrification multiplies the creature’s weight by 10.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.aging_stops",
+      "category": "petrified",
+      "statement": "A petrified creature ceases aging.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.incapacitated",
+      "category": "petrified",
+      "statement": "A petrified creature is incapacitated.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.no_movement",
+      "category": "petrified",
+      "statement": "A petrified creature cannot move.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.no_speech",
+      "category": "petrified",
+      "statement": "A petrified creature cannot speak.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.unaware",
+      "category": "petrified",
+      "statement": "A petrified creature is unaware of its surroundings.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.incoming_advantage",
+      "category": "petrified",
+      "statement": "Attack rolls against a petrified creature have advantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.strength_save_fail",
+      "category": "petrified",
+      "statement": "A petrified creature automatically fails Strength saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.dexterity_save_fail",
+      "category": "petrified",
+      "statement": "A petrified creature automatically fails Dexterity saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.resist_damage",
+      "category": "petrified",
+      "statement": "A petrified creature has resistance to all damage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.poison_immune",
+      "category": "petrified",
+      "statement": "A petrified creature is immune to poison.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.disease_immune",
+      "category": "petrified",
+      "statement": "A petrified creature is immune to disease.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.existing_poison_suspended",
+      "category": "petrified",
+      "statement": "Poison already in a creature’s system when it is petrified is suspended, not neutralized.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "petrified.existing_disease_suspended",
+      "category": "petrified",
+      "statement": "Disease already in a creature’s system when it is petrified is suspended, not neutralized.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Petrified"
+      }
+    },
+    {
+      "id": "poisoned.attacks_disadvantage",
+      "category": "poisoned",
+      "statement": "A poisoned creature has disadvantage on attack rolls.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Poisoned"
+      }
+    },
+    {
+      "id": "poisoned.checks_disadvantage",
+      "category": "poisoned",
+      "statement": "A poisoned creature has disadvantage on ability checks.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Poisoned"
+      }
+    },
+    {
+      "id": "prone.crawl_or_stand",
+      "category": "prone",
+      "statement": "A prone creature’s ordinary movement option is crawling unless it stands up.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Prone"
+      }
+    },
+    {
+      "id": "prone.stand_ends",
+      "category": "prone",
+      "statement": "Standing up ends the prone condition.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Prone"
+      }
+    },
+    {
+      "id": "prone.outgoing_disadvantage",
+      "category": "prone",
+      "statement": "A prone creature has disadvantage on attack rolls.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Prone"
+      }
+    },
+    {
+      "id": "prone.incoming_near_advantage",
+      "category": "prone",
+      "statement": "An attacker within 5 feet of a prone target has advantage on its attack roll.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Prone"
+      }
+    },
+    {
+      "id": "prone.incoming_far_disadvantage",
+      "category": "prone",
+      "statement": "An attacker more than 5 feet from a prone target has disadvantage on its attack roll.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Prone"
+      }
+    },
+    {
+      "id": "prone.drop_free",
+      "category": "prone",
+      "statement": "A creature can drop prone without spending movement.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          91,
+          92
+        ],
+        "section": "Combat > Movement and Position > Being Prone"
+      }
+    },
+    {
+      "id": "prone.stand_cost",
+      "category": "prone",
+      "statement": "Standing up from prone costs movement equal to half the creature’s speed.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          91,
+          92
+        ],
+        "section": "Combat > Movement and Position > Being Prone"
+      }
+    },
+    {
+      "id": "prone.stand_insufficient",
+      "category": "prone",
+      "statement": "A prone creature cannot stand up if insufficient movement remains.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          91,
+          92
+        ],
+        "section": "Combat > Movement and Position > Being Prone"
+      }
+    },
+    {
+      "id": "prone.stand_speed_zero",
+      "category": "prone",
+      "statement": "A prone creature cannot stand up if its speed is 0.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          91,
+          92
+        ],
+        "section": "Combat > Movement and Position > Being Prone"
+      }
+    },
+    {
+      "id": "prone.crawl_cost",
+      "category": "prone",
+      "statement": "Every foot of crawling costs one additional foot of movement.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          91,
+          92
+        ],
+        "section": "Combat > Movement and Position > Being Prone"
+      }
+    },
+    {
+      "id": "prone.crawl_difficult_terrain",
+      "category": "prone",
+      "statement": "Crawling one foot in difficult terrain costs three feet of movement.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          91,
+          92
+        ],
+        "section": "Combat > Movement and Position > Being Prone"
+      }
+    },
+    {
+      "id": "prone.magical_move",
+      "category": "prone",
+      "statement": "A prone creature can move using magic that provides movement, such as teleportation.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          91,
+          92
+        ],
+        "section": "Combat > Movement and Position > Being Prone"
+      }
+    },
+    {
+      "id": "prone.fly_fall",
+      "category": "prone",
+      "statement": "A flying creature knocked prone falls unless it can hover or is held aloft by magic.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          92
+        ],
+        "section": "Combat > Movement and Position > Flying Movement"
+      }
+    },
+    {
+      "id": "prone.fly_immobile_fall",
+      "category": "prone",
+      "statement": "A flying creature whose speed becomes 0 or whose ability to move is removed falls unless it can hover or is held aloft by magic.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          92
+        ],
+        "section": "Combat > Movement and Position > Flying Movement"
+      }
+    },
+    {
+      "id": "prone.fall_landing",
+      "category": "prone",
+      "statement": "A creature lands prone at the end of a fall unless it avoids taking damage from the fall.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          86
+        ],
+        "section": "The Environment > Falling"
+      }
+    },
+    {
+      "id": "prone.mount_moved",
+      "category": "prone",
+      "statement": "If an effect moves a ridden mount against its will, its rider makes a DC 10 Dexterity save or falls prone within 5 feet of it.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          99
+        ],
+        "section": "Combat > Mounted Combat > Mounting and Dismounting"
+      }
+    },
+    {
+      "id": "prone.rider_knocked_prone",
+      "category": "prone",
+      "statement": "A rider knocked prone while mounted must make the same DC 10 Dexterity save or fall prone within 5 feet of the mount.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          99
+        ],
+        "section": "Combat > Mounted Combat > Mounting and Dismounting"
+      }
+    },
+    {
+      "id": "prone.mount_knocked_prone_reaction",
+      "category": "prone",
+      "statement": "If a mount is knocked prone, its rider may spend a reaction to dismount as it falls and land on their feet.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          99
+        ],
+        "section": "Combat > Mounted Combat > Mounting and Dismounting"
+      }
+    },
+    {
+      "id": "prone.mount_knocked_prone_no_reaction",
+      "category": "prone",
+      "statement": "If a mount is knocked prone and the rider does not spend that reaction, the rider is dismounted and falls prone within 5 feet.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          99
+        ],
+        "section": "Combat > Mounted Combat > Mounting and Dismounting"
+      }
+    },
+    {
+      "id": "prone.shove_action",
+      "category": "prone",
+      "statement": "A creature may use the Attack action to attempt a shove in place of one attack.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Shoving a Creature"
+      }
+    },
+    {
+      "id": "prone.shove_size",
+      "category": "prone",
+      "statement": "A shove target may be no more than one size larger than the attacker.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Shoving a Creature"
+      }
+    },
+    {
+      "id": "prone.shove_reach",
+      "category": "prone",
+      "statement": "A shove target must be within the attacker’s reach.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Shoving a Creature"
+      }
+    },
+    {
+      "id": "prone.shove_contest",
+      "category": "prone",
+      "statement": "A shove is a Strength (Athletics) contest against the target’s chosen Strength (Athletics) or Dexterity (Acrobatics) check, not an attack roll.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Shoving a Creature"
+      }
+    },
+    {
+      "id": "prone.shove_prone_choice",
+      "category": "prone",
+      "statement": "Winning a shove contest allows the attacker to choose to knock the target prone rather than pushing it 5 feet.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96
+        ],
+        "section": "Combat > Making an Attack > Melee Attacks > Shoving a Creature"
+      }
+    },
+    {
+      "id": "restrained.speed_zero",
+      "category": "restrained",
+      "statement": "A restrained creature’s speed becomes 0.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Restrained"
+      }
+    },
+    {
+      "id": "restrained.no_speed_bonus",
+      "category": "restrained",
+      "statement": "A restrained creature cannot benefit from speed bonuses.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Restrained"
+      }
+    },
+    {
+      "id": "restrained.incoming_advantage",
+      "category": "restrained",
+      "statement": "Attack rolls against a restrained creature have advantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Restrained"
+      }
+    },
+    {
+      "id": "restrained.outgoing_disadvantage",
+      "category": "restrained",
+      "statement": "A restrained creature’s attack rolls have disadvantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Restrained"
+      }
+    },
+    {
+      "id": "restrained.dexterity_save_disadvantage",
+      "category": "restrained",
+      "statement": "A restrained creature has disadvantage on Dexterity saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Restrained"
+      }
+    },
+    {
+      "id": "stunned.incapacitated",
+      "category": "stunned",
+      "statement": "A stunned creature is incapacitated.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Stunned"
+      }
+    },
+    {
+      "id": "stunned.no_movement",
+      "category": "stunned",
+      "statement": "A stunned creature cannot move.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Stunned"
+      }
+    },
+    {
+      "id": "stunned.speech_faltering",
+      "category": "stunned",
+      "statement": "A stunned creature can speak only falteringly.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Stunned"
+      }
+    },
+    {
+      "id": "stunned.strength_save_fail",
+      "category": "stunned",
+      "statement": "A stunned creature automatically fails Strength saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Stunned"
+      }
+    },
+    {
+      "id": "stunned.dexterity_save_fail",
+      "category": "stunned",
+      "statement": "A stunned creature automatically fails Dexterity saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Stunned"
+      }
+    },
+    {
+      "id": "stunned.incoming_advantage",
+      "category": "stunned",
+      "statement": "Attack rolls against a stunned creature have advantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Stunned"
+      }
+    },
+    {
+      "id": "unconscious.incapacitated",
+      "category": "unconscious",
+      "statement": "An unconscious creature is incapacitated.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Unconscious"
+      }
+    },
+    {
+      "id": "unconscious.no_movement",
+      "category": "unconscious",
+      "statement": "An unconscious creature cannot move.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Unconscious"
+      }
+    },
+    {
+      "id": "unconscious.no_speech",
+      "category": "unconscious",
+      "statement": "An unconscious creature cannot speak.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Unconscious"
+      }
+    },
+    {
+      "id": "unconscious.unaware",
+      "category": "unconscious",
+      "statement": "An unconscious creature is unaware of its surroundings.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Unconscious"
+      }
+    },
+    {
+      "id": "unconscious.drops_held",
+      "category": "unconscious",
+      "statement": "An unconscious creature drops everything it is holding.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Unconscious"
+      }
+    },
+    {
+      "id": "unconscious.falls_prone",
+      "category": "unconscious",
+      "statement": "An unconscious creature falls prone.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Unconscious"
+      }
+    },
+    {
+      "id": "unconscious.strength_save_fail",
+      "category": "unconscious",
+      "statement": "An unconscious creature automatically fails Strength saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Unconscious"
+      }
+    },
+    {
+      "id": "unconscious.dexterity_save_fail",
+      "category": "unconscious",
+      "statement": "An unconscious creature automatically fails Dexterity saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Unconscious"
+      }
+    },
+    {
+      "id": "unconscious.incoming_advantage",
+      "category": "unconscious",
+      "statement": "Attack rolls against an unconscious creature have advantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Unconscious"
+      }
+    },
+    {
+      "id": "unconscious.near_hit_critical",
+      "category": "unconscious",
+      "statement": "An attack that hits an unconscious creature is a critical hit if the attacker is within 5 feet of it.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          359
+        ],
+        "section": "Appendix PH-A: Conditions > Unconscious"
+      }
+    },
+    {
+      "id": "concentration.ends_on_loss",
+      "category": "concentration",
+      "statement": "A spell that requires concentration ends when the caster loses concentration.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.maximum_duration",
+      "category": "concentration",
+      "statement": "A concentration spell cannot be maintained beyond the duration in its Duration entry.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.voluntary_end_free",
+      "category": "concentration",
+      "statement": "A creature can voluntarily end concentration at any time without spending an action.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.movement_allowed",
+      "category": "concentration",
+      "statement": "Normal movement does not interfere with concentration.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.attack_allowed",
+      "category": "concentration",
+      "statement": "Normal attacks do not interfere with concentration.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.replace_spell",
+      "category": "concentration",
+      "statement": "Casting another spell that requires concentration ends concentration on the prior spell.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.single_spell",
+      "category": "concentration",
+      "statement": "A creature cannot concentrate on two spells simultaneously.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.damage_save",
+      "category": "concentration",
+      "statement": "When a concentrating spellcaster takes damage, it must make a Constitution saving throw to maintain concentration.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.damage_dc",
+      "category": "concentration",
+      "statement": "The concentration save DC is the greater of 10 and half the damage taken.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.damage_each_source",
+      "category": "concentration",
+      "statement": "Separate sources of damage require separate concentration saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.failed_save_break",
+      "category": "concentration",
+      "statement": "Failing a required concentration saving throw breaks concentration.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.incapacitated_break",
+      "category": "concentration",
+      "statement": "A spellcaster loses concentration when incapacitated.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.death_break",
+      "category": "concentration",
+      "statement": "A spellcaster loses concentration when killed.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.environmental_save",
+      "category": "concentration",
+      "statement": "The GM may require a DC 10 Constitution saving throw to maintain concentration because of an environmental phenomenon.",
+      "mode": "gm_discretion",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "concentration.long_cast_action",
+      "category": "concentration",
+      "statement": "Casting a spell with a casting time longer than one action or reaction requires spending an action each turn casting it.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          101
+        ],
+        "section": "Spellcasting > Casting a Spell > Casting Time > Longer Casting Times"
+      }
+    },
+    {
+      "id": "concentration.long_cast_concentration",
+      "category": "concentration",
+      "statement": "Casting a spell with a casting time longer than one action or reaction requires concentration, even if its eventual effects do not.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          101
+        ],
+        "section": "Spellcasting > Casting a Spell > Casting Time > Longer Casting Times"
+      }
+    },
+    {
+      "id": "concentration.long_cast_break_fails",
+      "category": "concentration",
+      "statement": "If concentration breaks during such a longer casting, the spell fails.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          101
+        ],
+        "section": "Spellcasting > Casting a Spell > Casting Time > Longer Casting Times"
+      }
+    },
+    {
+      "id": "concentration.long_cast_break_slot",
+      "category": "concentration",
+      "statement": "If concentration breaks during such a longer casting, the spell slot is not expended.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          101
+        ],
+        "section": "Spellcasting > Casting a Spell > Casting Time > Longer Casting Times"
+      }
+    },
+    {
+      "id": "concentration.long_cast_restart",
+      "category": "concentration",
+      "statement": "Retrying the spell after concentration breaks during a longer casting requires starting over.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          101
+        ],
+        "section": "Spellcasting > Casting a Spell > Casting Time > Longer Casting Times"
+      }
+    },
+    {
+      "id": "concentration.ready_cast_time",
+      "category": "concentration",
+      "statement": "A readied spell must have a casting time of one action.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          93,
+          94
+        ],
+        "section": "Combat > Actions in Combat > Ready"
+      }
+    },
+    {
+      "id": "concentration.ready_concentration",
+      "category": "concentration",
+      "statement": "Holding the magic of a readied spell requires concentration.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          93,
+          94
+        ],
+        "section": "Combat > Actions in Combat > Ready"
+      }
+    },
+    {
+      "id": "concentration.ready_cast_release",
+      "category": "concentration",
+      "statement": "A readied spell is cast normally but its energy is held for release with the reaction when the trigger occurs.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          93,
+          94
+        ],
+        "section": "Combat > Actions in Combat > Ready"
+      }
+    },
+    {
+      "id": "concentration.ready_break_no_effect",
+      "category": "concentration",
+      "statement": "If concentration breaks while holding a readied spell, that spell dissipates without taking effect.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          93,
+          94
+        ],
+        "section": "Combat > Actions in Combat > Ready"
+      }
+    },
+    {
+      "id": "concentration.duration_end",
+      "category": "concentration",
+      "statement": "A spell with a finite duration ceases persisting when that duration ends, unless its description provides a different termination rule.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration"
+      }
+    },
+    {
+      "id": "death.hp_bounds",
+      "category": "death",
+      "statement": "Current hit points cannot be lower than 0 or higher than the hit point maximum.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96
+        ],
+        "section": "Combat > Damage and Healing > Hit Points"
+      }
+    },
+    {
+      "id": "death.hp_damage",
+      "category": "death",
+      "statement": "Damage taken is subtracted from current hit points, subject to effects such as temporary hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96
+        ],
+        "section": "Combat > Damage and Healing > Hit Points"
+      }
+    },
+    {
+      "id": "death.hp_no_penalty_until_zero",
+      "category": "death",
+      "statement": "The loss of hit points alone does not impair a creature’s capabilities until it reaches 0 hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96
+        ],
+        "section": "Combat > Damage and Healing > Hit Points"
+      }
+    },
+    {
+      "id": "death.healing_adds",
+      "category": "death",
+      "statement": "Hit points regained by healing are added to current hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          97
+        ],
+        "section": "Combat > Damage and Healing > Healing"
+      }
+    },
+    {
+      "id": "death.healing_cap",
+      "category": "death",
+      "statement": "Healing above a creature’s hit point maximum is lost.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          97
+        ],
+        "section": "Combat > Damage and Healing > Healing"
+      }
+    },
+    {
+      "id": "death.dead_cannot_heal",
+      "category": "death",
+      "statement": "A dead creature cannot regain hit points until magic restores it to life.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          97
+        ],
+        "section": "Combat > Damage and Healing > Healing"
+      }
+    },
+    {
+      "id": "death.massive_damage",
+      "category": "death",
+      "statement": "When damage reduces a creature to 0 hit points, any remaining damage equal to or greater than its hit point maximum kills it instantly.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Instant Death"
+      }
+    },
+    {
+      "id": "death.zero_falls_unconscious",
+      "category": "death",
+      "statement": "Under the player-character death rules, damage that reduces a creature to 0 hit points without killing it causes unconsciousness.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Falling Unconscious"
+      }
+    },
+    {
+      "id": "death.heal_same_unconscious_ends",
+      "category": "death",
+      "statement": "Unconsciousness caused by dropping to 0 hit points ends when the creature regains any actual hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Falling Unconscious"
+      }
+    },
+    {
+      "id": "death.start_turn",
+      "category": "death",
+      "statement": "A living, unstable creature using death-saving-throw rules makes one death saving throw when it starts its turn with 0 hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.no_ability",
+      "category": "death",
+      "statement": "A death saving throw is not tied to an ability score.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.d20",
+      "category": "death",
+      "statement": "A death saving throw uses a d20.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.success_threshold",
+      "category": "death",
+      "statement": "An ordinary death saving throw succeeds on a roll of 10 or higher, subject to applicable spells and features.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.fail_threshold",
+      "category": "death",
+      "statement": "An ordinary death saving throw fails on a roll below 10, subject to applicable spells and features.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.individual_no_effect",
+      "category": "death",
+      "statement": "One ordinary success or failure on a death saving throw has no direct stabilizing or killing effect unless it reaches the accumulated threshold.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.three_successes",
+      "category": "death",
+      "statement": "The third accumulated death-saving-throw success makes the creature stable.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.three_failures",
+      "category": "death",
+      "statement": "The third accumulated death-saving-throw failure kills the creature.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.successes_not_consecutive",
+      "category": "death",
+      "statement": "Death-saving-throw successes need not be consecutive.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.failures_not_consecutive",
+      "category": "death",
+      "statement": "Death-saving-throw failures need not be consecutive.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.reset_on_heal",
+      "category": "death",
+      "statement": "Both death-saving-throw counters reset to 0 when the creature regains any actual hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.reset_on_stable",
+      "category": "death",
+      "statement": "Both death-saving-throw counters reset to 0 when the creature becomes stable.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.natural_one",
+      "category": "death",
+      "statement": "A natural 1 on a death saving throw counts as two failures.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.natural_twenty",
+      "category": "death",
+      "statement": "A natural 20 on a death saving throw restores 1 actual hit point.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.damage_fail",
+      "category": "death",
+      "statement": "Taking damage while at 0 hit points causes one death-saving-throw failure unless the damage is a critical hit or causes instant death.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.critical_damage_two_fail",
+      "category": "death",
+      "statement": "Damage from a critical hit at 0 hit points causes two death-saving-throw failures unless it causes instant death.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.zero_damage_max",
+      "category": "death",
+      "statement": "Damage equal to or exceeding the hit point maximum while already at 0 hit points kills a creature instantly.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Death Saving Throws"
+      }
+    },
+    {
+      "id": "death.first_aid_action",
+      "category": "death",
+      "statement": "A creature can spend its action to administer first aid to an unconscious creature at 0 hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Stabilizing a Creature"
+      }
+    },
+    {
+      "id": "death.first_aid_dc",
+      "category": "death",
+      "statement": "Stabilization by ordinary first aid requires a successful DC 10 Wisdom (Medicine) check.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Stabilizing a Creature"
+      }
+    },
+    {
+      "id": "death.stable_no_saves",
+      "category": "death",
+      "statement": "A stable creature at 0 hit points makes no death saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Stabilizing a Creature"
+      }
+    },
+    {
+      "id": "death.stable_unconscious",
+      "category": "death",
+      "statement": "A stable creature at 0 hit points remains unconscious.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Stabilizing a Creature"
+      }
+    },
+    {
+      "id": "death.stable_damage_ends",
+      "category": "death",
+      "statement": "A stable creature stops being stable if it takes any damage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Stabilizing a Creature"
+      }
+    },
+    {
+      "id": "death.stable_damage_resumes",
+      "category": "death",
+      "statement": "If a stable creature at 0 hit points takes damage without dying, it resumes death saving throws.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Stabilizing a Creature"
+      }
+    },
+    {
+      "id": "death.stable_recover_hp",
+      "category": "death",
+      "statement": "An unhealed creature that remains stable at 0 hit points regains 1 hit point after 1d4 hours.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Stabilizing a Creature"
+      }
+    },
+    {
+      "id": "death.healer_kit_uses",
+      "category": "death",
+      "statement": "A healer’s kit has ten uses.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          67
+        ],
+        "section": "Equipment > Adventuring Gear > Healer’s Kit"
+      }
+    },
+    {
+      "id": "death.healer_kit_action",
+      "category": "death",
+      "statement": "Using a healer’s kit to stabilize a creature at 0 hit points costs one action and one kit use.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          67
+        ],
+        "section": "Equipment > Adventuring Gear > Healer’s Kit"
+      }
+    },
+    {
+      "id": "death.healer_kit_no_check",
+      "category": "death",
+      "statement": "A healer’s kit stabilizes a creature at 0 hit points without a Wisdom (Medicine) check.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          67
+        ],
+        "section": "Equipment > Adventuring Gear > Healer’s Kit"
+      }
+    },
+    {
+      "id": "death.monster_death_default",
+      "category": "death",
+      "statement": "A GM may have ordinary monsters die immediately on reaching 0 hit points instead of making death saving throws.",
+      "mode": "gm_discretion",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Monsters and Death"
+      }
+    },
+    {
+      "id": "death.npc_death_exception",
+      "category": "death",
+      "statement": "A GM may have special nonplayer creatures fall unconscious at 0 hit points and follow the player-character death rules.",
+      "mode": "gm_discretion",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Monsters and Death"
+      }
+    },
+    {
+      "id": "death.melee_knockout_choice",
+      "category": "death",
+      "statement": "An attacker who reduces a creature to 0 hit points with a melee attack can choose to knock it out the instant damage is dealt.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Knocking a Creature Out"
+      }
+    },
+    {
+      "id": "death.melee_knockout_unconscious",
+      "category": "death",
+      "statement": "A creature knocked out using the melee knockout rule falls unconscious.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Knocking a Creature Out"
+      }
+    },
+    {
+      "id": "death.melee_knockout_stable",
+      "category": "death",
+      "statement": "A creature knocked out using the melee knockout rule becomes stable.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98
+        ],
+        "section": "Combat > Damage and Healing > Dropping to 0 Hit Points > Knocking a Creature Out"
+      }
+    },
+    {
+      "id": "death.temporary_separate",
+      "category": "death",
+      "statement": "Temporary hit points are separate from actual hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.temporary_absorb_first",
+      "category": "death",
+      "statement": "When a creature with temporary hit points takes damage, temporary hit points absorb the damage first.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.temporary_overflow",
+      "category": "death",
+      "statement": "Damage exceeding temporary hit points is applied to actual hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.temporary_can_exceed_max",
+      "category": "death",
+      "statement": "Temporary hit points may exceed the creature’s actual hit point maximum.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.temporary_full_health",
+      "category": "death",
+      "statement": "A creature at full actual hit points can receive temporary hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.temporary_not_healed",
+      "category": "death",
+      "statement": "Ordinary healing cannot replenish temporary hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.temporary_not_stack",
+      "category": "death",
+      "statement": "Multiple temporary hit point grants cannot be added together.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.temporary_choose_pool",
+      "category": "death",
+      "statement": "A creature that already has temporary hit points and receives another grant chooses whether to retain its current pool or replace it with the new pool.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.temporary_at_zero_no_wake",
+      "category": "death",
+      "statement": "Receiving temporary hit points at 0 actual hit points does not restore consciousness.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.temporary_at_zero_no_stabilize",
+      "category": "death",
+      "statement": "Receiving temporary hit points at 0 actual hit points does not stabilize the creature.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.temporary_at_zero_absorbs",
+      "category": "death",
+      "statement": "Temporary hit points can absorb damage directed at a creature with 0 actual hit points.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.temporary_default_expiration",
+      "category": "death",
+      "statement": "Unless the granting feature specifies a duration, temporary hit points last until depleted or the creature finishes a long rest.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          98,
+          99
+        ],
+        "section": "Combat > Damage and Healing > Temporary Hit Points"
+      }
+    },
+    {
+      "id": "death.breath_duration",
+      "category": "death",
+      "statement": "A creature can hold its breath for 1 plus its Constitution modifier minutes, with a minimum duration of 30 seconds.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          86
+        ],
+        "section": "The Environment > Suffocating"
+      }
+    },
+    {
+      "id": "death.suffocation_grace",
+      "category": "death",
+      "statement": "Once a creature runs out of breath or is choking, it survives for its Constitution modifier rounds, with a minimum of one round.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          86
+        ],
+        "section": "The Environment > Suffocating"
+      }
+    },
+    {
+      "id": "death.suffocation_zero",
+      "category": "death",
+      "statement": "At the start of its next turn after its suffocation grace period, the creature drops to 0 hit points and is dying.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          86
+        ],
+        "section": "The Environment > Suffocating"
+      }
+    },
+    {
+      "id": "death.suffocation_no_heal",
+      "category": "death",
+      "statement": "A suffocating creature brought to 0 hit points cannot regain hit points until it can breathe again.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          86
+        ],
+        "section": "The Environment > Suffocating"
+      }
+    },
+    {
+      "id": "death.suffocation_no_stability",
+      "category": "death",
+      "statement": "A suffocating creature brought to 0 hit points cannot be stabilized until it can breathe again.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          86
+        ],
+        "section": "The Environment > Suffocating"
+      }
+    },
+    {
+      "id": "exhaustion.six_levels",
+      "category": "exhaustion",
+      "statement": "Exhaustion is measured in six levels.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.effect_specified_amount",
+      "category": "exhaustion",
+      "statement": "An effect granting exhaustion increases the current level by the amount in that effect’s description.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.cumulative",
+      "category": "exhaustion",
+      "statement": "A creature at a given exhaustion level suffers that level’s effect and every lower level’s effects.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.level_one",
+      "category": "exhaustion",
+      "statement": "At exhaustion level 1 or higher, ability checks have disadvantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.level_two",
+      "category": "exhaustion",
+      "statement": "At exhaustion level 2 or higher, speed is halved, subject to the later speed-zero effect.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.level_three_attacks",
+      "category": "exhaustion",
+      "statement": "At exhaustion level 3 or higher, attack rolls have disadvantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.level_three_saves",
+      "category": "exhaustion",
+      "statement": "At exhaustion level 3 or higher, saving throws have disadvantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.level_four",
+      "category": "exhaustion",
+      "statement": "At exhaustion level 4 or higher, the hit point maximum is halved.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.level_five",
+      "category": "exhaustion",
+      "statement": "At exhaustion level 5 or higher, speed is reduced to 0.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.level_six",
+      "category": "exhaustion",
+      "statement": "A creature dies on reaching exhaustion level 6.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.removal_specified_amount",
+      "category": "exhaustion",
+      "statement": "An effect that removes exhaustion reduces its level by the specified amount.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.remove_all_below_one",
+      "category": "exhaustion",
+      "statement": "All exhaustion effects end when the exhaustion level is reduced below 1.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.long_rest_recovery",
+      "category": "exhaustion",
+      "statement": "A creature that finishes a long rest and has ingested food and drink loses one exhaustion level, subject to the deprivation rule.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.travel_extra_hour_save",
+      "category": "exhaustion",
+      "statement": "Each character traveling beyond 8 hours in one day must make a Constitution saving throw at the end of each additional hour.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          84
+        ],
+        "section": "Movement > Speed > Travel Pace > Forced March"
+      }
+    },
+    {
+      "id": "exhaustion.travel_extra_hour_dc",
+      "category": "exhaustion",
+      "statement": "The forced-march save DC is 10 plus one for each hour of travel beyond 8 hours.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          84
+        ],
+        "section": "Movement > Speed > Travel Pace > Forced March"
+      }
+    },
+    {
+      "id": "exhaustion.travel_fail_level",
+      "category": "exhaustion",
+      "statement": "Each failed forced-march save adds one exhaustion level.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          84
+        ],
+        "section": "Movement > Speed > Travel Pace > Forced March"
+      }
+    },
+    {
+      "id": "exhaustion.deprivation_recovery_block",
+      "category": "exhaustion",
+      "statement": "Exhaustion caused by lack of food or water cannot be removed until the character eats and drinks the full required amount.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          86
+        ],
+        "section": "The Environment > Food and Water"
+      }
+    },
+    {
+      "id": "exhaustion.food_daily_requirement",
+      "category": "exhaustion",
+      "statement": "A character requires one pound of food per day.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          86
+        ],
+        "section": "The Environment > Food and Water"
+      }
+    },
+    {
+      "id": "exhaustion.half_ration_day",
+      "category": "exhaustion",
+      "statement": "Eating half a pound of food in one day counts as half a day without food.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "The Environment > Food and Water > Food"
+      }
+    },
+    {
+      "id": "exhaustion.food_grace_days",
+      "category": "exhaustion",
+      "statement": "A character can go without food for 3 plus its Constitution modifier days, with a minimum of 1 day.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "The Environment > Food and Water > Food"
+      }
+    },
+    {
+      "id": "exhaustion.food_over_grace",
+      "category": "exhaustion",
+      "statement": "At the end of each day beyond that food-deprivation limit, the character automatically gains one exhaustion level.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "The Environment > Food and Water > Food"
+      }
+    },
+    {
+      "id": "exhaustion.food_normal_reset",
+      "category": "exhaustion",
+      "statement": "A normal day of eating resets the number of days without food to zero.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "The Environment > Food and Water > Food"
+      }
+    },
+    {
+      "id": "exhaustion.water_daily_requirement",
+      "category": "exhaustion",
+      "statement": "A character requires one gallon of water per day in weather that is not hot.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "The Environment > Food and Water > Water"
+      }
+    },
+    {
+      "id": "exhaustion.water_hot_requirement",
+      "category": "exhaustion",
+      "statement": "A character requires two gallons of water per day in hot weather.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "The Environment > Food and Water > Water"
+      }
+    },
+    {
+      "id": "exhaustion.water_half_save",
+      "category": "exhaustion",
+      "statement": "A character who drinks only half the required amount must succeed on a DC 15 Constitution saving throw at the end of the day to avoid water-deprivation exhaustion.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "The Environment > Food and Water > Water"
+      }
+    },
+    {
+      "id": "exhaustion.water_half_failed",
+      "category": "exhaustion",
+      "statement": "Failing that half-water save adds one exhaustion level if the character did not already have exhaustion.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "The Environment > Food and Water > Water"
+      }
+    },
+    {
+      "id": "exhaustion.water_less_half_auto",
+      "category": "exhaustion",
+      "statement": "Drinking less than half the required amount automatically adds one exhaustion level at the end of the day if the character did not already have exhaustion.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "The Environment > Food and Water > Water"
+      }
+    },
+    {
+      "id": "exhaustion.water_already_exhausted",
+      "category": "exhaustion",
+      "statement": "If the character already has one or more exhaustion levels, either of the two water-deprivation exhaustion cases adds two levels instead of one.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "The Environment > Food and Water > Water"
+      }
+    },
+    {
+      "id": "exhaustion.sleep_check",
+      "category": "exhaustion",
+      "statement": "The GM may call for a Constitution check when a character tries to go without sleep.",
+      "mode": "gm_discretion",
+      "source": {
+        "pages": [
+          81
+        ],
+        "section": "Using Ability Scores > Using Each Ability > Constitution > Constitution Checks"
+      }
+    },
+    {
+      "id": "exhaustion.frenzy_end",
+      "category": "exhaustion",
+      "statement": "When a rage ends after the barbarian chose to frenzy, that character gains one exhaustion level.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          9
+        ],
+        "section": "Classes > Barbarian > Path of the Berserker > Frenzy"
+      }
+    },
+    {
+      "id": "condition_general.light_obscured_sight",
+      "category": "condition_general",
+      "statement": "In a lightly obscured area, Wisdom (Perception) checks relying on sight have disadvantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          86
+        ],
+        "section": "The Environment > Vision and Light"
+      }
+    },
+    {
+      "id": "condition_general.heavy_obscured_sight",
+      "category": "condition_general",
+      "statement": "A creature trying to see something in a heavily obscured area effectively suffers the blinded condition for that attempt.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          86
+        ],
+        "section": "The Environment > Vision and Light"
+      }
+    },
+    {
+      "id": "condition_general.unseen_target_disadvantage",
+      "category": "condition_general",
+      "statement": "An attack roll against a target the attacker cannot see has disadvantage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          94
+        ],
+        "section": "Combat > Making an Attack > Unseen Attackers and Targets"
+      }
+    },
+    {
+      "id": "condition_general.guessed_location_miss",
+      "category": "condition_general",
+      "statement": "If an unseen attack target is not in the targeted location, the attack automatically misses.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          94
+        ],
+        "section": "Combat > Making an Attack > Unseen Attackers and Targets"
+      }
+    },
+    {
+      "id": "condition_general.unseen_attacker_advantage",
+      "category": "condition_general",
+      "statement": "An attacker has advantage on attack rolls against a creature that cannot see it.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          94
+        ],
+        "section": "Combat > Making an Attack > Unseen Attackers and Targets"
+      }
+    },
+    {
+      "id": "condition_general.hidden_attack_reveals",
+      "category": "condition_general",
+      "statement": "A hidden attacker reveals its location when its attack hits or misses.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          94
+        ],
+        "section": "Combat > Making an Attack > Unseen Attackers and Targets"
+      }
+    },
+    {
+      "id": "condition_general.ranged_disadvantage_near_hostile",
+      "category": "condition_general",
+      "statement": "A ranged attack has disadvantage if a hostile creature within 5 feet can see the attacker and is not incapacitated.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          95
+        ],
+        "section": "Combat > Making an Attack > Ranged Attacks > Ranged Attacks in Close Combat"
+      }
+    },
+    {
+      "id": "condition_general.critical_damage_dice",
+      "category": "condition_general",
+      "statement": "On a critical hit, roll all of the attack’s damage dice twice and add them together.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96,
+          97
+        ],
+        "section": "Combat > Damage and Healing > Critical Hits"
+      }
+    },
+    {
+      "id": "condition_general.critical_damage_modifiers",
+      "category": "condition_general",
+      "statement": "On a critical hit, add relevant damage modifiers as normal after rolling the damage dice twice.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          96,
+          97
+        ],
+        "section": "Combat > Damage and Healing > Critical Hits"
+      }
+    },
+    {
+      "id": "condition_general.resistance_halves",
+      "category": "condition_general",
+      "statement": "Resistance to a damage type halves damage of that type.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          97
+        ],
+        "section": "Combat > Damage and Healing > Damage Resistance and Vulnerability"
+      }
+    },
+    {
+      "id": "condition_general.resistance_after_modifiers",
+      "category": "condition_general",
+      "statement": "Resistance and then vulnerability apply after other modifiers to the damage.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          97
+        ],
+        "section": "Combat > Damage and Healing > Damage Resistance and Vulnerability"
+      }
+    },
+    {
+      "id": "condition_general.resistance_nonstacking",
+      "category": "condition_general",
+      "statement": "Multiple sources of resistance affecting the same damage type count as one resistance.",
+      "mode": "mandatory",
+      "source": {
+        "pages": [
+          97
+        ],
+        "section": "Combat > Damage and Healing > Damage Resistance and Vulnerability"
+      }
+    }
+  ],
+  "source_omissions": [
+    {
+      "id": "rest.long_die_fraction_rounding",
+      "category": "rest",
+      "value": "not in the SRD",
+      "detail": "The general long-rest paragraph does not explicitly say how to round half of an odd total number of Hit Dice; do not use this row to assert a rounding algorithm.",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Long Rest"
+      }
+    },
+    {
+      "id": "rest.short_die_heal_floor",
+      "category": "rest",
+      "value": "not in the SRD",
+      "detail": "The short-rest paragraph gives die + Constitution modifier; it does not expressly state a minimum of 0 hit points per die.",
+      "source": {
+        "pages": [
+          87
+        ],
+        "section": "Resting > Short Rest"
+      }
+    },
+    {
+      "id": "rest.trance_long_rest_equivalence",
+      "category": "rest",
+      "value": "not in the SRD",
+      "detail": "Trance expressly gives the benefit of 8 hours of sleep, not an explicit replacement for all qualifying long-rest requirements.",
+      "source": {
+        "pages": [
+          4,
+          87
+        ],
+        "section": "Elf Traits > Trance; Resting > Long Rest"
+      }
+    },
+    {
+      "id": "concentration.damage_fraction_rounding",
+      "category": "concentration",
+      "value": "not in the SRD",
+      "detail": "The concentration paragraph does not expressly specify rounding when half the damage is fractional.",
+      "source": {
+        "pages": [
+          102
+        ],
+        "section": "Spellcasting > Casting a Spell > Duration > Concentration"
+      }
+    },
+    {
+      "id": "exhaustion.sleep_schedule",
+      "category": "exhaustion",
+      "value": "not in the SRD",
+      "detail": "No generic fixed elapsed-time exhaustion schedule for missing sleep is specified in these core sections. A Constitution check may be called for, but that paragraph provides no DC or automatic exhaustion increment.",
+      "source": {
+        "pages": [
+          81,
+          87,
+          358
+        ],
+        "section": "Constitution Checks; Resting; Appendix PH-A: Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.temperature_thresholds",
+      "category": "exhaustion",
+      "value": "not in the SRD",
+      "detail": "The core Exhaustion definition lists prolonged freezing or scorching temperatures as possible hazards but gives no universal numeric temperature thresholds, duration, or DC.",
+      "source": {
+        "pages": [
+          358
+        ],
+        "section": "Appendix PH-A: Conditions > Exhaustion"
+      }
+    },
+    {
+      "id": "exhaustion.short_rest_recovery",
+      "category": "exhaustion",
+      "value": "not in the SRD",
+      "detail": "Neither Short Rest nor Exhaustion grants a generic reduction in exhaustion for a short rest.",
+      "source": {
+        "pages": [
+          87,
+          358
+        ],
+        "section": "Resting > Short Rest; Appendix PH-A: Conditions > Exhaustion"
+      }
+    }
+  ]
+}
